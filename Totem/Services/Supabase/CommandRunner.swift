@@ -1,12 +1,18 @@
 import Foundation
 
-/// Exécute les commandes de Claude via `HouseActions`. Squelette : le lot Supabase et cuisine
-/// ajoute la liste blanche, l'expiration à 10 minutes et la mise à jour du statut.
+/// Exécute les commandes de Claude, une à la fois, uniquement via `HouseActions`.
+///
+/// Chaque id n'est exécuté qu'une fois : une commande revue au réabonnement ou à la
+/// resynchronisation n'est pas rejouée. Si l'écriture du statut échoue (réseau), le résultat
+/// est gardé et renvoyé à la prochaine apparition de la commande, sans nouvelle exécution.
 @MainActor
 final class CommandRunner {
     private let commands: any CommandsService
     private let house: any HouseActions
     private let clock: any AppClock
+    private var task: Task<Void, Never>?
+    private var handled: Set<RemoteCommand.ID> = []
+    private var unsentCompletions: [RemoteCommand.ID: CommandCompletion] = [:]
 
     init(commands: any CommandsService, house: any HouseActions, clock: any AppClock) {
         self.commands = commands
@@ -14,6 +20,68 @@ final class CommandRunner {
         self.clock = clock
     }
 
-    func start() {}
-    func stop() {}
+    func start() {
+        guard task == nil else { return }
+        let stream = commands.pendingCommands()
+        task = Task { [weak self] in
+            for await command in stream {
+                guard !Task.isCancelled else { return }
+                await self?.handle(command)
+            }
+        }
+    }
+
+    func stop() {
+        task?.cancel()
+        task = nil
+    }
+
+    func handle(_ command: RemoteCommand) async {
+        guard command.status == .pending else { return }
+        if let completion = unsentCompletions[command.id] {
+            await send(completion, for: command.id)
+            return
+        }
+        guard handled.insert(command.id).inserted else { return }
+
+        let completion: CommandCompletion
+        switch CommandRules.evaluate(command, now: clock.now) {
+        case .reject(let reason):
+            Log.commands.notice("Commande refusée \(command.action, privacy: .public) : \(reason, privacy: .public)")
+            completion = CommandCompletion(status: .rejected, result: reason)
+        case .expire(let reason):
+            Log.commands.notice("Commande expirée \(command.action, privacy: .public), créée à \(command.createdAt, privacy: .public)")
+            completion = CommandCompletion(status: .expired, result: reason)
+        case .execute(let parsed):
+            do {
+                try await perform(parsed)
+                Log.commands.info("Commande exécutée \(command.action, privacy: .public)")
+                completion = CommandCompletion(status: .done, result: parsed.successMessage)
+            } catch {
+                Log.commands.error("Commande en échec \(command.action, privacy: .public) : \(error.localizedDescription, privacy: .public)")
+                completion = CommandCompletion(status: .failed, result: error.localizedDescription)
+            }
+        }
+        await send(completion, for: command.id)
+    }
+
+    private func perform(_ command: ParsedCommand) async throws {
+        switch command {
+        case .activateScene(let scene, let room): try await house.activateScene(named: scene, room: room)
+        case .setRoom(let room, let on, let brightness): try await house.setRoom(named: room, on: on, brightness: brightness)
+        case .allOff: try await house.allOff()
+        case .music(let action): await house.music(action)
+        case .activateMode(let mode): try await house.activateMode(mode)
+        }
+    }
+
+    private func send(_ completion: CommandCompletion, for id: RemoteCommand.ID) async {
+        do {
+            try await commands.complete(id, status: completion.status, result: completion.result)
+            unsentCompletions.removeValue(forKey: id)
+        } catch {
+            unsentCompletions[id] = completion
+            Log.commands.error("Statut de commande non enregistré : \(error.localizedDescription, privacy: .public)")
+        }
+    }
 }

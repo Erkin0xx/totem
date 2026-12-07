@@ -52,10 +52,17 @@ protocol CommandsService: TotemService {
 protocol PresenceService: TotemService {
     var state: PresenceState { get }
     var lastEvent: PresenceEvent? { get }
+    var recentEvents: [PresenceEvent] { get }
 
     func start() async
     func stop()
     func transitions() -> AsyncStream<PresenceTransition>
+}
+
+extension PresenceService {
+    /// Derniers événements, les plus récents d'abord. Requis ajouté par le lot Supabase et cuisine,
+    /// avec ce défaut pour ne pas casser les implémentations écrites ailleurs.
+    var recentEvents: [PresenceEvent] { lastEvent.map { [$0] } ?? [] }
 }
 
 /// Seule la démo sait simuler une arrivée ou un départ (bouton dans les Réglages).

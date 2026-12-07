@@ -66,22 +66,26 @@ final class DemoRecipesService: RecipesService {
     func refresh() async {}
 
     func generateShoppingList(from recipe: Recipe) async throws {
-        for ingredient in recipe.ingredients {
-            shoppingItems.append(ShoppingItem(id: UUID(), label: ingredient.name, quantity: ingredient.quantity,
-                                              recipeId: recipe.id, checked: false, createdAt: clock.now))
+        let plan = ShoppingListBuilder.plan(for: recipe, existing: shoppingItems)
+        for draft in plan.additions {
+            shoppingItems.append(ShoppingItem(id: UUID(), label: draft.label, quantity: draft.quantity,
+                                              recipeId: draft.recipeId, checked: false, createdAt: clock.now))
         }
     }
 
     func addShoppingItem(label: String, quantity: String?) async throws {
-        shoppingItems.append(ShoppingItem(id: UUID(), label: label, quantity: quantity, recipeId: nil, checked: false, createdAt: clock.now))
+        let input = try Contract.shoppingInput(label: label, quantity: quantity)
+        shoppingItems.append(ShoppingItem(id: UUID(), label: input.label, quantity: input.quantity, recipeId: nil,
+                                          checked: false, createdAt: clock.now))
     }
 
     func setChecked(_ id: ShoppingItem.ID, _ checked: Bool) async throws {
-        guard let index = shoppingItems.firstIndex(where: { $0.id == id }) else { return }
-        shoppingItems[index].checked = checked
+        guard let index = shoppingItems.firstIndex(where: { $0.id == id }) else { throw ContractError.itemNotFound }
+        shoppingItems[index] = ShoppingItemPatch(checked: checked).applied(to: shoppingItems[index])
     }
 
     func deleteShoppingItem(_ id: ShoppingItem.ID) async throws {
+        guard shoppingItems.contains(where: { $0.id == id }) else { throw ContractError.itemNotFound }
         shoppingItems.removeAll { $0.id == id }
     }
 
@@ -95,18 +99,31 @@ final class DemoRecipesService: RecipesService {
 final class DemoMessagesService: MessagesService {
     let mode = ServiceMode.demo
     let health = ServiceHealth.ok
-    private(set) var visibleMessages: [Message]
+    private(set) var messages: [Message]
+    private var now: Date
+    @ObservationIgnored private let clock: any AppClock
 
     init(clock: any AppClock) {
-        visibleMessages = [
+        self.clock = clock
+        now = clock.now
+        messages = [
             Message(id: UUID(), text: "Penser à rendre le livre à la médiathèque.", author: "Claude",
                     showFrom: nil, expiresAt: clock.now.addingTimeInterval(36_000), createdAt: clock.now.addingTimeInterval(-600)),
+            Message(id: UUID(), text: "Le plombier passe demain matin.", author: "Claude",
+                    showFrom: clock.now.addingTimeInterval(-3600), expiresAt: nil, createdAt: clock.now.addingTimeInterval(-7200)),
+            Message(id: UUID(), text: "Message programmé pour plus tard, encore caché.", author: "Claude",
+                    showFrom: clock.now.addingTimeInterval(86_400), expiresAt: nil, createdAt: clock.now.addingTimeInterval(-60)),
         ]
     }
 
+    var visibleMessages: [Message] { Totem.visibleMessages(messages, at: now) }
+
     func start() async {}
     func stop() {}
-    func refresh() async {}
+
+    func refresh() async {
+        now = clock.now
+    }
 }
 
 @MainActor
@@ -127,6 +144,7 @@ final class DemoCommandsService: CommandsService {
     /// Injecte une commande comme si Claude l'avait écrite.
     func submit(_ command: RemoteCommand) {
         recentCommands.insert(command, at: 0)
+        if recentCommands.count > 20 { recentCommands.removeLast() }
         broadcast.send(command)
     }
 
@@ -144,11 +162,15 @@ final class DemoPresenceService: PresenceService, PresenceSimulating {
     let health = ServiceHealth.ok
     private(set) var state = PresenceState.present
     private(set) var lastEvent: PresenceEvent?
+    private(set) var recentEvents: [PresenceEvent] = []
     private let broadcast = Broadcast<PresenceTransition>()
     private let clock: any AppClock
 
     init(clock: any AppClock) {
         self.clock = clock
+        let arrival = PresenceEvent(id: UUID(), kind: .arrive, source: .wifi, createdAt: clock.now.addingTimeInterval(-5400))
+        lastEvent = arrival
+        recentEvents = [arrival, PresenceEvent(id: UUID(), kind: .leave, source: .location, createdAt: clock.now.addingTimeInterval(-30_000))]
     }
 
     func start() async {}
@@ -161,6 +183,7 @@ final class DemoPresenceService: PresenceService, PresenceSimulating {
     func simulate(_ kind: PresenceKind) async {
         let event = PresenceEvent(id: UUID(), kind: kind, source: .wifi, createdAt: clock.now)
         lastEvent = event
+        recentEvents = Array(([event] + recentEvents).prefix(20))
         let next: PresenceState = kind == .arrive ? .present : .absent
         guard next != state else { return }
         let transition = PresenceTransition(from: state, to: next, event: event)
