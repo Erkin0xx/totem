@@ -127,7 +127,6 @@ jobs:
       group: sidestore-publish
       cancel-in-progress: false
     env:
-      GH_TOKEN: ${{ secrets.SIDESTORE_RELEASE_TOKEN || github.token }}
       RELEASE_REPO: ${{ vars.SIDESTORE_RELEASE_REPO || github.repository }}
       BASE_URL_OVERRIDE: ${{ vars.SIDESTORE_DOWNLOAD_BASE_URL }}
       SOURCE_URL_OVERRIDE: ${{ vars.SIDESTORE_SOURCE_URL }}
@@ -145,6 +144,8 @@ jobs:
           path: dist
 
       - name: Préparer la source
+        env:
+          GH_TOKEN: ${{ secrets.SIDESTORE_RELEASE_TOKEN || github.token }}
         run: |
           base_url="${BASE_URL_OVERRIDE:-https://github.com/${RELEASE_REPO}/releases/download}"
           source_url="${SOURCE_URL_OVERRIDE:-https://github.com/${RELEASE_REPO}/releases/latest/download/source.json}"
@@ -172,6 +173,8 @@ jobs:
       - name: Publier la release
         # La release porte un tag, pas un commit : rien n'est poussé sur main ni sur dev,
         # et un tag créé avec le jeton du workflow ne relance aucun workflow.
+        env:
+          GH_TOKEN: ${{ secrets.SIDESTORE_RELEASE_TOKEN || github.token }}
         run: |
           if gh release view "$TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1; then
             gh release upload "$TAG" --repo "$RELEASE_REPO" --clobber dist/Totem.ipa dist/icon.png dist/source.json
