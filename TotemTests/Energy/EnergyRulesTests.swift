@@ -409,6 +409,11 @@ struct EnergyFetchPlannerTests {
         let old = EnergyDay(date: iso("2026-11-01T00:00:00+01:00"), points: [], totalKWh: 1, maxPowerW: nil, maxPowerAt: nil)
         cache.merge([partial, old], now: iso("2026-12-07T09:00:00+01:00"), time: paris)
         #expect(cache.days == [partial])
+        // Pour le total, le journalier complet vaut mieux qu'une courbe trouée.
+        cache.merge([totalOnly], now: iso("2026-12-07T09:00:00+01:00"), time: paris)
+        #expect(cache.days == [totalOnly])
+        cache.merge([partial], now: iso("2026-12-07T09:00:00+01:00"), time: paris)
+        #expect(cache.days == [totalOnly])
         cache.merge([full], now: iso("2026-12-07T09:00:00+01:00"), time: paris)
         cache.merge([totalOnly], now: iso("2026-12-07T09:00:00+01:00"), time: paris)
         #expect(cache.days == [full])

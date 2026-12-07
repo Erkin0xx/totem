@@ -27,13 +27,14 @@ struct EnergyCache: Codable, Equatable, Sendable {
         days.first { $0.date == date }
     }
 
-    /// Une journée reçue remplace l'ancienne sauf si elle est moins complète.
+    /// Une journée reçue remplace l'ancienne si elle donne un total au moins aussi sûr :
+    /// courbe complète, puis total journalier, puis courbe partielle (la moins trouée).
     mutating func merge(_ incoming: [EnergyDay], now: Date, time: TimeContext) {
         for day in incoming {
             if let index = days.firstIndex(where: { $0.date == day.date }) {
                 let current = days[index]
-                let better = (day.hasCurve && !current.hasCurve)
-                    || (day.hasCurve == current.hasCurve && day.missingSlots <= current.missingSlots)
+                let better = Self.rank(day) > Self.rank(current)
+                    || (Self.rank(day) == Self.rank(current) && day.missingSlots <= current.missingSlots)
                 if better { days[index] = day }
             } else {
                 days.append(day)
@@ -42,6 +43,14 @@ struct EnergyCache: Codable, Equatable, Sendable {
         let cutoff = time.startOfDay(now, offsetDays: -Self.retentionDays)
         days = days.filter { $0.date >= cutoff }.sorted { $0.date < $1.date }
         updatedAt = now
+    }
+
+    private static func rank(_ day: EnergyDay) -> Int {
+        switch (day.hasCurve, day.isComplete) {
+        case (true, true): 2
+        case (false, _): 1
+        case (true, false): 0
+        }
     }
 
     func usesDailyFallback(now: Date) -> Bool {
