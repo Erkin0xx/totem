@@ -16,8 +16,8 @@ enum NotificationMessages {
     /// « Lampes oubliées » : lampes encore allumées après le départ, regroupées par pièce.
     ///
     /// Le bouton « Éteindre » ouvre un raccourci iPhone qui appelle la RPC `request_all_off` avec
-    /// son propre jeton : rien de secret ne transite par ntfy. Toucher la notification ouvre aussi
-    /// le raccourci, puisque c'est la seule chose utile à faire. Renvoie nil s'il n'y a rien à dire.
+    /// son propre jeton : rien de secret ne transite par ntfy. Pas de `click` : toucher la
+    /// notification pour la lire ne doit pas éteindre la maison. Renvoie nil s'il n'y a rien à dire.
     ///
     /// - Parameters:
     ///   - lights: toutes les lampes connues (seules les allumées et joignables comptent).
@@ -42,7 +42,6 @@ enum NotificationMessages {
             body: "\(intro)\n\(detail)",
             priority: .high,
             tags: ["bulb"],
-            click: shortcut,
             actions: shortcut.map { [NtfyAction(label: "Éteindre", url: $0)] } ?? []
         )
     }

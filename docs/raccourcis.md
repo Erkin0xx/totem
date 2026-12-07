@@ -130,18 +130,19 @@ Conseil de départ : **arrivée par le Wi-Fi, départ par la localisation**. Tu 
 
 ## 5. Le bouton « Éteindre » des lampes oubliées
 
-Quand tu pars et que des lampes restent allumées malgré tout, Totem t'envoie par ntfy une notification « Lampes oubliées » avec un bouton **« Éteindre »**. Ce bouton (et un toucher sur la notification elle-même) ouvre le raccourci de l'iPhone dont le nom est réglé dans Totem, Réglages, ntfy (par défaut **`Totem Éteindre`**).
+Quand tu pars et que des lampes restent allumées malgré tout, Totem t'envoie par ntfy une notification « Lampes oubliées » avec un bouton **« Éteindre »**. Ce bouton, et lui seul, ouvre le raccourci de l'iPhone dont le nom est réglé dans Totem, Réglages, ntfy (par défaut **`Totem Éteindre`**). Toucher la notification pour la lire n'éteint rien.
 
 Ce n'est pas une automatisation mais un raccourci ordinaire :
 
 1. Raccourcis, onglet **Raccourcis**, bouton **+**.
 2. Renomme-le exactement comme dans Totem : `Totem Éteindre` (majuscule, accent et espace compris).
-3. Ajoute « Obtenir le contenu de l'URL » : URL `https://<projet>.supabase.co/rest/v1/rpc/request_all_off`, méthode `POST`, en-têtes `apikey` et `Content-Type` comme au paragraphe 3, corps JSON avec le seul champ `p_token` = `<jeton Éteindre>`.
-4. Ajoute « Afficher la notification » avec le texte « Totem éteint la maison. » pour avoir un retour.
+3. Ajoute « Afficher l'alerte » avec le texte « Éteindre toute la maison ? » et l'option **Afficher le bouton Annuler** activée. Toucher « Annuler » arrête le raccourci : un appui par erreur sur « Éteindre » ne coupe rien.
+4. Ajoute « Obtenir le contenu de l'URL » : URL `https://<projet>.supabase.co/rest/v1/rpc/request_all_off`, méthode `POST`, en-têtes `apikey` et `Content-Type` comme au paragraphe 3, corps JSON avec le seul champ `p_token` = `<jeton Éteindre>`.
+5. Ajoute « Afficher la notification » avec le texte « Totem éteint la maison. » pour avoir un retour.
 
 Totem reçoit la commande `all.off` en quelques secondes et éteint toutes les lampes, sauf la prise du chargeur de l'iPad. Si l'iPad est hors ligne, la commande attend puis expire au bout de 10 minutes.
 
-Si l'app ntfy de l'iPhone n'affiche pas le bouton, toucher la notification fait la même chose.
+Si l'app ntfy de l'iPhone n'affiche pas le bouton, lance le raccourci `Totem Éteindre` à la main depuis l'app Raccourcis ou un widget : il demande la même confirmation.
 
 ## 6. Tester
 

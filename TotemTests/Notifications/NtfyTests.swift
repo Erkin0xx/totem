@@ -168,7 +168,7 @@ struct NotificationMessagesTests {
         #expect(message.body == "3 lampes sont restées allumées.\nSalon : Lampadaire, Buffet\nEntrée : Applique")
         #expect(message.priority == .high)
         let url = "shortcuts://run-shortcut?name=Totem%20%C3%89teindre"
-        #expect(message.click?.absoluteString == url)
+        #expect(message.click == nil)
         #expect(message.actions == [NtfyAction(label: "Éteindre", url: URL(string: url)!)])
     }
 
