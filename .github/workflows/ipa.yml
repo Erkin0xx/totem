@@ -70,8 +70,11 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/SourcePackages
-          # supabase-swift est épinglé en version exacte dans project.yml.
-          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
+          # Package.resolved est généré, pas versionné : une clé par exécution, et l'on repart
+          # du dernier cache fait avec le même project.yml (supabase-swift y est épinglé).
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}-${{ github.run_id }}
+          restore-keys: |
+            spm-${{ runner.os }}-${{ hashFiles('project.yml') }}-
 
       - name: Archiver sans signature
         run: |
