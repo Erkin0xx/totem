@@ -39,6 +39,36 @@ struct DemoMusicServiceTests {
         #expect(music.nowPlaying?.position == 3)
     }
 
+    @Test func trackChangeIsPublishedWhenTheTrackEnds() async {
+        let music = DemoMusicService(clock: clock)
+        await music.start()
+        defer { music.stop() }
+        await settle()
+        #expect(music.trackIndex == 0)
+        clock.advance(by: 245 - 42 + 1)
+        for _ in 0..<1000 where music.trackIndex == 0 { await Task.yield() }
+        #expect(music.trackIndex == 1)
+        #expect(music.nowPlaying?.title == "Sable et néons")
+    }
+
+    @Test func pausedOrStoppedDemoDoesNotAdvance() async {
+        let music = DemoMusicService(clock: clock)
+        await music.start()
+        await music.pause()
+        clock.advance(by: 1000)
+        await settle()
+        #expect(music.trackIndex == 0)
+        await music.play()
+        music.stop()
+        clock.advance(by: 1000)
+        await settle()
+        #expect(music.trackIndex == 0)
+    }
+
+    private func settle() async {
+        for _ in 0..<50 { await Task.yield() }
+    }
+
     @Test func pauseFreezesThePosition() async {
         let music = DemoMusicService(clock: clock)
         clock.advance(by: 8)
@@ -129,6 +159,16 @@ struct CinemaModeTests {
         try await services.house.deactivateMode(.cinema)
         #expect(!services.modes.isActive(.cinema))
         #expect(services.hue.lights == before)
+    }
+
+    @Test func simultaneousActivationsKeepTheFirstSnapshot() async throws {
+        let services = makeServices()
+        let before = services.hue.lights(in: "demo-salon")
+        async let fromButton: Void = services.house.activateMode(.cinema)
+        async let fromClaude: Void = services.house.activateMode(.cinema)
+        _ = try await (fromButton, fromClaude)
+        try await services.house.deactivateMode(.cinema)
+        #expect(services.hue.lights(in: "demo-salon") == before)
     }
 
     @Test func activatingTwiceKeepsTheFirstSnapshot() async throws {

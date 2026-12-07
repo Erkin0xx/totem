@@ -36,15 +36,18 @@ final class DemoMusicService: MusicService {
     private var baseIndex = 0
     private var startedAt: Date
     private var pausedElapsed: TimeInterval = 42
+    /// Morceau en cours, tenu à jour par `advanceTask` : `current` dépend de l'horloge, que SwiftUI n'observe pas.
+    private(set) var trackIndex = 0
+    @ObservationIgnored private var advanceTask: Task<Void, Never>?
+    @ObservationIgnored private var isStarted = false
 
     init(clock: any AppClock) {
         self.clock = clock
         startedAt = clock.now.addingTimeInterval(-42)
     }
 
-    var trackIndex: Int { current.index }
-
     var nowPlaying: NowPlaying? {
+        _ = trackIndex
         let (index, position) = current
         let track = tracks[index]
         return NowPlaying(title: track.title, artist: track.artist, album: "Démo", artwork: nil,
@@ -64,14 +67,23 @@ final class DemoMusicService: MusicService {
         return (index, remaining)
     }
 
-    func start() async {}
-    func stop() {}
+    func start() async {
+        isStarted = true
+        followTracks()
+    }
+
+    func stop() {
+        isStarted = false
+        advanceTask?.cancel()
+        advanceTask = nil
+    }
     func requestAuthorization() async {}
 
     func play() async {
         guard !isPlaying else { return }
         startedAt = clock.now.addingTimeInterval(-pausedElapsed)
         isPlaying = true
+        followTracks()
     }
 
     func pause() async {
@@ -79,7 +91,9 @@ final class DemoMusicService: MusicService {
         let (index, position) = current
         baseIndex = index
         pausedElapsed = position
+        trackIndex = index
         isPlaying = false
+        advanceTask?.cancel()
     }
 
     func next() async {
@@ -106,5 +120,30 @@ final class DemoMusicService: MusicService {
         baseIndex = index
         startedAt = clock.now
         pausedElapsed = 0
+        trackIndex = index
+        followTracks()
+    }
+
+    /// Attend la fin du morceau en cours puis publie le suivant, tant que la lecture continue.
+    private func followTracks() {
+        advanceTask?.cancel()
+        guard isStarted, isPlaying else { return }
+        advanceTask = Task { [weak self, clock] in
+            while !Task.isCancelled {
+                guard let remaining = self?.publishCurrentTrack() else { return }
+                do {
+                    try await clock.sleep(for: .milliseconds(Int64((remaining * 1000).rounded(.up))))
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    /// Publie le morceau en cours et rend le temps qu'il lui reste.
+    private func publishCurrentTrack() -> TimeInterval {
+        let (index, position) = current
+        if index != trackIndex { trackIndex = index }
+        return tracks[index].duration - position
     }
 }

@@ -15,10 +15,11 @@ final class CinemaModeHandler: HouseModeHandler {
     func activate() async throws {
         let hue = services.hue
         let scene = try CinemaRules.scene(in: hue.scenes, preferredId: services.settings.value.music.cinemaSceneId)
-        // Relancé alors qu'il est déjà actif : on garde l'instantané d'avant le film.
+        // Relancé alors qu'il est déjà actif, ou deux fois à la fois (bouton et commande de Claude) :
+        // seul le premier instantané, pris avant le film, est gardé.
         let taken = snapshot == nil ? hue.snapshot(CinemaRules.lightIds(for: scene, lights: hue.lights)) : nil
         try await hue.activateScene(scene.id)
-        if let taken { snapshot = taken }
+        if let taken, snapshot == nil { snapshot = taken }
         // Page Musique dessous, sans fermer un écran ouvert (Invité, Réglages).
         services.router.page = .music
         Log.music.info("Mode cinéma : scène \(scene.name, privacy: .public)")
