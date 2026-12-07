@@ -396,6 +396,10 @@ struct EnergyFetchPlannerTests {
         #expect(ledger.halted == nil)
         #expect(!ledger.referenceTried)
         ledger.attempts = 1
+        ledger.roll(today: iso("2026-12-06T00:00:00+01:00"), fingerprint: "def")
+        #expect(ledger.requests == 3)
+        #expect(ledger.attempts == 1)
+        #expect(ledger.day == today)
         ledger.roll(today: iso("2026-12-08T00:00:00+01:00"), fingerprint: "def")
         #expect(ledger.requests == 0)
         #expect(ledger.attempts == 0)

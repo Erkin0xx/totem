@@ -87,8 +87,9 @@ struct EnergyRequestLedger: Codable, Equatable, Sendable {
     }
 
     /// Nouveau jour : compteurs à zéro. Nouvelle configuration : on peut réessayer, le budget reste.
+    /// Une horloge qui recule ne rend pas le budget de la veille.
     mutating func roll(today: Date, fingerprint: String) {
-        if day != today {
+        if day.map({ today > $0 }) ?? true {
             day = today
             requests = 0
             attempts = 0
