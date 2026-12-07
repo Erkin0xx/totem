@@ -56,9 +56,14 @@ final class DemoEnergyService: EnergyService {
 
 @MainActor
 enum EnergyServiceFactory {
-    static let isLiveAvailable = false
+    static let isLiveAvailable = true
 
     static func make(mode: ServiceMode, environment: ServiceEnvironment, settings: SettingsStore) -> any EnergyService {
-        DemoEnergyService(clock: environment.clock, time: environment.time, pricePerKWh: settings.value.energy.pricePerKWh)
+        switch mode {
+        case .live:
+            LiveEnergyService(environment: environment, settings: settings)
+        case .demo:
+            DemoEnergyService(clock: environment.clock, time: environment.time, pricePerKWh: settings.value.energy.pricePerKWh)
+        }
     }
 }
