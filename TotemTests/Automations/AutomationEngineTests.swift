@@ -391,6 +391,41 @@ struct AutomationEngineTests {
         #expect(engine.journal.entries.first?.isFailure == true)
     }
 
+    /// Prise du chargeur placée dans la chambre (lumière du matin) ou dans l'entrée (arrivée) :
+    /// hors règle de charge, elle ne doit jamais recevoir `on: true`.
+    @Test(arguments: ["demo-chevet", "demo-applique"])
+    func chargerPlugIsNeverTurnedOnThroughARoom(plugId: String) async throws {
+        let (engine, host, clock) = makeEngine(at: "2026-12-07T08:40:00+01:00")
+        host.settings.value.hue.chargerPlugId = plugId
+        try await host.hue.setLight(plugId, LightPatch(on: false))
+        var plugStates: [Bool] = []
+        func note() { plugStates.append(host.hue.light(plugId)?.isOn ?? true) }
+
+        await engine.refreshOutlook()
+        await engine.tick()
+        #expect(host.hue.light("demo-plafonnier")?.isOn == true)
+        note()
+        clock.set(iso("2026-12-07T09:10:00+01:00"))
+        await engine.tick()
+        note()
+        clock.set(iso("2026-12-07T09:15:00+01:00"))
+        await host.demoPresence.simulate(.leave)
+        await engine.handle(.make(.present, .absent, at: clock.now))
+        note()
+        clock.set(iso("2026-12-07T18:30:00+01:00"))
+        await host.demoPresence.simulate(.arrive)
+        await engine.handle(.make(.absent, .present, at: clock.now))
+        #expect(host.hue.isRoomOn("demo-entree") || plugId == "demo-applique")
+        note()
+
+        // Le DemoHueService de dev allume encore toute la pièce, prise comprise, sur `setRoom(on: true)`.
+        // L'orchestrateur corrige `setRoom` côté Hue : retirer `withKnownIssue` après la fusion de ce correctif
+        // (sinon Swift Testing signale que le problème connu ne se produit plus).
+        withKnownIssue("setRoom(on: true) allume la prise du chargeur : correctif Hue attendu sur dev") {
+            #expect(!plugStates.contains(true))
+        }
+    }
+
     @Test func batteryManagementOffNeverTouchesThePlug() async {
         let (engine, host, _) = makeEngine(at: "2026-12-07T12:00:00+01:00")
         host.demoDevice.setBatteryLevel(0.95)
