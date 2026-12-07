@@ -1,0 +1,229 @@
+import Foundation
+import Testing
+@testable import Totem
+
+@MainActor
+struct ScreenModesTests {
+    let clock = TestClock(iso("2026-12-07T22:30:00+01:00"))
+    let secrets = InMemorySecretStore()
+
+    func makeServices() -> AppServices {
+        let environment = ServiceEnvironment(clock: clock, time: .paris, secrets: secrets, store: InMemoryLocalStore(),
+                                             http: RecordingTransport(), defaultMode: .demo)
+        let services = AppServices(environment: environment)
+        services.settings.value.hue.chargerPlugId = "demo-prise-chargeur"
+        services.settings.value.screens.goodNightBedsideLightId = "demo-chevet"
+        return services
+    }
+
+    func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0..<2_000 where !condition() { await Task.yield() }
+    }
+
+    // MARK: Bonne nuit
+
+    @Test func goodNightRunsItsStepsThenGoesDark() async throws {
+        let services = makeServices()
+        await services.music.play()
+        try await services.house.activateMode(.goodNight)
+        #expect(services.router.screen == .goodNight)
+        let handler = try #require(GoodNightModeHandler.current(services))
+        await waitUntil { handler.routine.phase == .summary }
+        #expect(handler.routine.phase == .summary)
+
+        let lit = services.hue.lights.filter(\.isOn).map(\.id).sorted()
+        #expect(lit == ["demo-chevet", "demo-prise-chargeur"])
+        #expect(services.hue.light("demo-chevet")?.brightness == 10)
+        #expect(!services.music.isPlaying)
+        #expect(handler.routine.state(of: .lights) == .done("3 lampes"))
+        #expect(handler.routine.state(of: .bedside) == .done("Chevet"))
+        #expect(handler.routine.state(of: .music) == .done("En pause"))
+        #expect(handler.routine.summary?.day == iso("2026-12-08T00:00:00+01:00"))
+        #expect(handler.routine.summary?.bins.map(\.label) == ["Bac vert"])
+
+        clock.advance(by: 30)
+        await waitUntil { handler.routine.phase == .dark }
+        #expect(handler.routine.phase == .dark)
+        #expect(services.device.brightness == 0)
+
+        handler.wakeBriefly()
+        #expect(handler.routine.phase == .awake)
+        #expect(services.device.brightness == GoodNightModeHandler.awakeBrightness)
+        clock.advance(by: 15)
+        await waitUntil { handler.routine.phase == .dark }
+        #expect(handler.routine.phase == .dark)
+
+        try await services.house.deactivateMode(.goodNight)
+        #expect(services.router.screen == nil)
+        #expect(services.device.brightness == 1)
+        #expect(!services.modes.isActive(.goodNight))
+    }
+
+    @Test func goodNightEndsAtWakeTime() async throws {
+        let services = makeServices()
+        try await services.house.activateMode(.goodNight)
+        let handler = try #require(GoodNightModeHandler.current(services))
+        await waitUntil { handler.routine.phase == .summary }
+        clock.advance(by: 30)
+        await waitUntil { handler.routine.phase == .dark }
+        clock.set(iso("2026-12-08T07:00:00+01:00"))
+        await waitUntil { !services.modes.isActive(.goodNight) }
+        #expect(!services.modes.isActive(.goodNight))
+        #expect(services.router.screen == nil)
+        #expect(services.device.brightness == 1)
+    }
+
+    @Test func goodNightToleratesAMissingBedside() async throws {
+        let services = makeServices()
+        services.settings.value.screens.goodNightBedsideLightId = "disparue"
+        try await services.house.activateMode(.goodNight)
+        let handler = try #require(GoodNightModeHandler.current(services))
+        await waitUntil { handler.routine.phase == .summary }
+        #expect(handler.routine.state(of: .bedside) == .failed("Lampe introuvable"))
+        #expect(handler.routine.state(of: .music) == .done("En pause"))
+        if case .done = handler.routine.state(of: .lights) {} else { Issue.record("le fondu doit continuer") }
+    }
+
+    @Test func darkNowSkipsTheSummary() async throws {
+        let services = makeServices()
+        try await services.house.activateMode(.goodNight)
+        let handler = try #require(GoodNightModeHandler.current(services))
+        await waitUntil { handler.routine.phase == .summary }
+        handler.goDark()
+        #expect(handler.routine.phase == .dark)
+        clock.advance(by: 30)
+        for _ in 0..<200 { await Task.yield() }
+        #expect(handler.routine.phase == .dark)
+    }
+
+    @Test func guestScreenComesBackAfterGoodNight() async throws {
+        let services = makeServices()
+        try await services.house.activateMode(.guest)
+        try await services.house.activateMode(.goodNight)
+        #expect(services.router.screen == .goodNight)
+        try await services.house.deactivateMode(.goodNight)
+        #expect(services.router.screen == .guest)
+    }
+
+    // MARK: Invité
+
+    @Test func guestExitNeedsTheCode() async throws {
+        try secrets.set("1234", for: .guestExitCode)
+        let services = makeServices()
+        try await services.house.activateMode(.guest)
+        let handler = try #require(GuestModeHandler.current(services))
+        #expect(handler.requiresCode)
+        #expect(await handler.attemptExit(code: "0000") == .rejected(remainingAttempts: 2))
+        #expect(services.modes.isActive(.guest))
+        #expect(services.router.screen == .guest)
+        #expect(await handler.attemptExit(code: "1234") == .accepted)
+        #expect(!services.modes.isActive(.guest))
+        #expect(services.router.screen == nil)
+    }
+
+    @Test func guestExitIsLockedAfterThreeErrors() async throws {
+        try secrets.set("1234", for: .guestExitCode)
+        let services = makeServices()
+        try await services.house.activateMode(.guest)
+        let handler = try #require(GuestModeHandler.current(services))
+        for _ in 0..<3 { _ = await handler.attemptExit(code: "9999") }
+        #expect(await handler.attemptExit(code: "1234") == .locked(until: clock.now.addingTimeInterval(30)))
+        #expect(services.modes.isActive(.guest))
+        clock.advance(by: 30)
+        #expect(await handler.attemptExit(code: "1234") == .accepted)
+    }
+
+    @Test func guestScreenHidesEverythingButGoodNight() async throws {
+        let services = makeServices()
+        try await services.house.activateMode(.guest)
+        for screen in [Screen.settings, .standby, .energy, .wifiQR, .cooking(UUID())] {
+            #expect(!services.router.present(screen))
+        }
+        #expect(services.router.screen == .guest)
+    }
+
+    // MARK: Veille
+
+    @Test func standbyOpensAfterTheDelay() {
+        let services = makeServices()
+        let monitor = StandbyMonitor(services: services)
+        services.settings.value.screens.standbyAfterMinutes = 5
+        clock.advance(by: 4 * 60)
+        #expect(!monitor.evaluate())
+        clock.advance(by: 60)
+        #expect(monitor.evaluate())
+        #expect(services.router.screen == .standby)
+        #expect(!monitor.evaluate())
+    }
+
+    @Test func interactionPostponesStandby() {
+        let services = makeServices()
+        let monitor = StandbyMonitor(services: services)
+        clock.advance(by: 4 * 60)
+        services.router.noteInteraction(at: clock.now)
+        clock.advance(by: 4 * 60)
+        #expect(!monitor.evaluate())
+    }
+
+    @Test func standbyReplacesSettingsButNotCooking() {
+        let services = makeServices()
+        let monitor = StandbyMonitor(services: services)
+        services.router.present(.settings)
+        clock.advance(by: 10 * 60)
+        #expect(monitor.evaluate())
+        services.router.show(.recipes)
+        services.router.present(.cooking(UUID()))
+        #expect(!monitor.evaluate())
+    }
+
+    @Test func noStandbyWhileATimerRingsOrInGuestMode() async throws {
+        let services = makeServices()
+        let monitor = StandbyMonitor(services: services)
+        services.kitchenTimers.alarm = SilentAlarm()
+        services.kitchenTimers.start(name: "Riz", duration: 60)
+        clock.advance(by: 10 * 60)
+        services.kitchenTimers.tick()
+        #expect(monitor.blockers.isTimerRinging)
+        #expect(!monitor.evaluate())
+
+        let other = makeServices()
+        let otherMonitor = StandbyMonitor(services: other)
+        try await other.house.activateMode(.guest)
+        clock.advance(by: 10 * 60)
+        #expect(!otherMonitor.evaluate())
+        #expect(other.router.screen == .guest)
+    }
+
+    @Test func zeroMinutesDisablesStandby() {
+        let services = makeServices()
+        services.settings.value.screens.standbyAfterMinutes = 0
+        let monitor = StandbyMonitor(services: services)
+        clock.advance(by: 86_400)
+        #expect(!monitor.evaluate())
+    }
+}
+
+@MainActor
+private struct SilentAlarm: KitchenAlarm {
+    func play() {}
+}
+
+struct ScreensSettingsDecodingTests {
+    @Test func oldSettingsGetTheNewDefaults() throws {
+        let json = Data(#"{"standbyAfterMinutes": 10, "guestWifiSSID": "Invites"}"#.utf8)
+        let settings = try JSONCoding.decoder.decode(ScreensSettings.self, from: json)
+        #expect(settings.standbyAfterMinutes == 10)
+        #expect(settings.guestWifiSSID == "Invites")
+        #expect(settings.allOffShortcutName == "Totem Éteindre")
+        #expect(settings.guestInfoText.isEmpty)
+        #expect(settings.goodNightWakeTime == WallClock(hour: 7, minute: 0))
+    }
+
+    @Test func roundTrip() throws {
+        var settings = ScreensSettings()
+        settings.wazeDestinations = [WazeDestination(name: "Limoges", coordinates: Coordinates(latitude: 45.8336, longitude: 1.2611))]
+        settings.goodNightWakeTime = WallClock(hour: 6, minute: 30)
+        let data = try JSONCoding.encoder.encode(settings)
+        #expect(try JSONCoding.decoder.decode(ScreensSettings.self, from: data) == settings)
+    }
+}
