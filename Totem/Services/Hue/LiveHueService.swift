@@ -30,7 +30,6 @@ final class LiveHueService: HueService {
     @ObservationIgnored private var applicationKey: String?
     @ObservationIgnored private var loopTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var isWaitingToRetry = false
     @ObservationIgnored private var errorTask: Task<Void, Never>?
 
     static let requestTimeout: TimeInterval = 10
@@ -61,18 +60,15 @@ final class LiveHueService: HueService {
     func start() async {
         applicationKey = secrets.string(for: .hueApplicationKey)
         guard host != nil, applicationKey != nil else {
+            cancelLoop()
             connection = .notConfigured
             health = .notConfigured("Pont Hue à relier dans les Réglages.")
             return
         }
-        if loopTask != nil {
-            // Retour au premier plan : on ne relance que si la boucle attend une nouvelle tentative.
-            guard isWaitingToRetry else { return }
-            loopTask?.cancel()
-        }
+        // Retour au premier plan : le flux a pu mourir en silence pendant la veille, on relit tout et on le rouvre.
+        cancelLoop()
         transport.pin(secrets.string(for: .hueCertificateFingerprint))
         if connection == .notConfigured { connection = .connecting }
-        generation += 1
         let current = generation
         loopTask = Task { [weak self] in
             await self?.runLoop(generation: current)
@@ -80,50 +76,56 @@ final class LiveHueService: HueService {
     }
 
     func stop() {
+        cancelLoop()
+        lightLane.cancelAll()
+        groupLane.cancelAll()
+    }
+
+    private func cancelLoop() {
         generation += 1
         loopTask?.cancel()
         loopTask = nil
-        isWaitingToRetry = false
-        lightLane.cancelAll()
-        groupLane.cancelAll()
+    }
+
+    private func isCurrent(_ generation: Int) -> Bool {
+        !Task.isCancelled && generation == self.generation
     }
 
     private func runLoop(generation: Int) async {
         var readFailures = 0
         var streamFailures = 0
-        while !Task.isCancelled, generation == self.generation {
+        while isCurrent(generation) {
             let delay: TimeInterval
             do {
+                // Flux ouvert avant la lecture complète : ce qui change pendant la lecture attend dans le flux.
+                let events = try openEvents()
                 try await refreshAll(generation: generation)
                 readFailures = 0
                 setConnected()
                 let opened = clock.now
                 do {
-                    try await listen(generation: generation)
+                    try await listen(events, generation: generation)
+                    // Une annulation (arrêt, retour au premier plan) termine aussi le flux sans erreur.
+                    guard isCurrent(generation) else { return }
                     Log.hue.info("Flux d'événements fermé par le pont, réouverture")
-                } catch is CancellationError {
-                    return
                 } catch {
+                    guard isCurrent(generation), !(error is CancellationError) else { return }
                     // Le flux peut tomber sans que le pont soit perdu : la relecture qui suit tranchera.
                     Log.hue.notice("Flux d'événements interrompu : \(error.localizedDescription, privacy: .public)")
                 }
                 streamFailures = clock.now.timeIntervalSince(opened) < 5 ? streamFailures + 1 : 0
                 delay = HueBackoff.delay(afterFailures: max(1, streamFailures))
-            } catch is CancellationError {
-                return
             } catch {
-                guard !Task.isCancelled, generation == self.generation else { return }
+                guard isCurrent(generation), !(error is CancellationError) else { return }
                 readFailures += 1
                 handleLoopError(error)
                 delay = HueBackoff.delay(afterFailures: readFailures)
             }
-            isWaitingToRetry = true
             do {
                 try await clock.sleep(for: .milliseconds(Int64(delay * 1000)))
             } catch {
                 return
             }
-            isWaitingToRetry = false
         }
     }
 
@@ -193,11 +195,15 @@ final class LiveHueService: HueService {
 
     // MARK: Flux d'événements
 
-    private func listen(generation: Int) async throws {
+    private func openEvents() throws -> AsyncThrowingStream<Data, any Error> {
         var request = try makeRequest("GET", "/eventstream/clip/v2", timeout: Self.streamIdleTimeout)
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        return transport.events(for: request)
+    }
+
+    private func listen(_ events: AsyncThrowingStream<Data, any Error>, generation: Int) async throws {
         var parser = HueSSEParser()
-        for try await chunk in transport.events(for: request) {
+        for try await chunk in events {
             guard generation == self.generation else { throw CancellationError() }
             var changed = false
             for message in parser.feed(chunk) {

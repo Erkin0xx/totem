@@ -72,7 +72,34 @@ struct LiveHueServiceTests {
         let gets = transport.sent.filter { $0.method == "GET" }
         #expect(gets.allSatisfy { $0.key == "cle-totem" })
         #expect(Set(gets.map(\.path)).isSuperset(of: ["/clip/v2/resource/light", "/clip/v2/resource/bridge_home", "/eventstream/clip/v2"]))
+    }
+
+    @Test func foregroundRestartRereadsAndReopensTheStream() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        let lightReads = transport.sent.filter { $0.path == "/clip/v2/resource/light" }.count
         await service.start()
+        #expect(await waitUntil { transport.openStreams == 2 && transport.activeStreams == 1 })
+        #expect(await waitUntil { transport.sent.filter { $0.path == "/clip/v2/resource/light" }.count == lightReads + 1 })
+        #expect(service.connection == .connected)
+    }
+
+    @Test func streamOpensBeforeTheFullRead() async throws {
+        let event = #"[{"type":"update","data":[{"id":"\#(F.whiteLightId)","type":"light","on":{"on":true}}]}]"#
+        transport.setGreeting("data: " + event + "\n\n")
+        let service = try await startConnected()
+        defer { service.stop() }
+        #expect(transport.sent.first?.path == "/eventstream/clip/v2")
+        #expect(await waitUntil { service.light(F.whiteLightId)?.isOn == true })
+    }
+
+    @Test func stopClosesTheStreamWithoutRetrying() async throws {
+        let service = try await startConnected()
+        service.stop()
+        #expect(await waitUntil { transport.activeStreams == 0 })
+        let sentBefore = transport.sent.count
+        await advance(3, step: 0.5)
+        #expect(transport.sent.count == sentBefore)
         #expect(transport.openStreams == 1)
     }
 

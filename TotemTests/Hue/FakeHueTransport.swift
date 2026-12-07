@@ -19,6 +19,8 @@ final class FakeHueTransport: HueTransport, @unchecked Sendable {
     private var _failingPuts = false
     private var _pairing: [String] = []
     private var _streams: [AsyncThrowingStream<Data, any Error>.Continuation] = []
+    private var _activeStreams = 0
+    private var _greeting: String?
 
     let fingerprint = "ab12"
 
@@ -31,13 +33,18 @@ final class FakeHueTransport: HueTransport, @unchecked Sendable {
     var sent: [Sent] { lock.withLock { _sent } }
     var puts: [Sent] { sent.filter { $0.method == "PUT" } }
     var pinned: String? { lock.withLock { _pinned } }
+    /// Flux ouverts depuis le début, fermés compris.
     var openStreams: Int { lock.withLock { _streams.count } }
+    /// Flux encore en cours.
+    var activeStreams: Int { lock.withLock { _activeStreams } }
 
     func setOffline(_ value: Bool) { lock.withLock { _offline = value } }
     func setCertificateRejected(_ value: Bool) { lock.withLock { _certificateRejected = value } }
     func setFailingPuts(_ value: Bool) { lock.withLock { _failingPuts = value } }
     func setResponse(_ path: String, status: Int, body: String) { lock.withLock { _responses[path] = (status, body) } }
     func queuePairing(_ bodies: [String]) { lock.withLock { _pairing += bodies } }
+    /// Texte poussé dans chaque flux dès son ouverture, avant toute lecture.
+    func setGreeting(_ text: String?) { lock.withLock { _greeting = text } }
 
     /// Pousse un morceau brut dans le dernier flux ouvert.
     func emit(_ text: String) {
@@ -48,6 +55,10 @@ final class FakeHueTransport: HueTransport, @unchecked Sendable {
     func closeStreams() {
         let streams = lock.withLock { _streams }
         for stream in streams { stream.finish() }
+    }
+
+    private func streamEnded() {
+        lock.withLock { _activeStreams -= 1 }
     }
 
     // MARK: HueTransport
@@ -77,13 +88,16 @@ final class FakeHueTransport: HueTransport, @unchecked Sendable {
 
     func events(for request: URLRequest) -> AsyncThrowingStream<Data, any Error> {
         let (stream, continuation) = AsyncThrowingStream<Data, any Error>.makeStream()
-        let offline = lock.withLock {
+        let (offline, greeting) = lock.withLock {
             _sent.append(Sent(method: "GET", path: request.url?.path ?? "", body: nil, key: request.value(forHTTPHeaderField: "hue-application-key")))
             _streams.append(continuation)
-            return _offline
+            _activeStreams += 1
+            return (_offline, _greeting)
         }
+        continuation.onTermination = { [weak self] _ in self?.streamEnded() }
         if offline { continuation.finish(throwing: HTTPError.offline) }
         continuation.yield(Data(": hi\n\n".utf8))
+        if let greeting { continuation.yield(Data(greeting.utf8)) }
         return stream
     }
 
