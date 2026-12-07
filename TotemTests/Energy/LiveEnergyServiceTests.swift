@@ -227,6 +227,44 @@ struct LiveEnergyServiceTests {
         #expect(EnergyServiceFactory.make(mode: .demo, environment: env, settings: settings) is DemoEnergyService)
     }
 
+    // MARK: Cycle de vie
+
+    private func scheduledService(_ transport: ConsoStubTransport) -> LiveEnergyService {
+        let settings = SettingsStore(store: store)
+        settings.value.energy.prm = testPRM
+        return LiveEnergyService(environment: environment(transport), settings: settings,
+                                 schedules: true, jitterMinutes: 10, userAgent: "Totem-iPad/test")
+    }
+
+    @Test func startReturnsAtOnceAndWakesUpForTheAfternoonRetry() async {
+        let transport = Self.publishing(except: ["2026-12-06"])
+        let service = scheduledService(transport)
+        service.start()
+        #expect(transport.recorded.isEmpty)
+        #expect(await consoWaitUntil { transport.recorded.count == 2 && service.nextAttempt != nil })
+        transport.setConsoHandler(Self.publishing().consoHandler)
+        clock.set(iso("2026-12-07T13:20:00+01:00"))
+        #expect(await consoWaitUntil { transport.recorded.count == 3 })
+        service.stop()
+    }
+
+    @Test func stoppedServiceNoLongerCallsByItself() async {
+        let transport = Self.publishing(except: ["2026-12-06"])
+        let service = scheduledService(transport)
+        service.start()
+        #expect(await consoWaitUntil { transport.recorded.count == 2 && service.nextAttempt != nil })
+        service.stop()
+        clock.set(iso("2026-12-07T13:20:00+01:00"))
+        #expect(await !consoWaitUntil(turns: 300) { transport.recorded.count > 2 })
+    }
+
+    @Test func demoStartLoadsAndStopIsHarmless() async {
+        let demo: any EnergyService = DemoEnergyService(clock: clock, time: .paris, pricePerKWh: 0.2)
+        demo.start()
+        demo.stop()
+        #expect(demo.summary != nil)
+    }
+
     // MARK: Non-régression sur le nombre d'appels
 
     /// Nouveau consentement : rien de publié deux jours de suite. Au plus 2 appels le premier jour
@@ -340,6 +378,16 @@ struct LiveEnergyServiceTests {
         #expect(await service.testConnection().success == false)
         #expect(transport.recorded.isEmpty)
     }
+}
+
+/// Laisse tourner les tâches jusqu'à ce que la condition soit vraie.
+@MainActor
+private func consoWaitUntil(turns: Int = 2000, _ condition: () -> Bool) async -> Bool {
+    for _ in 0..<turns {
+        if condition() { return true }
+        await Task.yield()
+    }
+    return condition()
 }
 
 /// Stockage dont le compteur d'appels ne peut pas s'enregistrer.
