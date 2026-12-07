@@ -47,7 +47,7 @@ struct KitchenTimerCenterTests {
         #expect(center.isRinging(timer.id))
         #expect(alarm.plays == 1)
         #expect(center.history.first?.outcome == .finished)
-        for _ in 0..<50 { await Task.yield() }
+        for _ in 0..<50 where services.notifier.recentMessages.isEmpty { await Task.yield() }
         #expect(services.notifier.recentMessages.first?.title == "Minuteur terminé")
         #expect(services.notifier.recentMessages.first?.body == "Œufs : c'est prêt.")
 
@@ -85,17 +85,31 @@ struct KitchenTimerCenterTests {
         let notifications = services.localNotifications as? DemoLocalNotificationService
         let timer = center.start(name: "Poulet", duration: 1500)
         let id = "kitchen-timer-\(timer.id.uuidString)"
-        for _ in 0..<50 { await Task.yield() }
+        await center.notificationsSettled()
         #expect(notifications?.scheduled[id] == clock.now.addingTimeInterval(1500))
         center.pause(timer.id)
+        await center.notificationsSettled()
         #expect(notifications?.scheduled[id] == nil)
         clock.advance(by: 100)
         center.resume(timer.id)
-        for _ in 0..<50 { await Task.yield() }
+        await center.notificationsSettled()
         #expect(notifications?.scheduled[id] == clock.now.addingTimeInterval(1500))
         center.stop(timer.id)
+        await center.notificationsSettled()
         #expect(notifications?.scheduled[id] == nil)
         #expect(center.history.first?.outcome == .cancelled)
+    }
+
+    @Test func stoppingRightAfterStartingLeavesNoNotification() async {
+        let services = makeServices()
+        let center = services.kitchenTimers!
+        let notifications = services.localNotifications as? DemoLocalNotificationService
+        let timer = center.start(name: "Riz", duration: 660)
+        center.stop(timer.id)
+        let paused = center.start(name: "Pâtes", duration: 540)
+        center.pause(paused.id)
+        await center.notificationsSettled()
+        #expect(notifications?.scheduled.isEmpty == true)
     }
 
     @Test func pausedTimerDoesNotFinish() {

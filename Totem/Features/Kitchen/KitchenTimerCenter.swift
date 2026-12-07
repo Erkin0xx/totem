@@ -46,6 +46,9 @@ final class KitchenTimerCenter {
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var lastRingAt: Date?
     @ObservationIgnored private var hasRequestedAuthorization = false
+    /// Dernière opération de notification de chaque minuteur : la suivante l'attend, pour qu'une
+    /// annulation ne passe jamais avant la programmation qu'elle doit défaire.
+    @ObservationIgnored private var notificationQueue: [KitchenTimer.ID: (token: UUID, task: Task<Void, Never>)] = [:]
 
     init(services: AppServices) {
         self.services = services
@@ -81,7 +84,7 @@ final class KitchenTimerCenter {
     func start(name: String, duration: TimeInterval) -> KitchenTimer {
         let timer = KitchenTimer.started(name: name.nonEmptyTrimmed ?? "Minuteur", duration: max(1, duration), at: clock.now)
         timers.append(timer)
-        Log.app.info("Minuteur lancé : \(timer.name, privacy: .public), \(Int(timer.duration)) s")
+        Log.app.info("Minuteur lancé : \(timer.name, privacy: .public), \(Int(exactly: timer.duration.rounded()) ?? 0) s")
         scheduleNotification(for: timer)
         persist()
         reschedule()
@@ -96,7 +99,7 @@ final class KitchenTimerCenter {
     func pause(_ id: KitchenTimer.ID) {
         guard let index = timers.firstIndex(where: { $0.id == id }), ringing[id] == nil else { return }
         timers[index] = timers[index].paused(at: clock.now)
-        services.localNotifications.cancel(id: Self.notificationId(id))
+        cancelNotification(for: id)
         persist()
         reschedule()
     }
@@ -136,7 +139,7 @@ final class KitchenTimerCenter {
         if ringing.removeValue(forKey: id) == nil {
             record(timer, outcome: .cancelled, at: clock.now)
         }
-        services.localNotifications.cancel(id: Self.notificationId(id))
+        cancelNotification(for: id)
         persist()
         reschedule()
     }
@@ -215,17 +218,46 @@ final class KitchenTimerCenter {
 
     private func scheduleNotification(for timer: KitchenTimer) {
         guard let endsAt = timer.endsAt else { return }
-        let services = services
+        let notifications = services.localNotifications
         let shouldRequest = !hasRequestedAuthorization
         hasRequestedAuthorization = true
-        Task {
-            if shouldRequest { await services.localNotifications.requestAuthorization() }
+        let id = Self.notificationId(timer.id)
+        let body = "\(timer.name) : c'est prêt."
+        enqueueNotification(for: timer.id) {
+            if shouldRequest { await notifications.requestAuthorization() }
             do {
-                try await services.localNotifications.schedule(id: Self.notificationId(timer.id), title: "Minuteur terminé",
-                                                                body: "\(timer.name) : c'est prêt.", at: endsAt)
+                try await notifications.schedule(id: id, title: "Minuteur terminé", body: body, at: endsAt)
             } catch {
                 Log.notifications.error("Notification de minuteur non programmée : \(error.localizedDescription, privacy: .public)")
             }
+        }
+    }
+
+    private func cancelNotification(for timerId: KitchenTimer.ID) {
+        let notifications = services.localNotifications
+        let id = Self.notificationId(timerId)
+        enqueueNotification(for: timerId) {
+            notifications.cancel(id: id)
+        }
+    }
+
+    private func enqueueNotification(for timerId: KitchenTimer.ID, _ operation: @escaping @MainActor () async -> Void) {
+        let previous = notificationQueue[timerId]?.task
+        let token = UUID()
+        let task = Task { [weak self] in
+            await previous?.value
+            await operation()
+            if self?.notificationQueue[timerId]?.token == token {
+                self?.notificationQueue.removeValue(forKey: timerId)
+            }
+        }
+        notificationQueue[timerId] = (token, task)
+    }
+
+    /// Attend que les programmations et annulations en cours soient passées (tests, arrêt).
+    func notificationsSettled() async {
+        for entry in Array(notificationQueue.values) {
+            await entry.task.value
         }
     }
 
