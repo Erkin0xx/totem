@@ -147,7 +147,7 @@ Le mode Bonne nuit et le mode Invité (lot 7) et le mode cinéma (lot 3) s'enreg
 | 6 Supabase et cuisine | Supabase-Cuisine | fait, relu, fusionné (141 tests verts) | `lot/supabase-cuisine` | non |
 | 7 Notifications et écrans | Écrans | en cours (vague 2) | `lot/ecrans` | non |
 | 8 Énergie | Énergie | livré, en relecture | `lot/energie` | non |
-| 9 Signature et CI | Signature-CI | à faire | `lot/signature-ci` | non |
+| 9 Signature et CI | Signature-CI | en cours (vague 2) | `lot/signature` | non |
 
 Hors périmètre : V1 bis (chat), V2, backlog. Aucun push sur `main`, aucun projet Supabase créé.
 
