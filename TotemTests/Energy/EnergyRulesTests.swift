@@ -414,3 +414,31 @@ struct EnergyFetchPlannerTests {
         #expect(cache.days == [full])
     }
 }
+
+struct ConsoClientErrorTests {
+    private func error(status: Int, body: String) async -> ConsoAPIError? {
+        let transport = ConsoStubTransport { _ in .init(status: status, body: body) }
+        let client = ConsoAPIClient(transport: transport, time: .paris, userAgent: "Totem-iPad/test")
+        let request = EnergyFetchRequest(route: .loadCurve, start: iso("2026-12-06T00:00:00+01:00"), end: iso("2026-12-07T00:00:00+01:00"))
+        do {
+            _ = try await client.fetch(request, prm: "12345678901234", token: "test.jeton.factice")
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    /// Le détail d'Enedis peut citer le PRM : il ne doit jamais remonter dans le message.
+    @Test func messagesKeepOnlyTheStatusCode() async {
+        let leaky = #"{"status":400,"message":"PRM 12345678901234 inconnu","error":{"error":"ADAM-ERR0123","error_description":"PRM 12345678901234 inconnu"}}"#
+        let rejected = await error(status: 400, body: leaky)
+        #expect(rejected == .rejected(400))
+        #expect(rejected?.message.contains("12345678901234") == false)
+        #expect(await error(status: 403, body: leaky) == .rejected(403))
+        #expect(await error(status: 403, body: ConsoFixtures.blockedPage) == .blocked)
+        #expect(await error(status: 401, body: ConsoFixtures.unauthorized) == .unauthorized)
+        #expect(await error(status: 404, body: leaky) == .notFound)
+        #expect(await error(status: 502, body: leaky) == .server(502))
+        #expect(await error(status: 200, body: "<html>") == .unreadable)
+    }
+}

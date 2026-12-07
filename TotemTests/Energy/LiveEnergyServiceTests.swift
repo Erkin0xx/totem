@@ -124,8 +124,8 @@ struct LiveEnergyServiceTests {
         let (service, _) = makeService(transport)
         await service.refresh()
         #expect(transport.recorded.count == 1)
-        #expect(service.health == .unavailable("Jeton Conso API refusé ou PRM non autorisé."))
-        #expect(service.status == .failed("Jeton Conso API refusé ou PRM non autorisé."))
+        #expect(service.health == .unavailable("Jeton Conso API refusé ou PRM non autorisé (code 401)."))
+        #expect(service.status == .failed("Jeton Conso API refusé ou PRM non autorisé (code 401)."))
 
         clock.set(iso("2026-12-07T14:00:00+01:00"))
         await service.refresh()
@@ -142,7 +142,7 @@ struct LiveEnergyServiceTests {
         let transport = ConsoStubTransport { _ in .init(status: 403, body: ConsoFixtures.blockedPage) }
         let (service, _) = makeService(transport)
         await service.refresh()
-        #expect(service.health == .unavailable("Adresse IP bloquée par Conso API pour excès de requêtes."))
+        #expect(service.health == .unavailable("Adresse IP bloquée par Conso API pour excès de requêtes (code 403)."))
     }
 
     @Test func serverErrorKeepsTheLastValue() async {
@@ -155,8 +155,8 @@ struct LiveEnergyServiceTests {
         await service.refresh()
         #expect(transport.recorded.count == 3)
         #expect(service.summary?.day.date == iso("2026-12-06T00:00:00+01:00"))
-        #expect(service.health == .degraded("Conso API ou Enedis en erreur (500)."))
-        #expect(service.status == .stale("Conso API ou Enedis en erreur (500). Nouvel essai vers 13:10."))
+        #expect(service.health == .degraded("Conso API ou Enedis en erreur (code 500)."))
+        #expect(service.status == .stale("Conso API ou Enedis en erreur (code 500). Nouvel essai vers 13:10."))
     }
 
     @Test func emptyLoadCurveFallsBackToDailyTotals() async throws {

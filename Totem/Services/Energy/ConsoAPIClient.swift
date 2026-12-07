@@ -20,13 +20,17 @@ import Foundation
 // À vérifier avec un vrai jeton : forme de la courbe les jours de changement d'heure et réponse
 // quand la collecte horaire n'est pas activée (traitée comme une courbe vide).
 
+/// Erreurs de Conso API. Seul le code HTTP est gardé : le détail renvoyé par Enedis peut
+/// contenir le PRM, il n'est ni journalisé ni affiché.
 enum ConsoAPIError: Error, Equatable, Sendable {
     case unauthorized
-    case invalidRequest(String?)
+    /// 400, ou 403 en JSON (refus d'Enedis).
+    case rejected(Int)
+    /// 403 du pare-feu de Conso API : adresse IP bloquée pour excès de requêtes.
     case blocked
-    case notFound(String?)
+    case notFound
     case rateLimited
-    case server(Int, String?)
+    case server(Int)
     case offline
     case timeout
     case unreadable
@@ -34,7 +38,7 @@ enum ConsoAPIError: Error, Equatable, Sendable {
     /// Inutile de réessayer le jour même : seule une correction des réglages peut aider.
     var halts: Bool {
         switch self {
-        case .unauthorized, .invalidRequest, .blocked: true
+        case .unauthorized, .rejected, .blocked: true
         default: false
         }
     }
@@ -42,17 +46,17 @@ enum ConsoAPIError: Error, Equatable, Sendable {
     var message: String {
         switch self {
         case .unauthorized:
-            "Jeton Conso API refusé ou PRM non autorisé."
-        case .invalidRequest(let detail):
-            "Requête refusée par Conso API" + (detail.map { " : \($0)" } ?? ".")
+            "Jeton Conso API refusé ou PRM non autorisé (code 401)."
+        case .rejected(let code):
+            "Requête refusée par Conso API (code \(code)). Vérifier le PRM."
         case .blocked:
-            "Adresse IP bloquée par Conso API pour excès de requêtes."
-        case .notFound(let detail):
-            "Donnée introuvable chez Conso API" + (detail.map { " : \($0)" } ?? ".")
+            "Adresse IP bloquée par Conso API pour excès de requêtes (code 403)."
+        case .notFound:
+            "Donnée introuvable chez Conso API (code 404)."
         case .rateLimited:
-            "Conso API est saturé."
-        case .server(let code, _):
-            "Conso API ou Enedis en erreur (\(code))."
+            "Conso API est saturé (code 429)."
+        case .server(let code):
+            "Conso API ou Enedis en erreur (code \(code))."
         case .offline:
             "Connexion impossible."
         case .timeout:
@@ -107,16 +111,16 @@ struct ConsoAPIClient: Sendable {
         }
 
         guard (200..<300).contains(response.statusCode) else {
-            let body = try? JSONDecoder().decode(ConsoErrorBody.self, from: data)
-            let detail = body?.detail ?? body?.message
             switch response.statusCode {
-            case 400: throw .invalidRequest(detail)
+            case 400: throw .rejected(400)
             case 401: throw .unauthorized
             // Le pare-feu de Conso API répond une page HTML ; un 403 d'Enedis arrive en JSON.
-            case 403: throw body == nil ? .blocked : .invalidRequest(detail)
-            case 404: throw .notFound(detail)
+            case 403:
+                let isEnedis = (try? JSONDecoder().decode(ConsoErrorBody.self, from: data)) != nil
+                throw isEnedis ? .rejected(403) : .blocked
+            case 404: throw .notFound
             case 429: throw .rateLimited
-            default: throw .server(response.statusCode, detail)
+            default: throw .server(response.statusCode)
             }
         }
 
