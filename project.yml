@@ -61,6 +61,8 @@ targets:
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: "Totem cherche le pont Hue et le Mac relié à l'enceinte sur le réseau de la maison."
         NSBonjourServices:
           - _hue._tcp

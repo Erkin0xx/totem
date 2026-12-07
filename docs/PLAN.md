@@ -19,7 +19,7 @@ Sources : `docs/CDC.md` (fait foi), `docs/cadrage.md`, résumés de la référen
 | Runtimes simulateur | iOS 17.5 (installé le 7 décembre), 18.2, 26.5 |
 | Simulateur de référence | `Totem iPad 6 (17.5)`, format exact de l'iPad mural. `Totem iPad 7 (18.2)` en secours |
 | Disque | 19 Go libres après le runtime |
-| git | dépôt créé le 7 décembre, branche `dev` |
+| git | dépôt créé le 7 décembre, branche `dev`, poussée sur GitHub (Erkin0xx/totem, privé) |
 
 Commande de référence :
 
@@ -140,11 +140,11 @@ Le mode Bonne nuit et le mode Invité (lot 7) et le mode cinéma (lot 3) s'enreg
 | Lot | Sous-agent | État | Branche | Fusionnée dans `dev` |
 | --- | --- | --- | --- | --- |
 | 1 Socle | moi | fait (build sans avertissement, 34 tests verts) | `dev` | sans objet |
-| 2 Hue | Hue | en cours (vague 1) | `lot/hue` | non |
+| 2 Hue | Hue | livré, en relecture | `lot/hue` | non |
 | 3 Son | Son | fait, relu, 65 tests verts | `lot/son` | oui (8f44970) |
-| 4 Météo et agenda | Météo-Agenda | en cours (vague 1) | `lot/meteo-agenda` | non |
+| 4 Météo et agenda | Météo-Agenda | livré, en relecture | `lot/meteo-agenda` | non |
 | 5 Automatisations | Automatisations | à faire | `lot/automatisations` | non |
-| 6 Supabase et cuisine | Supabase-Cuisine | en cours (vague 1) | `lot/supabase-cuisine` | non |
+| 6 Supabase et cuisine | Supabase-Cuisine | livré, en relecture | `lot/supabase-cuisine` | non |
 | 7 Notifications et écrans | Écrans | à faire | `lot/ecrans` | non |
 | 8 Énergie | Énergie | en cours (vague 2) | `lot/energie` | non |
 | 9 Signature et CI | Signature-CI | à faire | `lot/signature-ci` | non |
