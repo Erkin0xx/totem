@@ -86,6 +86,30 @@ struct HueCommandLaneTests {
         #expect(lane.startedCount == 2)
     }
 
+    @Test func groupsAreSpacedAndTheSameGroupWaitsASecond() async throws {
+        let lane = HueCommandLane(minInterval: 0.3, sameKeyInterval: 1, clock: clock)
+        var starts: [(String, TimeInterval)] = []
+        var tasks: [Task<Void, any Error>] = []
+        for key in ["a", "b", "a", "c"] {
+            tasks.append(Task {
+                try await lane.run(key: key, patch: LightPatch(on: false)) { _ in
+                    starts.append((key, clock.now.timeIntervalSince1970))
+                }
+            })
+            await letTasksRun(5)
+        }
+        for _ in 0..<12 {
+            await letTasksRun()
+            clock.advance(by: 0.1)
+        }
+        for task in tasks { try await task.value }
+        #expect(starts.map(\.0) == ["a", "b", "c", "a"])
+        let expected: [TimeInterval] = [1.0, 1.3, 1.6, 2.0]
+        for (start, time) in zip(starts, expected) {
+            #expect(abs(start.1 - time) < 0.01)
+        }
+    }
+
     @Test func cancelAllFailsPendingCommands() async {
         let lane = HueCommandLane(minInterval: 1, clock: clock)
         let first = Task { try await lane.run {} }
@@ -286,5 +310,54 @@ struct LampLayoutTests {
         try store.save(layout.positions, key: LampLayout.storeKey)
         let loaded = LampLayout(positions: store.load([LampPosition].self, key: LampLayout.storeKey) ?? [])
         #expect(loaded == layout)
+    }
+}
+
+@MainActor
+struct HueOffPlanTests {
+    func lamp(_ id: String, room: String?, on: Bool = true) -> Light {
+        Light(id: id, name: id, roomId: room, roomName: room, isOn: on, brightness: 50, colorHex: nil, mirek: nil,
+              supportsColor: false, supportsTemperature: false, isReachable: true)
+    }
+
+    let rooms = [
+        Room(id: "salon", name: "Salon", groupedLightId: "g-salon"),
+        Room(id: "chambre", name: "Chambre", groupedLightId: "g-chambre"),
+        Room(id: "cuisine", name: "Cuisine", groupedLightId: "g-cuisine"),
+        Room(id: "bureau", name: "Bureau", groupedLightId: "g-bureau"),
+    ]
+
+    @Test func homeGroupWhenTheChargerIsOff() {
+        let lights = [lamp("l1", room: "salon"), lamp("prise", room: "bureau", on: false)]
+        let plan = HueOffPlan.make(lights: lights, rooms: rooms, chargerId: "prise", homeGroupId: "g-maison")
+        #expect(plan.groups.map(\.groupId) == ["g-maison"])
+        #expect(plan.lightIds.isEmpty)
+    }
+
+    @Test func manyLampsGoRoomByRoomAndTheChargerRoomLampByLamp() {
+        let lights = [
+            lamp("s1", room: "salon"), lamp("s2", room: "salon"), lamp("s3", room: "salon"),
+            lamp("c1", room: "chambre"), lamp("c2", room: "chambre"),
+            lamp("k1", room: "cuisine"),
+            lamp("b1", room: "bureau"), lamp("prise", room: "bureau"),
+            lamp("seule", room: nil),
+        ]
+        let plan = HueOffPlan.make(lights: lights, rooms: rooms, chargerId: "prise", homeGroupId: "g-maison")
+        #expect(plan.groups.map(\.groupId) == ["g-salon", "g-chambre", "g-cuisine"])
+        #expect(plan.lightIds == ["b1", "seule"])
+        #expect(abs(plan.duration - 0.6) < 1e-9)
+    }
+
+    @Test func fewLampsGoLampByLamp() {
+        let lights = [lamp("s1", room: "salon"), lamp("c1", room: "chambre"), lamp("k1", room: "cuisine"), lamp("prise", room: nil)]
+        let plan = HueOffPlan.make(lights: lights, rooms: rooms, chargerId: "prise", homeGroupId: "g-maison")
+        #expect(plan.groups.isEmpty)
+        #expect(plan.lightIds == ["s1", "c1", "k1"])
+    }
+
+    @Test func nothingToDoWhenOnlyTheChargerIsOn() {
+        let lights = [lamp("s1", room: "salon", on: false), lamp("prise", room: "bureau")]
+        let plan = HueOffPlan.make(lights: lights, rooms: rooms, chargerId: "prise", homeGroupId: "g-maison")
+        #expect(plan.isEmpty)
     }
 }

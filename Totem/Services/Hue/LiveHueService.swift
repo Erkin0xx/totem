@@ -49,8 +49,8 @@ final class LiveHueService: HueService {
         self.settings = settings
         self.transport = transport
         self.discovery = discovery
-        lightLane = HueCommandLane(minInterval: 0.1, clock: environment.clock)
-        groupLane = HueCommandLane(minInterval: 1, clock: environment.clock)
+        lightLane = HueCommandLane(minInterval: HueCadence.light, clock: environment.clock)
+        groupLane = HueCommandLane(minInterval: HueCadence.group, sameKeyInterval: HueCadence.sameGroup, clock: environment.clock)
     }
 
     private var host: String? { settings.value.hue.bridgeHost }
@@ -300,33 +300,13 @@ final class LiveHueService: HueService {
     func allOff() async throws {
         try ensureConfigured()
         let off = LightPatch(on: false)
-        let chargerId = chargerPlugId
-        let keepOn = baseLights.first { $0.id == chargerId && $0.isOn }
-        if keepOn == nil, let homeGroupId {
-            try await sendGroup(homeGroupId, off, members: baseLights, failure: .lightsDidNotRespond)
-            return
-        }
-        // Prise du chargeur allumée (ou pas de groupe maison) : on éteint pièce par pièce
-        // et, dans la pièce de la prise, lampe par lampe, pour ne pas couper la charge de l'iPad.
-        var groupCommands: [(String, [Light])] = []
-        var singles: [Light] = []
-        for room in rooms {
-            let members = baseLights.filter { $0.roomId == room.id }
-            guard members.contains(where: \.isOn) else { continue }
-            if let keepOn, members.contains(where: { $0.id == keepOn.id }) {
-                singles += members.filter { $0.id != keepOn.id && $0.isOn }
-            } else if let groupId = room.groupedLightId {
-                groupCommands.append((groupId, members))
-            } else {
-                singles += members.filter(\.isOn)
-            }
-        }
-        singles += baseLights.filter { $0.roomId == nil && $0.isOn && $0.id != keepOn?.id }
+        let plan = HueOffPlan.make(lights: baseLights, rooms: rooms, chargerId: chargerPlugId, homeGroupId: homeGroupId)
         var tasks: [Task<Bool, Never>] = []
-        for (groupId, members) in groupCommands {
-            tasks.append(Task { await Self.succeeds { try await self.sendGroup(groupId, off, members: members, failure: nil) } })
+        for group in plan.groups {
+            let members = baseLights.filter { group.memberIds.contains($0.id) }
+            tasks.append(Task { await Self.succeeds { try await self.sendGroup(group.groupId, off, members: members, failure: nil) } })
         }
-        for light in singles {
+        for light in baseLights where plan.lightIds.contains(light.id) {
             tasks.append(Task { await Self.succeeds { try await self.sendSingle(light, off) } })
         }
         var failed = false
