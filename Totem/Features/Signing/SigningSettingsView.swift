@@ -59,13 +59,16 @@ struct SigningSettingsView: View {
             }
 
             Section {
-                step(1, "Avec SideStore : ouvrir SideStore sur l'iPad, onglet « My Apps », toucher « Refresh All » (ou le compteur de jours de Totem). Le VPN local de SideStore doit être actif.")
-                step(2, "Sans SideStore : brancher l'iPad au Mac, ouvrir le projet dans Xcode et lancer Totem sur l'iPad.")
-                step(3, "Revenir ici et toucher « Relire le profil » : la nouvelle date doit apparaître.")
+                step("Installée par SideStore, recommandé pour la borne",
+                     "Ouvrir SideStore sur l'iPad, onglet « My Apps », toucher « Refresh All » (ou le compteur de jours de Totem). Le VPN local de SideStore doit être actif.")
+                step("Installée par Xcode",
+                     "Brancher l'iPad au Mac, ouvrir le projet dans Xcode et relancer Totem sur l'iPad.")
+                step("Ensuite",
+                     "Toucher « Relire le profil » : la nouvelle date doit apparaître.")
             } header: {
                 Text("Renouveler")
             } footer: {
-                Text("Les nouvelles versions arrivent dans SideStore par la source Totem, publiée à chaque mise à jour de la branche main.")
+                Text("SideStore ajoute l'identifiant de l'équipe à celui de l'app : les copies installées par SideStore et par Xcode sont deux apps distinctes, avec leurs propres réglages et leur propre trousseau, et chacune prend une des 3 places du compte gratuit. Chaque copie ne se renouvelle que par l'outil qui l'a installée. Les nouvelles versions arrivent dans SideStore par la source Totem.")
             }
 
             Section("Application") {
@@ -87,16 +90,17 @@ struct SigningSettingsView: View {
             .frame(minHeight: 44)
     }
 
-    private func step(_ number: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text("\(number)")
+    private func step(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
                 .font(TotemFont.bodyBold)
-                .foregroundStyle(theme.colors.primary)
+                .foregroundStyle(theme.colors.text)
             Text(text)
                 .font(TotemFont.body)
-                .foregroundStyle(theme.colors.text)
+                .foregroundStyle(theme.colors.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 }
