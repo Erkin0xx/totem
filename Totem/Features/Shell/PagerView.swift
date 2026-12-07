@@ -53,17 +53,47 @@ struct PagerView: View {
     }
 }
 
-/// Engrenage (Réglages) et accès au profil (QR du Wi-Fi), visibles sur chaque page.
+/// Modes de la soirée, accès au profil (QR du Wi-Fi) et Réglages, visibles sur chaque page.
 struct PageChrome: View {
     @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: 0) {
+            Menu {
+                Button("Bonne nuit", systemImage: "moon.zzz") { activate(.goodNight) }
+                if services.environment.secrets.string(for: .guestExitCode) != nil {
+                    Button("Mode Invité", systemImage: "person.2") { activate(.guest) }
+                } else {
+                    Button("Mode Invité : régler d'abord le code", systemImage: "person.2") {
+                        services.router.present(.settings)
+                    }
+                }
+            } label: {
+                Image(systemName: "moon.fill")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(theme.colors.textMuted)
+                    .frame(width: 44, height: 44)
+                    .background(theme.colors.surface, in: Circle())
+                    .frame(minWidth: theme.space.minTouch, minHeight: theme.space.minTouch)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Modes : Bonne nuit, Invité")
             RoundIconButton(systemImage: "qrcode", label: "QR code du Wi-Fi") {
                 services.router.present(.wifiQR)
             }
             RoundIconButton(systemImage: "gearshape.fill", label: "Réglages") {
                 services.router.present(.settings)
+            }
+        }
+    }
+
+    private func activate(_ mode: HouseMode) {
+        Task {
+            do {
+                try await services.house.activateMode(mode)
+            } catch {
+                Log.app.error("Mode \(mode.rawValue, privacy: .public) refusé : \(error.localizedDescription, privacy: .public)")
             }
         }
     }
