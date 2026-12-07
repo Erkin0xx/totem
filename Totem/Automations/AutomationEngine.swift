@@ -38,6 +38,8 @@ final class AutomationEngine {
     @ObservationIgnored private var presenceTask: Task<Void, Never>?
     @ObservationIgnored private var presenceSource: ObjectIdentifier?
     @ObservationIgnored private var outlookTask: Task<Void, Never>?
+    @ObservationIgnored private var outlookToken: UUID?
+    @ObservationIgnored private var observationGeneration = 0
     @ObservationIgnored private var lastAppliedBrightness: Double?
     @ObservationIgnored private var blackoutLiftedAt = Date.distantPast
     @ObservationIgnored private var wasBlackout = false
@@ -75,7 +77,7 @@ final class AutomationEngine {
         guard !isRunning else { return }
         isRunning = true
         Self.running = self
-        let (stream, continuation) = AsyncStream<Job>.makeStream(bufferingPolicy: .bufferingNewest(16))
+        let (stream, continuation) = AsyncStream<Job>.makeStream(bufferingPolicy: .unbounded)
         jobs = continuation
         tasks.append(Task { [weak self] in
             for await job in stream {
@@ -86,12 +88,17 @@ final class AutomationEngine {
         let clock = self.clock
         tasks.append(Task { [weak self] in
             while !Task.isCancelled {
-                self?.jobs?.yield(.tick)
-                do { try await clock.sleep(until: Self.nextMinute(after: clock.now)) } catch { return }
+                // Le moteur n'est pas retenu pendant l'attente : s'il disparaît avec le conteneur, la boucle s'arrête.
+                guard let jobs = self?.jobs else { return }
+                jobs.yield(.tick)
+                // Marge de 50 ms : un réveil un poil en avance retomberait sur la minute qui s'achève.
+                let wake = Self.nextMinute(after: clock.now).addingTimeInterval(0.05)
+                do { try await clock.sleep(until: wake) } catch { return }
             }
         })
         subscribePresence()
-        observeBlackout()
+        observationGeneration += 1
+        observeBlackout(generation: observationGeneration)
         Log.automations.info("Moteur démarré")
     }
 
@@ -105,6 +112,8 @@ final class AutomationEngine {
         presenceSource = nil
         outlookTask?.cancel()
         outlookTask = nil
+        outlookToken = nil
+        observationGeneration += 1
         jobs?.finish()
         jobs = nil
         if Self.running === self { Self.running = nil }
@@ -143,17 +152,18 @@ final class AutomationEngine {
     }
 
     /// Un toucher lève l'écran noir (vue du socle) : la luminosité revient tout de suite, pas au tic suivant.
-    private func observeBlackout() {
-        guard isRunning else { return }
+    /// Une seule observation vivante : celle de la génération en cours (un `stop()` puis `start()` change de génération).
+    private func observeBlackout(generation: Int) {
+        guard isRunning, generation == observationGeneration else { return }
         let router = host.router
         wasBlackout = router.isBlackout
         withObservationTracking {
             _ = router.isBlackout
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self, self.isRunning else { return }
+                guard let self, self.isRunning, generation == self.observationGeneration else { return }
                 self.blackoutChanged()
-                self.observeBlackout()
+                self.observeBlackout(generation: generation)
             }
         }
     }
@@ -192,13 +202,17 @@ final class AutomationEngine {
         let first = time.startOfDay(now)
         let interval = DateInterval(start: first, end: time.startOfDay(now, offsetDays: DayOutlook.horizonDays))
         let statuses = readable ? await calendar.dayStatuses(in: interval) : []
+        guard !Task.isCancelled else { return }
         var verdicts: [Date: DayVerdict] = [:]
         for offset in 0..<DayOutlook.horizonDays {
             let day = time.startOfDay(now, offsetDays: offset)
             let holiday = await host.holidays.isHoliday(day)
+            guard !Task.isCancelled else { return }
             verdicts[day] = WorkdayRule.verdict(for: day, isHoliday: holiday, statuses: statuses,
                                                 calendarReadable: readable, time: time)
         }
+        // Un calcul plus récent a pu finir pendant nos attentes : on ne l'écrase pas.
+        guard !Task.isCancelled, (outlook?.computedAt ?? .distantPast) <= now else { return }
         outlook = DayOutlook(verdicts: verdicts, computedAt: now)
     }
 
@@ -206,9 +220,13 @@ final class AutomationEngine {
         guard outlookTask == nil else { return }
         if let outlook, outlook.verdict(for: now, time: time) != nil,
            now.timeIntervalSince(outlook.computedAt) < Self.outlookMaxAge { return }
+        let token = UUID()
+        outlookToken = token
         outlookTask = Task { [weak self] in
             await self?.refreshOutlook()
-            self?.outlookTask = nil
+            guard let self, self.outlookToken == token else { return }
+            self.outlookTask = nil
+            self.outlookToken = nil
         }
     }
 

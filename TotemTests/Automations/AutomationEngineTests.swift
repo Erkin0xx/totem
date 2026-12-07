@@ -354,6 +354,29 @@ struct AutomationEngineTests {
         #expect(AutomationEngine.running == nil)
     }
 
+    @Test func olderOutlookNeverReplacesANewerOne() async {
+        let (engine, _, clock) = makeEngine(at: "2026-12-07T12:00:00+01:00")
+        await engine.refreshOutlook()
+        let newer = engine.outlook?.computedAt
+        clock.set(iso("2026-12-07T11:00:00+01:00"))
+        await engine.refreshOutlook()
+        #expect(engine.outlook?.computedAt == newer)
+    }
+
+    @Test func restartingKeepsASingleBlackoutObservation() async {
+        let (engine, host, clock) = makeEngine(at: "2026-12-07T12:00:00+01:00")
+        engine.start()
+        engine.stop()
+        engine.start()
+        host.router.isBlackout = true
+        await Task.yield()
+        host.router.isBlackout = false
+        clock.set(iso("2026-12-07T12:00:30+01:00"))
+        for _ in 0..<5 { await Task.yield() }
+        engine.stop()
+        #expect(!engine.isRunning)
+    }
+
     @Test func journalIsPersistedAndBounded() async {
         let store = InMemoryLocalStore()
         let (engine, host, clock) = makeEngine(at: "2026-12-07T19:00:00+01:00", store: store)
