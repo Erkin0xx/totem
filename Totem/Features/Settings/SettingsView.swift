@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
-    case hueBridge, roomsScenes, music, weather, calendar, bins, automations, presence, energy
+    case hueBridge, roomsScenes, music, weather, calendar, bins, kitchen, automations, presence, energy
     case supabase, ntfy, guestWifi, waze, style, demo, status, signing
 
     var id: String { rawValue }
@@ -14,6 +14,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .weather: "Météo"
         case .calendar: "Agenda"
         case .bins: "Poubelles"
+        case .kitchen: "Cuisine"
         case .automations: "Automatisations"
         case .presence: "Présence"
         case .energy: "Énergie"
@@ -36,6 +37,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .weather: "cloud.sun"
         case .calendar: "calendar"
         case .bins: "trash"
+        case .kitchen: "frying.pan"
         case .automations: "clock.arrow.2.circlepath"
         case .presence: "figure.walk.arrival"
         case .energy: "bolt"
@@ -61,7 +63,7 @@ struct SettingsView: View {
             List(SettingsSection.allCases, selection: $selection) { section in
                 Label(section.title, systemImage: section.systemImage)
                     .font(TotemFont.body)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: theme.space.minTouch)
                     .tag(section)
             }
             .navigationTitle("Réglages")
@@ -91,6 +93,7 @@ struct SettingsView: View {
         case .weather: WeatherSettingsView()
         case .calendar: CalendarSettingsView()
         case .bins: BinsSettingsView()
+        case .kitchen: TimerPresetsEditor()
         case .automations: AutomationsSettingsView()
         case .presence: PresenceSettingsView()
         case .energy: EnergySettingsView()

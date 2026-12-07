@@ -84,7 +84,7 @@ final class KitchenTimerCenter {
     func start(name: String, duration: TimeInterval) -> KitchenTimer {
         let timer = KitchenTimer.started(name: name.nonEmptyTrimmed ?? "Minuteur", duration: max(1, duration), at: clock.now)
         timers.append(timer)
-        Log.app.info("Minuteur lancé : \(timer.name, privacy: .public), \(Int(exactly: timer.duration.rounded()) ?? 0) s")
+        Log.kitchen.info("Minuteur lancé : \(timer.name, privacy: .public), \(Int(exactly: timer.duration.rounded()) ?? 0) s")
         scheduleNotification(for: timer)
         persist()
         reschedule()
@@ -170,7 +170,7 @@ final class KitchenTimerCenter {
         ringing[timer.id] = now
         lastRingAt = nil
         record(timer, outcome: .finished, at: timer.endsAt ?? now)
-        Log.app.info("Minuteur terminé : \(timer.name, privacy: .public)")
+        Log.kitchen.info("Minuteur terminé : \(timer.name, privacy: .public)")
         let services = services
         if let lightId = services.settings.value.hue.kitchenLightId {
             Task {
