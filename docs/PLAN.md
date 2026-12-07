@@ -140,14 +140,14 @@ Le mode Bonne nuit et le mode Invité (lot 7) et le mode cinéma (lot 3) s'enreg
 | Lot | Sous-agent | État | Branche | Fusionnée dans `dev` |
 | --- | --- | --- | --- | --- |
 | 1 Socle | moi | fait (build sans avertissement, 34 tests verts) | `dev` | sans objet |
-| 2 Hue | Hue | fait, relu, fusionné (327 tests verts) | `lot/hue` | non |
-| 3 Son | Son | fait, relu, 65 tests verts | `lot/son` | oui (8f44970) |
-| 4 Météo et agenda | Météo-Agenda | fait, relu, fusionné (226 tests verts) | `lot/meteo-agenda` | non |
-| 5 Automatisations | Automatisations | fait, relu, fusionné (572 tests verts) | `lot/automatisations` | non |
-| 6 Supabase et cuisine | Supabase-Cuisine | fait, relu, fusionné (141 tests verts) | `lot/supabase-cuisine` | non |
-| 7 Notifications et écrans | Écrans | fait, relu, fusionné (476 tests verts) | `lot/ecrans` | non |
-| 8 Énergie | Énergie | fait, relu, fusionné (387 tests verts) | `lot/energie` | non |
-| 9 Signature et CI | Signature-CI | fait, relu, fusionné (412 tests verts) | `lot/signature` | non |
+| 2 Hue | Hue | fait, relu, fusionné (327 tests verts) | `lot/hue` | oui |
+| 3 Son | Son | fait, relu, fusionné (65 tests verts) | `lot/son` | oui (8f44970) |
+| 4 Météo et agenda | Météo-Agenda | fait, relu, fusionné (226 tests verts) | `lot/meteo-agenda` | oui |
+| 5 Automatisations | Automatisations | fait, relu, fusionné (572 tests verts) | `lot/automatisations` | oui |
+| 6 Supabase et cuisine | Supabase-Cuisine | fait, relu, fusionné (141 tests verts) | `lot/supabase-cuisine` | oui |
+| 7 Notifications et écrans | Écrans | fait, relu, fusionné (476 tests verts) | `lot/ecrans` | oui |
+| 8 Énergie | Énergie | fait, relu, fusionné (387 tests verts) | `lot/energie` | oui |
+| 9 Signature et CI | Signature-CI | fait, relu, fusionné (412 tests verts) | `lot/signature` | oui |
 
 Hors périmètre : V1 bis (chat), V2, backlog. Aucun push sur `main`, aucun projet Supabase créé.
 
@@ -175,7 +175,7 @@ Hors périmètre : V1 bis (chat), V2, backlog. Aucun push sur `main`, aucun proj
 3. **Bouton ntfy « Éteindre »** : un bouton d'action HTTP ntfy transporte ses en-têtes en clair par ntfy.sh, visibles de quiconque connaît le sujet. Y mettre une clé ou un jeton Supabase est une mauvaise idée. Proposition : le bouton ouvre un raccourci iPhone (`shortcuts://run-shortcut?name=...`) qui appelle une RPC `request_all_off(token)` ; aucun secret ne transite par ntfy.
 4. **« Pense-bête : éléments notés pour le jour »** : le CDC ne dit pas où ils sont notés. Proposition : les `messages` visibles ce jour-là, plus « parapluie » si pluie prévue.
 5. **Statuts du jour lus où ?** La lumière du matin doit-elle voir un « RTT » posé depuis l'iPhone dans un autre calendrier ? Proposition : titres exacts cherchés dans tous les calendriers de l'iPad sauf celui de sa copine.
-6. **Priorité entre écrans** non définie : proposition, écran noir d'absence > Bonne nuit > Invité > Veille > pages.
+6. **Priorité entre écrans** non définie : retenu, Bonne nuit > Invité > Veille > écrans ouverts à la main > pages. L'écran noir d'absence ferme la Veille et les écrans ouverts à la main ; il ne s'applique ni pendant Bonne nuit ni en mode Invité.
 7. **Jours fériés** : l'API seule laisse la lumière du matin sans réponse hors ligne. Proposition : API comme source, calcul local (Pâques et dates fixes) en repli, testé.
 8. **Ordre des pages** : le cadrage met Sport en 5 et Météo en 6, le CDC l'inverse. Le CDC fait foi. Idem pour l'énergie sur l'accueil (V1 au CDC, V2 au cadrage) et l'étape « réveil » de Bonne nuit (retirée au CDC).
 9. **Swift 5.10** : je compile en mode Swift 6, plus strict, ce qui satisfait l'exigence de concurrence stricte.
@@ -186,4 +186,62 @@ Hors périmètre : V1 bis (chat), V2, backlog. Aucun push sur `main`, aucun proj
 
 ## 9. Ce qu'Erki devra tester sur l'iPad (cumulé au fil des vagues)
 
-Rempli à la fin de chaque vague.
+État au 8 décembre 2026 : les 9 lots sont fusionnés dans `dev`, 572 tests verts, tout tourne en démo dans le simulateur. Rien n'a été exécuté contre un vrai service.
+
+### À fournir ou décider
+
+- Visibilité du dépôt pour SideStore (décision 006) avant la première fusion vers `main`.
+- Projet Supabase sur le bon compte, `supabase/migrations/0001_init.sql` appliqué, membre ajouté, jetons des raccourcis (empreintes seules en base).
+- Jeton Conso API, PRM, collecte horaire activée chez Enedis.
+- Sujet ntfy (bouton « Générer ») et app ntfy sur l'iPhone.
+- Wi-Fi invités (SSID, mot de passe), code de sortie du mode Invité, scènes invitées, lampe de chevet, destinations Waze.
+- Dans les Réglages : prise du chargeur, pièce du matin, pièces d'arrivée, calendrier de sa copine, nom du récepteur AirPlay.
+
+### Installation
+
+1. Xcode 26.6 vers l'iPad sous 17.7 par câble ; sinon `.ipa` par SideStore. Pour la borne, installer et renouveler par SideStore uniquement.
+2. Réglages > Signature : date d'expiration lue dans le profil.
+3. Accès guidé activé pour le mode Invité (docs/raccourcis.md §9).
+
+### Hue (décision 004)
+
+- Appairage par Bonjour et bouton du pont, invite « réseau local » d'iOS, connexion HTTPS sans erreur ATS.
+- Pièce allumée en moins de 500 ms ; changement fait dans l'app Hue visible sans rien toucher.
+- Pont débranché puis rebranché, retour de veille : reprise seule.
+- « Tout éteindre » et extinction d'une pièce sans couper la prise du chargeur ; allumer sa pièce ne la rallume pas.
+- Effets, glisser des lampes sur le Plan sans tourner la page.
+
+### Son
+
+- Lecture, volume par les crans, sortie AirPlay vers le récepteur, pochettes, mode cinéma.
+
+### Météo, agenda, contacts
+
+- Autorisations Calendriers et Contacts, refus compris.
+- Calendrier « Totem » créé dans iCloud, statut posé visible sur l'iPhone puis retiré.
+- Anniversaires sans année, 29 février.
+
+### Supabase et cuisine
+
+- Connexion, session gardée après relancement ; recette insérée à la main visible aussitôt.
+- Commande `all.off` passée à `done`, commande de plus de 10 min à `expired`.
+- Wi-Fi coupé puis rétabli : resynchronisation.
+- Minuteur : son avec la musique en cours, clignotement de la cuisine, notification locale Totem en arrière-plan.
+
+### Notifications et écrans
+
+- « Envoyer un test » ntfy ; « Lampes oubliées » avec bouton « Éteindre » qui ouvre le raccourci (avec confirmation).
+- Raccourcis de présence (`record_presence`) par Wi-Fi, localisation ou CarPlay.
+- Veille après N minutes, pas pendant une saisie ; Bonne nuit (fondu, chevet, luminosité 0, réveil bref, fin à 7:00) ; Invité (QR scanné par un iPhone et un Android, sortie par code).
+- Lien Waze ouvert sur l'iPhone.
+
+### Automatisations
+
+- Chambre allumée à 8:40 un jour de bureau, éteinte à 9:10 ; rien un jour de RTT posé depuis l'iPhone.
+- Luminosité qui suit le soleil, écran toujours allumé.
+- Départ : tout éteint sauf la prise, écran noir ; arrivée après le coucher : salon et entrée allumés.
+- Charge : coupure à 80 %, remise à 30 %, alerte si la prise ne répond pas.
+
+### Énergie (décision 005)
+
+- Saisir jeton et PRM, appuyer une seule fois sur « Tester » ; le lendemain après 8 h 10, carte à jour seule. Ne pas multiplier les essais (blocage d'IP).
