@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Totem
 
 @MainActor
@@ -254,6 +255,17 @@ struct ScreenModesTests {
         #expect(monitor.evaluate())
         #expect(services.router.screen == .standby)
         #expect(!monitor.evaluate())
+    }
+
+    @Test func typingCountsAsAnInteraction() {
+        let tracker = InteractionTracker()
+        var interactions = 0
+        tracker.onTouch = { interactions += 1 }
+        tracker.installIfNeeded()
+        tracker.installIfNeeded()
+        NotificationCenter.default.post(name: UITextField.textDidChangeNotification, object: nil)
+        NotificationCenter.default.post(name: UITextView.textDidChangeNotification, object: nil)
+        #expect(interactions == 2)
     }
 
     @Test func interactionPostponesStandby() {
