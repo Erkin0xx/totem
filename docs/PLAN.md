@@ -1,0 +1,185 @@
+# Totem, plan de construction
+
+Version du 7 décembre 2026. État : **validé le 7 décembre 2026, construction en cours**.
+
+Décisions prises le 7 décembre 2026 :
+- Runtime iOS 17.5 installé ; simulateur de référence « Totem iPad 6 (17.5) » (iPad 6e génération, 1024x768 pt) créé.
+- Commits en français, Conventional Commits, sans ligne d'attribution.
+- Raccourcis iPhone et bouton ntfy : RPC `security definer` avec jeton dédié (`device_tokens`), aucun secret dans ntfy.
+- Stockage local en fichiers JSON `Codable` (`docs/decisions/001-stockage-local.md`), pas de SwiftData.
+
+Sources : `docs/CDC.md` (fait foi), `docs/cadrage.md`, résumés de la référence web dans `docs/spec/` (hue, contrats-regles, meteo-agenda, supabase, design). Les sous-agents lisent le CDC, `CLAUDE.md`, ce plan et le résumé `docs/spec/` de leur domaine. Ils ne lisent `reference/web-spec/` que pour lever un doute.
+
+## 0. Environnement constaté
+
+| Élément | État |
+| --- | --- |
+| Xcode | 26.6 (17F113), Swift 6.3.3, SDK iOS 26.5 |
+| xcodegen | 2.49.0, installé par Homebrew pendant l'étape 1 |
+| Runtimes simulateur | iOS 17.5 (installé le 7 décembre), 18.2, 26.5 |
+| Simulateur de référence | `Totem iPad 6 (17.5)`, format exact de l'iPad mural. `Totem iPad 7 (18.2)` en secours |
+| Disque | 19 Go libres après le runtime |
+| git | dépôt créé le 7 décembre, branche `dev` |
+
+Commande de référence :
+
+```bash
+xcodegen generate
+xcodebuild -scheme Totem -destination 'platform=iOS Simulator,name=Totem iPad 6 (17.5)' test
+```
+
+
+## 1. Choix techniques
+
+- **Swift 6, mode de langage 6** (concurrence stricte complète), deployment target iOS 17.0, iPad seul, paysage seul. Le CDC dit « Swift 5.10 ou plus » : le mode 6 est plus strict, il couvre l'exigence « concurrence stricte, zéro avertissement ».
+- **Observation** : chaque service est une classe `@MainActor @Observable` qui implémente un protocole `@MainActor`. Les vues lisent l'état publié, appellent des méthodes `async`. Le travail réseau et le parsing tournent hors du main actor (acteurs ou fonctions `nonisolated` pures).
+- **Démo** : chaque service a une implémentation `Demo...` en mémoire, déterministe, avec horloge injectée. Un réglage par service (Live ou Démo). Le simulateur démarre tout en démo. Le conteneur de services reconstruit le service quand on bascule.
+- **Horloge** : protocole `Clock` (`now`, `sleep(until:)`), `SystemClock`, `TestClock` manuelle. Fuseau `Europe/Paris` injecté, jamais `TimeZone.current` dans les règles.
+- **Tests** : Swift Testing (`import Testing`), sans réseau. Les clients HTTP prennent un `HTTPTransport` injectable (protocole autour de `URLSession.data(for:)`), les tests fournissent des réponses enregistrées.
+- **Stockage local** : fichiers JSON `Codable` dans Application Support derrière un protocole `LocalStore`, plutôt que SwiftData. Raison : quelques dizaines d'enregistrements, SwiftData sur iOS 17.0 a des défauts connus et son `ModelContext` non `Sendable` frotte avec la concurrence stricte. Décision à consigner dans `docs/decisions/001-stockage-local.md`.
+- **Secrets** : `KeychainStore` (Security framework, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`). Clés : clé d'application Hue, empreinte du certificat du pont, jeton Conso API, sujet ntfy, mot de passe Wi-Fi invités, code invité. La session Supabase est rangée dans le trousseau par `supabase-swift` lui-même.
+- **Navigation** : `ScrollView(.horizontal)` + `LazyHStack` + `.scrollTargetBehavior(.paging)` + `scrollPosition(id:)` (iOS 17), plutôt que `TabView` en style page, pour garder la main sur le chargement des pages. Écrans dédiés en `fullScreenCover` pilotés par un `AppRouter`.
+- **Aucune autre dépendance** que `supabase-swift` (épinglée en version exacte dans `project.yml`, ajoutée dès le socle pour qu'aucun lot ne touche `project.yml`).
+- **Pas de `UIScreen.main`** (déprécié, donc avertissement) : luminosité via la `UIWindowScene` active.
+
+## 2. Arborescence
+
+```
+project.yml                    XcodeGen, versionné
+Config/                        Base.xcconfig, Signing.example.xcconfig (Signing.local.xcconfig ignoré)
+Totem/
+  App/                         TotemApp, ServiceContainer, AppRouter, cycle de vie, Info.plist, Assets
+  Core/
+    Clock/                     Clock, SystemClock, TestClock (dans les tests)
+    Logging/                   Logger par catégorie
+    Storage/                   KeychainStore, LocalStore (JSON), SettingsStore
+    Format/                    formats FR (date, heure, durée, température, pourcentage), arrondi façon JS
+    Time/                      ZonedTime (Europe/Paris, changements d'heure)
+    Models/                    modèles partagés (voir section 4)
+    Hue/  Weather/  Calendar/  Commands/  Kitchen/  Energy/  Signing/   règles pures par domaine
+  Services/
+    Hue/  Music/  AirPlay/  Weather/  Calendar/  Contacts/  Holidays/
+    Supabase/  Energy/  Notifications/  Device/  Signing/
+    House/                     HouseActions (façade pour Claude et les automatisations)
+  Automations/                 moteur, règles horaires, présence, modes
+  Features/
+    Shell/                     pager 6 pages, barre commune (engrenage, profil), bandeaux
+    Home/                      mise en page de l'accueil, assemble les cartes des domaines
+    Lights/  Plan/  Music/  Recipes/  Kitchen/  Weather/  Agenda/  Energy/
+    Standby/  GoodNight/  Guest/  WifiQR/  Settings/  Sport/
+  DesignSystem/                Theme, ThemeStore, jetons, composants partagés
+TotemTests/                    un dossier par domaine
+supabase/migrations/           0001_init.sql
+docs/                          CDC, cadrage, PLAN, spec/, decisions/, raccourcis.md, commandes-claude.md
+.github/workflows/             CI (lot 9)
+```
+
+XcodeGen inclut les dossiers par motif : un nouveau fichier dans un dossier existant ne demande aucune modification de `project.yml`.
+
+## 3. Protocoles des services (fixés par le socle)
+
+Tous `@MainActor`, implémentés par une classe `@Observable` Live et une Démo. Signatures indicatives, le socle les fige dans `Services/<Domaine>/<Domaine>Service.swift`.
+
+| Protocole | État publié | Actions |
+| --- | --- | --- |
+| `HueService` | `connection` (nonConfigured, connecting, connected, unreachable(message)), `lights`, `rooms`, `zones`, `scenes`, `lastError` | `start()`, `stop()`, `setLight(id, LightPatch)`, `setRoom(id, LightPatch)`, `allOff()`, `activateScene(id)`, `playEffect(lightId, LightEffect)`, `blink(lightId)`, `snapshot(lightIds) -> LightSnapshot`, `restore(LightSnapshot)`, `discoverBridges()`, `pair(host)`, `unpair()` |
+| `MusicService` | `authorization`, `nowPlaying` (titre, artiste, pochette?), `isPlaying`, `playlists` | `play()`, `pause()`, `next()`, `previous()`, `playPlaylist(id)` |
+| `AirPlayMonitor` | `receiverVisible` (Geneva prête) | `start(receiverName)`, `stop()` |
+| `WeatherService` | `snapshot` (actuel, 12 h, 7 jours, lever et coucher), `airQuality` (AQI et pollens), `nowcast` (pluie dans l'heure), `fetchedAt`, `status` | `refresh(force)` |
+| `CalendarService` | `authorization`, `events` (aujourd'hui et demain matin), `calendars` | `events(in:)`, `dayStatuses(in:)`, `setStatus(DayStatus, DateInterval)`, `removeStatus(...)` |
+| `ContactsService` | `upcomingBirthdays` | `refresh()` |
+| `HolidayService` | | `isHoliday(Date)`, `holidays(year)` (API avec repli sur calcul local) |
+| `SupabaseAuthService` | `session` (déconnecté, connecté(email)) | `signIn(email, password)`, `signOut()` |
+| `RecipesService` | `recipes`, `shoppingItems` | `addShoppingItems`, `toggle`, `delete`, `generateShoppingList(recipe)` |
+| `MessagesService` | `visibleMessages` | |
+| `CommandsService` | flux `AsyncStream<RemoteCommand>` des commandes en attente | `complete(id, status, result)` |
+| `PresenceService` | `state` (present, absent, inconnu), flux des événements | |
+| `EnergyService` | `yesterday` (courbe demi-heure, kWh, coût, Pmax, comparaison J-7), `status` | `refresh()` |
+| `NotifierService` (ntfy) | | `send(NtfyMessage)` |
+| `LocalNotificationService` | | `schedule(id, title, at)`, `cancel(id)` |
+| `DeviceService` | `batteryLevel`, `isCharging` | `setBrightness(Double)`, `setIdleTimerDisabled(Bool)` |
+| `SigningService` | `expirationDate` | |
+| `HouseActions` | | `allOff()`, `activateScene(name, room)`, `setRoom(name, on, brightness)`, `music(MusicAction)`, `activateMode(HouseMode)` |
+
+`HouseActions` est implémenté par `HouseController` (socle), qui compose `HueService`, `MusicService` et un `ModeController`. C'est la seule porte d'entrée des commandes de Claude et des automatisations : elles ne connaissent pas les services un par un.
+
+## 4. Modèles principaux (`Core/Models`)
+
+`Light`, `Room`, `Zone`, `HueScene`, `LightPatch`, `LightEffect`, `LightSnapshot`, `LampPosition` · `NowPlaying`, `Playlist` · `WeatherSnapshot`, `HourForecast`, `DayForecast`, `AirQuality`, `RainNowcast` · `CalendarEvent`, `DayStatus` (rtt, cp, jtt, limoges), `Birthday`, `BinReminder` · `Recipe`, `Ingredient`, `RecipeStep`, `ShoppingItem`, `Message`, `RemoteCommand`, `CommandStatus`, `PresenceEvent`, `PresenceState` · `EnergyDay`, `EnergyPoint` · `KitchenTimer` · `HouseMode` (cinema, bonneNuit, invite) · `TotemSettings` (une struct `Codable` par section des Réglages).
+
+Champs, bornes et défauts : ceux des résumés `docs/spec/`, adaptés (accents rétablis, `Date` au lieu de chaînes ISO).
+
+## 5. Lots
+
+Chaque lot : branche `lot/<nom>` depuis `dev`, worktree `../totem-worktrees/<nom>`, simulateur cloné `Totem-<nom>` et `-derivedDataPath` propre, pour que les builds parallèles ne se gênent pas. Le sous-agent ne modifie que son périmètre. S'il lui faut changer un fichier du socle hors de son domaine (protocole d'un autre domaine, `ServiceContainer`, `project.yml`), il s'arrête et me le signale : je fais la modification sur `dev`, il rebase.
+
+Critère de fin commun à tous les lots : build sans avertissement, tests verts sur simulateur iPad, écrans utilisables en démo, commits Conventional Commits sur sa branche, revue par un sous-agent distinct, corrections faites, fusion dans `dev` par moi, build et tests de `dev` verts.
+
+| # | Lot | Exécutant | Vague | Dépend de | Périmètre de fichiers | Critère de fin spécifique |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Socle | moi | 0 | | tout ce qui n'est pas listé ailleurs, plus les squelettes (protocole, Démo, Live vide, carte d'accueil provisoire, section de Réglages provisoire) de chaque domaine | app lancée en démo sur le simulateur, 6 pages balayables, Réglages complets en squelette, thème Maison, trousseau, horloge, formats FR et ZonedTime testés |
+| 2 | Hue | sous-agent Hue | 1 | 1 | `Services/Hue/`, `Core/Hue/`, `Features/Lights/`, `Features/Plan/`, `TotemTests/Hue/` | découverte Bonjour et IP manuelle, appairage, épinglage du certificat, CLIP v2, flux d'événements (parseur SSE testé, reconnexion avec backoff), files 100 ms et 1 s avec fusion, mapping et couleurs testés avec les valeurs de `docs/spec/hue.md`, accueil (pièces, scènes, tout éteindre), page Plan et mode « Placer les lampes » |
+| 3 | Son | sous-agent Son | 1 | 1 | `Services/Music/`, `Services/AirPlay/`, `Features/Music/`, `TotemTests/Music/` | volume `MPVolumeView` (contournement isolé dans un fichier), `AVRoutePickerView` habillé, pastille Geneva par Bonjour, lecture, playlists en affiches, mode cinéma (snapshot et restauration via `HueService`), visuel de repli, démo complète dans le simulateur |
+| 4 | Météo et agenda | sous-agent Météo-Agenda | 1 | 1 | `Services/Weather/`, `Services/Calendar/`, `Services/Contacts/`, `Services/Holidays/`, `Core/Weather/`, `Core/Calendar/`, `Features/Weather/`, `Features/Agenda/`, `TotemTests/Weather/`, `TotemTests/Agenda/` | Open-Meteo (forecast, `minutely_15`, air-quality avec pollens), cache hors ligne avec heure, pluie dans l'heure, page Météo avec mention Open-Meteo, EventKit (agenda du jour, calendrier de sa copine en couleur, statut du jour dans le calendrier « Totem »), jours fériés, anniversaires, poubelles, tests des règles (fenêtres, fériés, changement d'heure) |
+| 6 | Supabase et cuisine | sous-agent Supabase-Cuisine | 1 | 1 | `Services/Supabase/`, `Core/Commands/`, `Core/Kitchen/`, `Features/Recipes/`, `Features/Kitchen/`, `TotemTests/Supabase/`, `TotemTests/Kitchen/`, `supabase/migrations/`, `docs/commandes-claude.md` | migration écrite (sans projet créé), connexion e-mail et mot de passe, Realtime sur les 5 tables, recettes, mode cuisine, minuteurs parallèles (son, clignotement, notification locale, ntfy via protocole), courses, commandes de Claude (liste blanche, expiration 10 min, statut et résultat) exécutées via `HouseActions`, présence tenue à jour |
+| 8 | Énergie | sous-agent Énergie | 2 | 1 | `Services/Energy/`, `Core/Energy/`, `Features/Energy/`, `TotemTests/Energy/` | routes Conso API vérifiées dans sa documentation, courbe demi-heure, kWh, coût, Pmax, comparaison J-7, mention « données de la veille », carte d'accueil et écran plein écran |
+| 9 | Signature et CI | sous-agent Signature-CI | 2 | 1 | `Services/Signing/`, `Core/Signing/`, `Features/Signing/`, `.github/workflows/`, `scripts/`, `sidestore/` | lecture de `embedded.mobileprovision` testée, date dans les Réglages, bandeau à J-2, workflow GitHub Actions (`.ipa` non signé sur push `main`) et source SideStore JSON, rien de poussé |
+| 5 | Automatisations | sous-agent Automatisations | 2 | 2, 4, 6 fusionnés | `Automations/`, `Services/Device/`, `TotemTests/Automations/` | moteur à la minute sur horloge injectée, lumière du matin, luminosité selon le soleil, écran noir en absence, batterie et prise Hue (alerte si injoignable), écran toujours allumé, réactions d'arrivée et de départ, lampes oubliées, pense-bête ; tests jours fériés, statuts, week-end, changement d'heure |
+| 7 | Notifications et écrans dédiés | sous-agent Écrans | 2 | 3, 6 fusionnés | `Services/Notifications/`, `Features/Standby/`, `Features/GoodNight/`, `Features/Guest/`, `Features/WifiQR/`, `Features/Waze/`, `TotemTests/Notifications/`, `docs/raccourcis.md` | ntfy (Title, Priority, Tags, Click, Actions), notifications locales, Veille après N min, Bonne nuit en étapes, Invité avec sortie par code, QR du Wi-Fi par Core Image, boutons Waze, recette des raccourcis iPhone |
+
+Vague 1 : 4 lots en parallèle (2, 3, 4, 6). Vague 2 : 8 et 9 tout de suite, 5 et 7 dès que leurs dépendances sont fusionnées. Je limite à 4 builds simultanés pour ne pas saturer le Mac. Après chaque lot : un sous-agent de revue distinct (lecture au regard du CDC et de `CLAUDE.md`, build et tests relancés, liste d'écarts), correction par le sous-agent du lot, fusion par moi.
+
+Le mode Bonne nuit et le mode Invité (lot 7) et le mode cinéma (lot 3) s'enregistrent auprès du `ModeController` du socle, ce qui permet à `mode.activate` (lot 6) de les appeler sans les connaître.
+
+## 6. Suivi
+
+| Lot | Sous-agent | État | Branche | Fusionnée dans `dev` |
+| --- | --- | --- | --- | --- |
+| 1 Socle | moi | à faire | `dev` | sans objet |
+| 2 Hue | Hue | à faire | `lot/hue` | non |
+| 3 Son | Son | à faire | `lot/son` | non |
+| 4 Météo et agenda | Météo-Agenda | à faire | `lot/meteo-agenda` | non |
+| 5 Automatisations | Automatisations | à faire | `lot/automatisations` | non |
+| 6 Supabase et cuisine | Supabase-Cuisine | à faire | `lot/supabase-cuisine` | non |
+| 7 Notifications et écrans | Écrans | à faire | `lot/ecrans` | non |
+| 8 Énergie | Énergie | à faire | `lot/energie` | non |
+| 9 Signature et CI | Signature-CI | à faire | `lot/signature-ci` | non |
+
+Hors périmètre : V1 bis (chat), V2, backlog. Aucun push sur `main`, aucun projet Supabase créé.
+
+## 7. Risques
+
+| Risque | Effet | Parade |
+| --- | --- | --- |
+| Simulateur en 17.5, iPad en 17.7.10 | écarts mineurs possibles | test tôt sur l'iPad |
+| Xcode 26.6 et iPad sous 17.7.10 | installation par câble à vérifier | premier essai dès la fin du socle ; repli SideStore avec un `.ipa` |
+| Simulateur sans Musique, sans volume réel, sans Bonjour réel vers le pont, sans batterie | ces fonctions ne sont prouvées qu'en démo | liste de tests à faire sur l'iPad à chaque vague |
+| `MPVolumeView` piloté par code | astuce non documentée | isolée dans un fichier, repli : curseur système seul |
+| Pochette absente en streaming | carte vide | visuel de repli |
+| Épinglage du certificat Hue par confiance au premier usage | un pont remplacé est refusé | bouton « Réappairer » qui efface l'empreinte |
+| Realtime Supabase coupé après une veille réseau | commandes ou recettes manquées | resynchronisation (lecture des lignes `pending` et récentes) à chaque reconnexion et retour au premier plan |
+| Horloge de l'iPad décalée de celle du serveur | expiration des commandes à 10 min faussée | tolérance de 60 s, comparaison sur `created_at` serveur |
+| Conso API : routes et conditions à confirmer | lot 8 bloqué | vérification de la documentation en premier ; démo en attendant le consentement Enedis |
+| A10, 2 Go | saccades | pas de flou, pas de `repeatForever`, une `TimelineView` par minute pour l'heure, listes paresseuses, images redimensionnées |
+| Compte gratuit | profil de 7 jours, 3 apps, 10 App ID par semaine | bundle id stable, bandeau J-2 |
+| Batterie lue par pas de 5 % | seuils 80 et 30 % approximatifs | hystérésis, documentée |
+
+## 8. Points du CDC jugés faux, contradictoires ou incomplets
+
+1. **`daily_log` n'existe pas dans `0001_init.sql`** de la référence : il faut la créer, pas la « garder ». `meal_ideas` et `food_preferences` non plus, et le cadrage ne leur donne aucune colonne : je ne les crée pas (V2, migration ultérieure).
+2. **Raccourcis iPhone et Supabase** : avec la RLS réservée au compte d'Erki, un raccourci ne peut pas insérer dans `presence_events` sans stocker une session (expire en 1 h) ou le mot de passe. Retenu : fonction RPC `record_presence(token, kind, source)` en `security definer`, appelée avec la clé publishable et un jeton dédié dont seule l'empreinte est en base.
+3. **Bouton ntfy « Éteindre »** : un bouton d'action HTTP ntfy transporte ses en-têtes en clair par ntfy.sh, visibles de quiconque connaît le sujet. Y mettre une clé ou un jeton Supabase est une mauvaise idée. Proposition : le bouton ouvre un raccourci iPhone (`shortcuts://run-shortcut?name=...`) qui appelle une RPC `request_all_off(token)` ; aucun secret ne transite par ntfy.
+4. **« Pense-bête : éléments notés pour le jour »** : le CDC ne dit pas où ils sont notés. Proposition : les `messages` visibles ce jour-là, plus « parapluie » si pluie prévue.
+5. **Statuts du jour lus où ?** La lumière du matin doit-elle voir un « RTT » posé depuis l'iPhone dans un autre calendrier ? Proposition : titres exacts cherchés dans tous les calendriers de l'iPad sauf celui de sa copine.
+6. **Priorité entre écrans** non définie : proposition, écran noir d'absence > Bonne nuit > Invité > Veille > pages.
+7. **Jours fériés** : l'API seule laisse la lumière du matin sans réponse hors ligne. Proposition : API comme source, calcul local (Pâques et dates fixes) en repli, testé.
+8. **Ordre des pages** : le cadrage met Sport en 5 et Météo en 6, le CDC l'inverse. Le CDC fait foi. Idem pour l'énergie sur l'accueil (V1 au CDC, V2 au cadrage) et l'étape « réveil » de Bonne nuit (retirée au CDC).
+9. **Swift 5.10** : je compile en mode Swift 6, plus strict, ce qui satisfait l'exigence de concurrence stricte.
+10. **« Lampes oubliées »** : Totem éteint tout lui-même au départ, la notification ne sert donc que si l'extinction échoue ou si une lampe est rallumée ensuite. Vérification 2 min après le départ, sur l'état du flux d'événements.
+11. **`UIScreen.main.brightness`** cité au CDC est déprécié depuis iOS 16 : il produirait un avertissement. Remplacé par l'écran de la `UIWindowScene`.
+12. **Référence web incomplète** pour la pluie dans l'heure, les pollens, les icônes météo, le regroupement « aujourd'hui / demain matin » et la génération de la liste de courses (dédoublonnage, fusion des quantités) : ces règles sont à concevoir, pas à porter. Je les fixerai dans les briefs des lots 4 et 6.
+13. **Commits** : conflit entre le `CLAUDE.md` du projet (français) et les consignes globales (anglais), tranché : français.
+
+## 9. Ce qu'Erki devra tester sur l'iPad (cumulé au fil des vagues)
+
+Rempli à la fin de chaque vague.

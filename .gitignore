@@ -1,0 +1,15 @@
+.DS_Store
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+build/
+.build/
+.swiftpm/
+*.ipa
+*.dSYM.zip
+*.dSYM
+Signing.local.xcconfig
+reference/web-spec/node_modules/
+reference/web-spec/.next/
+.import/
