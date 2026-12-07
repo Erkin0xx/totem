@@ -236,6 +236,8 @@ final class AutomationEngine {
         switch presence.state {
         case .absent where state.absentSince == nil:
             state.absentSince = presence.lastEvent?.createdAt ?? now
+            // Absence apprise après coup : l'écran noir attend le délai sans toucher, comme après un toucher.
+            blackoutLiftedAt = now
         case .present where state.absentSince != nil:
             state.absentSince = nil
             state.forgottenCheckAt = nil
@@ -410,6 +412,12 @@ final class AutomationEngine {
         let settings = self.settings
         let hue = host.hue
         state.absentSince = event.createdAt
+        guard ArrivalDepartureRules.isFresh(event, now: now) else {
+            blackoutLiftedAt = now
+            // Reçu en retard (veille, reconnexion) : la maison a pu changer depuis, on ne fait que noter l'absence.
+            log(.departure, "Départ de \(FrenchFormat(time: time).clock(event.createdAt)) reçu en retard : rien n'est éteint")
+            return
+        }
         log(.departure, "Départ (\(event.source.label))")
         if settings.departureLightsOff {
             if hue.connection == .connected {

@@ -218,7 +218,31 @@ struct AutomationEngineTests {
         await host.demoPresence.simulate(.leave)
         await engine.handle(.make(.present, .absent, at: iso("2026-12-07T08:00:00+01:00")))
         #expect(host.sentTitles.isEmpty)
-        #expect(host.recordingHouse.calls.contains("allOff"))
+        #expect(host.recordingHouse.calls.isEmpty)
+    }
+
+    @Test func lateDepartureOnlyUpdatesTheState() async {
+        let (engine, host, clock) = makeEngine(at: "2026-12-07T18:05:00+01:00")
+        await host.demoPresence.simulate(.leave)
+        await engine.handle(.make(.present, .absent, at: iso("2026-12-07T08:00:00+01:00")))
+        #expect(host.recordingHouse.calls.isEmpty)
+        #expect(host.hue.hasLightsToTurnOff)
+        #expect(!host.router.isBlackout)
+        #expect(engine.state.ambiance == nil)
+        #expect(engine.state.forgottenCheckAt == nil)
+        #expect(engine.state.absentSince == iso("2026-12-07T08:00:00+01:00"))
+        #expect(host.sentTitles.isEmpty)
+        clock.set(iso("2026-12-07T18:06:00+01:00"))
+        await engine.tick()
+        #expect(!host.router.isBlackout)
+
+        clock.set(iso("2026-12-07T18:07:00+01:00"))
+        await host.demoPresence.simulate(.arrive)
+        await engine.handle(.make(.absent, .present, at: clock.now))
+        #expect(engine.state.absentSince == nil)
+        #expect(!host.router.isBlackout)
+        #expect(host.hue.isRoomOn("demo-entree"))
+        #expect(host.hue.isRoomOn("demo-salon"))
     }
 
     @Test func arrivalAfterDarkRestoresTheAmbiance() async throws {
