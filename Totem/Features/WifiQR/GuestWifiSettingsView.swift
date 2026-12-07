@@ -9,6 +9,7 @@ struct GuestWifiSettingsView: View {
     @State private var exitCode = ""
     @State private var infoText = ""
     @State private var feedback: String?
+    @State private var showsQR = false
 
     var body: some View {
         let screens = services.settings.value.screens
@@ -29,9 +30,9 @@ struct GuestWifiSettingsView: View {
                 Button("Enregistrer le mot de passe") { savePassword() }
                     .disabled(password == (services.environment.secrets.string(for: .guestWifiPassword) ?? ""))
                     .frame(minHeight: 44)
-                Button("Afficher le QR code") {
-                    services.router.present(.wifiQR)
-                }
+                // Présenté ici et non par le routeur : `.wifiQR` remplacerait les Réglages, et fermer
+                // le QR ramènerait à l'accueil au lieu de revenir ici.
+                Button("Afficher le QR code") { showsQR = true }
                 .disabled(GuestWifi.current(services).payload == nil)
                 .frame(minHeight: 44)
             } header: {
@@ -107,6 +108,16 @@ struct GuestWifiSettingsView: View {
             }
         }
         .onAppear(perform: load)
+        .fullScreenCover(isPresented: $showsQR) {
+            ZStack {
+                theme.colors.background.ignoresSafeArea()
+                WifiQRView { showsQR = false }
+            }
+            .environment(services)
+            .environment(\.theme, theme)
+            .preferredColorScheme(theme.colorScheme)
+            .statusBarHidden()
+        }
     }
 
     private func load() {

@@ -4,6 +4,8 @@ import SwiftUI
 struct WifiQRView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    /// Fourni quand le QR est présenté localement (depuis les Réglages) plutôt que par le routeur.
+    var onClose: (() -> Void)?
 
     var body: some View {
         let wifi = GuestWifi.current(services)
@@ -22,7 +24,7 @@ struct WifiQRView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             RoundIconButton(systemImage: "xmark", label: "Fermer") {
-                services.router.dismiss(.wifiQR)
+                if let onClose { onClose() } else { services.router.dismiss(.wifiQR) }
             }
             .padding(.top, 16)
             .padding(.trailing, 16)
@@ -42,7 +44,7 @@ struct WifiQRView: View {
                 .font(TotemFont.body)
                 .foregroundStyle(theme.colors.textMuted)
             Button("Ouvrir les réglages") {
-                services.router.present(.settings)
+                if let onClose { onClose() } else { services.router.present(.settings) }
             }
             .buttonStyle(SurfaceButtonStyle(minHeight: theme.space.minTouch))
         }
