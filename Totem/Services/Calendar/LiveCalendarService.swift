@@ -69,6 +69,12 @@ class LiveCalendarService: CalendarService {
         await refresh()
     }
 
+    /// Lecture élargie d'un jour en arrière : une journée entière mal bornée par sa source (fin égale au début)
+    /// est rattrapée, puis la fenêtre exacte est appliquée après normalisation.
+    private func storedEvents(around interval: DateInterval) -> [StoredEvent] {
+        store.events(in: DateInterval(start: interval.start.addingTimeInterval(-86_400), end: interval.end))
+    }
+
     func refresh() async {
         authorization = store.authorization
         guard authorization == .fullAccess else {
@@ -81,19 +87,19 @@ class LiveCalendarService: CalendarService {
         }
         calendars = store.calendars()
         let window = AgendaRules.homeInterval(now: clock.now, time: time)
-        events = AgendaRules.select(store.events(in: window), in: window, time: time, settings: settings(),
+        events = AgendaRules.select(storedEvents(around: window), in: window, time: time, settings: settings(),
                                     onlyVisible: true)
         health = .ok
     }
 
     func events(in interval: DateInterval) async -> [CalendarEvent] {
-        AgendaRules.select(store.events(in: interval), in: interval, time: time, settings: settings())
+        AgendaRules.select(storedEvents(around: interval), in: interval, time: time, settings: settings())
     }
 
     func dayStatuses(in interval: DateInterval) async -> [DayStatus] {
         guard store.authorization == .fullAccess else { return [] }
         let totemId = (try? store.totemCalendar(create: false))?.id
-        return DayStatusRules.statuses(from: store.events(in: interval), in: interval, totemCalendarId: totemId,
+        return DayStatusRules.statuses(from: storedEvents(around: interval), in: interval, totemCalendarId: totemId,
                                        partnerCalendarId: settings().partnerCalendarId, time: time)
     }
 
