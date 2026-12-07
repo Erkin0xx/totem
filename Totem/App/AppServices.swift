@@ -137,8 +137,9 @@ final class AppServices {
             supabase = SupabaseServicesFactory.make(mode: mode, environment: environment, settings: settings)
             if isStarted { await startSupabase() }
         case .energy:
+            energy.stop()
             energy = EnergyServiceFactory.make(mode: mode, environment: environment, settings: settings)
-            if isStarted { await energy.refresh() }
+            if isStarted { energy.start() }
         case .notifications:
             notifier = NotificationServicesFactory.makeNotifier(mode: mode, environment: environment, settings: settings)
             localNotifications = NotificationServicesFactory.makeLocal(mode: mode, environment: environment, settings: settings)
@@ -165,7 +166,7 @@ final class AppServices {
         await weather.start()
         await calendar.start()
         await contacts.refresh()
-        await energy.refresh()
+        energy.start()
         await startSupabase()
         kitchenTimers.start()
         let automations = AutomationEngine(services: self)
