@@ -13,8 +13,9 @@ final class EventKitStore: EventStoreClient {
         case .denied: .denied
         case .writeOnly: .writeOnly
         case .fullAccess: .fullAccess
-        // `.authorized` (déprécié depuis iOS 17) vaut accès complet.
-        default: .fullAccess
+        // `.authorized` (déprécié) partage la valeur de `.fullAccess`. Un statut inconnu d'un futur iPadOS
+        // ne doit pas faire lire ni écrire l'agenda sans accord explicite.
+        @unknown default: .denied
         }
     }
 
@@ -135,6 +136,8 @@ final class EventKitStore: EventStoreClient {
 }
 
 /// Jeton d'observateur `NotificationCenter`, retiré à la fin du flux.
-private struct ObserverToken: @unchecked Sendable {
+/// `@unchecked Sendable` : le jeton renvoyé par `addObserver` n'est pas déclaré Sendable, mais il n'est jamais
+/// modifié ; il ne sert qu'à `removeObserver`, que NotificationCenter accepte depuis n'importe quel fil.
+struct ObserverToken: @unchecked Sendable {
     let value: any NSObjectProtocol
 }
