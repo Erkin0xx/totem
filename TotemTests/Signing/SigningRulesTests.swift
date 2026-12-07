@@ -41,11 +41,12 @@ struct SigningRulesTests {
 
     @Test(arguments: [
         (7.0 * 86_400, "7 jours"),
-        (7.0 * 86_400 - 1, "6 jours et 23 h"),
+        (7.0 * 86_400 - 1, "7 jours"),
+        (7.0 * 86_400 - 61, "6 jours et 23 h"),
         (86_400 + 3 * 3_600 + 59, "1 jour et 3 h"),
         (86_400.0, "1 jour"),
         (5 * 3_600 + 1_800, "5 h"),
-        (3_599.0, "Moins d'une heure"),
+        (3_500.0, "Moins d'une heure"),
         (0.0, "Expiré"),
         (-60.0, "Expiré"),
     ] as [(TimeInterval, String)])

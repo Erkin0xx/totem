@@ -30,11 +30,12 @@ enum SigningRules {
         return isExpired(expiration, now: now) ? "A expiré le \(when)" : "Expire le \(when)"
     }
 
-    /// « 4 jours et 3 h », « 1 jour », « 5 h », « Moins d'une heure », « Expiré ».
+    /// « 4 jours et 3 h », « 1 jour », « 5 h », « Moins d'une heure », « Expiré ». Arrondi à la
+    /// minute, pour qu'un profil de 7 jours lu une seconde après coup n'affiche pas « 6 jours et 23 h ».
     static func remainingText(expiration: Date, now: Date) -> String {
         let seconds = expiration.timeIntervalSince(now)
         guard seconds > 0 else { return "Expiré" }
-        let totalHours = Int(seconds / 3_600)
+        let totalHours = Int((seconds / 60).rounded()) / 60
         guard totalHours > 0 else { return "Moins d'une heure" }
         let days = totalHours / 24
         let hours = totalHours % 24
