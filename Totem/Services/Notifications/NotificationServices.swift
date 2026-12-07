@@ -12,6 +12,10 @@ protocol NotifierService: TotemService {
     func reloadConfiguration()
 }
 
+extension NotifierService {
+    func reloadConfiguration() {}
+}
+
 /// Notifications locales de l'iPad.
 @MainActor
 protocol LocalNotificationService: TotemService {
