@@ -92,6 +92,28 @@ struct LiveWeatherServiceTests {
         #expect(service.status == .loaded)
     }
 
+    @Test func airQualityThatCannotBeRenewedDisappearsAfterThirtyMinutes() async {
+        let transport = StubTransport(WeatherFixtures.handler())
+        let service = makeService(transport)
+        await service.refresh(force: false)
+        #expect(service.airQuality?.europeanAqi == 32)
+
+        transport.respond(WeatherFixtures.handler(airStatus: 500))
+        clock.advance(by: LiveWeatherService.forecastTTL + 1)
+        await service.refresh(force: false)
+        #expect(service.airQuality?.europeanAqi == 32)
+
+        clock.advance(by: LiveWeatherService.airQualityMaxAge - LiveWeatherService.forecastTTL)
+        await service.refresh(force: false)
+        #expect(service.airQuality == nil)
+        #expect(service.snapshot != nil)
+
+        transport.respond(WeatherFixtures.handler())
+        clock.advance(by: LiveWeatherService.forecastTTL + 1)
+        await service.refresh(force: false)
+        #expect(service.airQuality?.europeanAqi == 32)
+    }
+
     @Test func simultaneousRequestsShareOneFetch() async {
         let transport = StubTransport(WeatherFixtures.handler())
         let service = makeService(transport)
@@ -111,7 +133,7 @@ struct LiveWeatherServiceTests {
         let restarted = makeService(offline)
         #expect(restarted.snapshot?.fetchedAt == WeatherFixtures.now)
         #expect(restarted.snapshot?.hourly.first.map { TimeContext.paris.iso8601($0.time) } == "2026-12-07T15:00:00+01:00")
-        #expect(restarted.airQuality?.europeanAqi == 32)
+        #expect(restarted.airQuality == nil, "une qualité de l'air d'une heure n'est plus affichée")
         await restarted.refresh(force: false)
         #expect(offline.callCount == 2)
         #expect(restarted.snapshot?.fetchedAt == WeatherFixtures.now)

@@ -16,6 +16,8 @@ final class LiveWeatherService: WeatherService {
     static let failureBackoff: TimeInterval = 60
     static let tick: Duration = .seconds(60)
     static let cacheKey = "weather-cache"
+    /// Au-delà, une qualité de l'air qui n'a pas pu être renouvelée n'est plus affichée.
+    static let airQualityMaxAge: TimeInterval = 30 * 60
 
     let mode = ServiceMode.live
     private(set) var health = ServiceHealth.loading
@@ -25,6 +27,7 @@ final class LiveWeatherService: WeatherService {
     private(set) var status = FetchStatus.idle
 
     @ObservationIgnored private var forecast: ForecastData?
+    @ObservationIgnored private var lastAirQuality: AirQuality?
     @ObservationIgnored private var forecastTask: Task<Void, Never>?
     @ObservationIgnored private var nowcastTask: Task<Void, Never>?
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -121,7 +124,7 @@ final class LiveWeatherService: WeatherService {
 
         switch airData.flatMap({ data in Result { try OpenMeteoParser.airQuality(data, fetchedAt: now) } }) {
         case .success(let value):
-            airQuality = value
+            lastAirQuality = value
         case .failure(let error):
             // La qualité de l'air seule en échec n'empêche pas de servir les prévisions.
             Log.weather.error("Qualité de l'air indisponible : \(error.localizedDescription, privacy: .public)")
@@ -187,13 +190,15 @@ final class LiveWeatherService: WeatherService {
 
     private func republish(now: Date) {
         snapshot = forecast.map { WeatherWindow.snapshot($0, now: now, time: time) }
+        let air = lastAirQuality.flatMap { now.timeIntervalSince($0.fetchedAt) < Self.airQualityMaxAge ? $0 : nil }
+        if air != airQuality { airQuality = air }
     }
 
     private func loadCache() {
         guard let entry = store.load(WeatherCacheEntry.self, key: Self.cacheKey) else { return }
         guard entry.forecast?.coordinates == coordinates() else { return }
         forecast = entry.forecast
-        airQuality = entry.airQuality
+        lastAirQuality = entry.airQuality
         nowcast = entry.nowcast
         republish(now: clock.now)
         health = .ok
@@ -204,7 +209,7 @@ final class LiveWeatherService: WeatherService {
 
     private func saveCache() {
         do {
-            try store.save(WeatherCacheEntry(forecast: forecast, airQuality: airQuality, nowcast: nowcast), key: Self.cacheKey)
+            try store.save(WeatherCacheEntry(forecast: forecast, airQuality: lastAirQuality, nowcast: nowcast), key: Self.cacheKey)
         } catch {
             Log.weather.error("Cache météo non enregistré : \(error.localizedDescription, privacy: .public)")
         }
