@@ -6,7 +6,10 @@ protocol NotifierService: TotemService {
     /// Derniers messages envoyés, les plus récents d'abord.
     var recentMessages: [NtfyMessage] { get }
 
+    /// Sans sujet configuré : `NtfyError.notConfigured`, rien n'est envoyé.
     func send(_ message: NtfyMessage) async throws
+    /// Relit le sujet dans le trousseau, après son changement dans les Réglages.
+    func reloadConfiguration()
 }
 
 /// Notifications locales de l'iPad.
@@ -29,6 +32,8 @@ final class DemoNotifierService: NotifierService {
         recentMessages.insert(message, at: 0)
         if recentMessages.count > 20 { recentMessages.removeLast() }
     }
+
+    func reloadConfiguration() {}
 }
 
 @MainActor
@@ -51,13 +56,19 @@ final class DemoLocalNotificationService: LocalNotificationService {
 
 @MainActor
 enum NotificationServicesFactory {
-    static let isLiveAvailable = false
+    static let isLiveAvailable = true
 
     static func makeNotifier(mode: ServiceMode, environment: ServiceEnvironment, settings: SettingsStore) -> any NotifierService {
-        DemoNotifierService()
+        switch mode {
+        case .demo: DemoNotifierService()
+        case .live: LiveNtfyNotifier(secrets: environment.secrets, http: environment.http)
+        }
     }
 
     static func makeLocal(mode: ServiceMode, environment: ServiceEnvironment, settings: SettingsStore) -> any LocalNotificationService {
-        DemoLocalNotificationService()
+        switch mode {
+        case .demo: DemoLocalNotificationService()
+        case .live: LiveLocalNotificationService(clock: environment.clock)
+        }
     }
 }
