@@ -27,6 +27,7 @@ final class AppServices {
     @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
     @ObservationIgnored private var commandRunner: CommandRunner?
     @ObservationIgnored private var automations: AutomationEngine?
+    @ObservationIgnored private var standby: StandbyMonitor?
     @ObservationIgnored private var isStarted = false
 
     var theme: Theme { Theme.resolve(settings.value.style.themeId) }
@@ -170,6 +171,9 @@ final class AppServices {
         let automations = AutomationEngine(services: self)
         self.automations = automations
         automations.start()
+        let standby = StandbyMonitor(services: self)
+        self.standby = standby
+        standby.start()
     }
 
     /// Retour au premier plan : relance des flux et rafraîchissement.

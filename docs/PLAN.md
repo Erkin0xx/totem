@@ -140,11 +140,11 @@ Le mode Bonne nuit et le mode Invité (lot 7) et le mode cinéma (lot 3) s'enreg
 | Lot | Sous-agent | État | Branche | Fusionnée dans `dev` |
 | --- | --- | --- | --- | --- |
 | 1 Socle | moi | fait (build sans avertissement, 34 tests verts) | `dev` | sans objet |
-| 2 Hue | Hue | à faire | `lot/hue` | non |
-| 3 Son | Son | à faire | `lot/son` | non |
-| 4 Météo et agenda | Météo-Agenda | à faire | `lot/meteo-agenda` | non |
+| 2 Hue | Hue | en cours (vague 1) | `lot/hue` | non |
+| 3 Son | Son | en cours (vague 1) | `lot/son` | non |
+| 4 Météo et agenda | Météo-Agenda | en cours (vague 1) | `lot/meteo-agenda` | non |
 | 5 Automatisations | Automatisations | à faire | `lot/automatisations` | non |
-| 6 Supabase et cuisine | Supabase-Cuisine | à faire | `lot/supabase-cuisine` | non |
+| 6 Supabase et cuisine | Supabase-Cuisine | en cours (vague 1) | `lot/supabase-cuisine` | non |
 | 7 Notifications et écrans | Écrans | à faire | `lot/ecrans` | non |
 | 8 Énergie | Énergie | à faire | `lot/energie` | non |
 | 9 Signature et CI | Signature-CI | à faire | `lot/signature-ci` | non |
