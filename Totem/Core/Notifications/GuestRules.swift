@@ -17,6 +17,17 @@ enum GuestRules {
     }
 }
 
+enum GuestModeError: LocalizedError, Equatable {
+    case noExitCode
+
+    var errorDescription: String? {
+        switch self {
+        case .noExitCode:
+            "Mode Invité impossible sans code de sortie : règle-le dans Réglages, Wi-Fi invités."
+        }
+    }
+}
+
 /// Tentatives de sortie du mode Invité : trois essais libres, puis attente qui double à chaque
 /// échec (30 s, 1 min, 2 min...) jusqu'à 15 min. Un code juste remet tout à zéro.
 struct GuestExitGuard: Equatable, Sendable {

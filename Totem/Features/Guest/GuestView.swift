@@ -162,7 +162,8 @@ private struct GuestPlayerCard: View {
     }
 }
 
-/// Clavier de sortie. Sans code réglé, une simple confirmation.
+/// Clavier de sortie. Le mode ne s'ouvre pas sans code ; la confirmation simple ne sert que si le
+/// code a disparu du trousseau pendant le mode, pour ne jamais enfermer l'écran.
 private struct GuestExitPanel: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme

@@ -7,7 +7,9 @@ struct ScreenModesTests {
     let clock = TestClock(iso("2026-12-07T22:30:00+01:00"))
     let secrets = InMemorySecretStore()
 
-    func makeServices() -> AppServices {
+    /// Un code de sortie est réglé par défaut : sans lui, le mode Invité refuse de s'ouvrir.
+    func makeServices(exitCode: String = "1234") -> AppServices {
+        try? secrets.set(exitCode, for: .guestExitCode)
         let environment = ServiceEnvironment(clock: clock, time: .paris, secrets: secrets, store: InMemoryLocalStore(),
                                              http: RecordingTransport(), defaultMode: .demo)
         let services = AppServices(environment: environment)
@@ -140,8 +142,30 @@ struct ScreenModesTests {
 
     // MARK: Invité
 
+    @Test func guestModeRefusesToOpenWithoutAnExitCode() async throws {
+        let services = makeServices(exitCode: "")
+        await #expect(throws: GuestModeError.noExitCode) {
+            try await services.house.activateMode(.guest)
+        }
+        #expect(!services.modes.isActive(.guest))
+        #expect(services.router.screen == nil)
+        #expect(GuestModeError.noExitCode.localizedDescription.contains("Réglages, Wi-Fi invités"))
+    }
+
+    @Test func claudeGuestCommandFailsWithoutAnExitCode() async {
+        let services = makeServices(exitCode: "")
+        let commands = DemoCommandsService()
+        let runner = CommandRunner(commands: commands, house: services.house, clock: clock)
+        let command = RemoteCommand(id: UUID(), action: "mode.activate", params: ["mode": .string("invite")],
+                                    status: .pending, result: nil, source: "claude", createdAt: clock.now)
+        commands.submit(command)
+        await runner.handle(command)
+        let stored = commands.recentCommands.first { $0.id == command.id }
+        #expect(stored?.status == .failed)
+        #expect(stored?.result == GuestModeError.noExitCode.localizedDescription)
+    }
+
     @Test func guestExitNeedsTheCode() async throws {
-        try secrets.set("1234", for: .guestExitCode)
         let services = makeServices()
         try await services.house.activateMode(.guest)
         let handler = try #require(GuestModeHandler.current(services))
@@ -155,7 +179,6 @@ struct ScreenModesTests {
     }
 
     @Test func guestExitIsLockedAfterThreeErrors() async throws {
-        try secrets.set("1234", for: .guestExitCode)
         let services = makeServices()
         try await services.house.activateMode(.guest)
         let handler = try #require(GuestModeHandler.current(services))

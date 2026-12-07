@@ -59,7 +59,7 @@ struct GuestWifiSettingsView: View {
                 Text("Sortie du mode Invité")
             } footer: {
                 Text(services.environment.secrets.string(for: .guestExitCode) == nil
-                     ? "Aucun code : n'importe qui peut quitter le mode Invité. Après trois erreurs, l'attente double à chaque essai."
+                     ? "Aucun code : le mode Invité ne peut pas s'ouvrir. Après trois erreurs, l'attente double à chaque essai."
                      : "Code enregistré dans le trousseau. Après trois erreurs, l'attente double à chaque essai (30 s, 1 min, 2 min...).")
             }
 
@@ -129,7 +129,7 @@ struct GuestWifiSettingsView: View {
     private func saveExitCode(_ code: String) {
         do {
             try services.environment.secrets.set(code, for: .guestExitCode)
-            feedback = code.isEmpty ? "Code effacé : la sortie du mode Invité est libre." : "Code de sortie enregistré."
+            feedback = code.isEmpty ? "Code effacé : le mode Invité ne peut plus s'ouvrir." : "Code de sortie enregistré."
             exitCode = ""
         } catch {
             feedback = error.localizedDescription
