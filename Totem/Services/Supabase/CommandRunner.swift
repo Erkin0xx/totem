@@ -5,6 +5,11 @@ import Foundation
 /// Chaque id n'est exécuté qu'une fois : une commande revue au réabonnement ou à la
 /// resynchronisation n'est pas rejouée. Si l'écriture du statut échoue (réseau), le résultat
 /// est gardé et renvoyé à la prochaine apparition de la commande, sans nouvelle exécution.
+///
+/// Risque accepté : `handled` et les statuts non écrits vivent en mémoire. Si Totem est relancé
+/// entre l'action et l'écriture du statut, la commande, restée `pending`, est rejouée au
+/// redémarrage, tant qu'elle a moins de 11 minutes. Les actions de la liste blanche
+/// (allumer, éteindre, scène, musique, mode) supportent ce double passage.
 @MainActor
 final class CommandRunner {
     private let commands: any CommandsService

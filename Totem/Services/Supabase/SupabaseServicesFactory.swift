@@ -15,7 +15,7 @@ enum SupabaseServicesFactory {
                 auth: LiveSupabaseAuthService(backend: backend),
                 recipes: LiveRecipesService(backend: backend),
                 messages: LiveMessagesService(backend: backend, clock: environment.clock),
-                commands: LiveCommandsService(backend: backend),
+                commands: LiveCommandsService(backend: backend, clock: environment.clock),
                 presence: LivePresenceService(backend: backend)
             )
         case .demo:

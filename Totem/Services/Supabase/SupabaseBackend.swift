@@ -194,7 +194,8 @@ final class SupabaseBackend {
     private func sessionStarted() async {
         Log.supabase.info("Session Supabase ouverte")
         await connectRealtime()
-        await resyncAll()
+        // Abonné : la lecture part du passage à .subscribed. Sinon (temps réel bloqué), lire quand même.
+        if !isRealtimeConnected { await resyncAll() }
     }
 
     private func sessionEnded() async {
@@ -229,17 +230,17 @@ final class SupabaseBackend {
         }
         let statuses = channel.statusChange
         realtimeTasks.append(Task { [weak self] in
-            var wasSubscribed = false
             for await status in statuses {
                 guard let self else { return }
                 let isSubscribed = status == .subscribed
+                let wasSubscribed = self.isRealtimeConnected
                 self.isRealtimeConnected = isSubscribed
-                // Réabonnement après une coupure (veille réseau) : rattraper ce qui a été manqué.
-                if isSubscribed, wasSubscribed {
-                    Log.supabase.info("Temps réel rétabli, resynchronisation")
+                // Chaque abonnement, premier compris (réseau absent au démarrage, coupure, veille) :
+                // relire ce que le temps réel n'a pas pu apporter.
+                if isSubscribed, !wasSubscribed {
+                    Log.supabase.info("Temps réel abonné, resynchronisation")
                     await self.resyncAll()
                 }
-                if isSubscribed { wasSubscribed = true }
             }
         })
         do {

@@ -301,6 +301,9 @@ final class LiveMessagesService: MessagesService, SupabaseSyncing {
 @MainActor
 @Observable
 final class LiveCommandsService: CommandsService, SupabaseSyncing {
+    /// Filet de sécurité : un événement Realtime peut se perdre sans coupure visible.
+    static let pendingPollInterval: Duration = .seconds(300)
+
     let mode = ServiceMode.live
     let tables = ["commands"]
     private(set) var recentCommands: [RemoteCommand] = []
@@ -308,19 +311,51 @@ final class LiveCommandsService: CommandsService, SupabaseSyncing {
     @ObservationIgnored private var pending: [RemoteCommand.ID: RemoteCommand] = [:]
     @ObservationIgnored private let broadcast = Broadcast<RemoteCommand>()
     @ObservationIgnored private let backend: SupabaseBackend?
+    @ObservationIgnored private let clock: any AppClock
+    @ObservationIgnored private var poller: Task<Void, Never>?
 
-    init(backend: SupabaseBackend?) {
+    init(backend: SupabaseBackend?, clock: any AppClock) {
         self.backend = backend
+        self.clock = clock
         backend?.register(self)
     }
 
     var health: ServiceHealth { liveHealth(backend, lastError: lastError) }
 
-    func start() async {}
+    func start() async {
+        guard poller == nil, backend != nil else { return }
+        let clock = clock
+        poller = Task { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await clock.sleep(for: Self.pendingPollInterval)
+                } catch {
+                    return
+                }
+                await self?.readPending()
+            }
+        }
+    }
 
     func stop() {
+        poller?.cancel()
+        poller = nil
         broadcast.finish()
         backend?.shutdown()
+    }
+
+    /// Relecture légère des seules commandes en attente.
+    func readPending() async {
+        guard let client = try? signedInClient(backend) else { return }
+        do {
+            let data = try await client.from("commands").select().eq("status", value: "pending")
+                .order("created_at", ascending: true).limit(50).execute().data
+            for command in try SupabaseRowDecoding.decodeList(CommandRow.self, from: data, table: "commands").map(\.model) {
+                receive(command)
+            }
+        } catch {
+            Log.commands.error("Relecture des commandes en attente en échec : \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// Rejoue les commandes en attente déjà connues : l'abonné arrive souvent après la première lecture.
