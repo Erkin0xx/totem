@@ -54,7 +54,7 @@ mkdir "$work/Payload"
 ditto "$app" "$work/Payload/$(basename "$app")"
 rm -f "$output_abs"
 # -y garde les liens symboliques, -X écarte les attributs étendus de macOS.
-(cd "$work" && zip -qryX "$output_abs" Payload)
+(cd "$work" && zip -qryX "$output_abs" Payload -x '*.DS_Store')
 
 size="$(stat -f %z "$output_abs")"
 echo "IPA écrit : $output_abs ($size octets)"
