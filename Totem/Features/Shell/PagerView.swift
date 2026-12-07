@@ -7,20 +7,28 @@ struct PagerView: View {
 
     var body: some View {
         @Bindable var router = services.router
-        ScrollView(.horizontal) {
-            LazyHStack(spacing: 0) {
-                ForEach(Page.allCases) { page in
-                    pageView(page)
-                        .containerRelativeFrame([.horizontal, .vertical])
-                        .id(page)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(Page.allCases) { page in
+                        pageView(page)
+                            .containerRelativeFrame([.horizontal, .vertical])
+                            .id(page)
+                    }
                 }
+                .scrollTargetLayout()
             }
-            .scrollTargetLayout()
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $router.page)
+            .scrollIndicators(.hidden)
+            .ignoresSafeArea()
+            // `scrollPosition` seul n'applique pas toujours une page posée par le code (au lancement,
+            // ou par un mode déclenché à distance) : on force le défilement.
+            .onAppear { proxy.scrollTo(router.page ?? .home) }
+            .onChange(of: router.page) { _, page in
+                if let page { proxy.scrollTo(page) }
+            }
         }
-        .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $router.page)
-        .scrollIndicators(.hidden)
-        .ignoresSafeArea()
         .overlay(alignment: .topTrailing) {
             PageChrome()
                 .padding(.top, 16)
