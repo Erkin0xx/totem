@@ -37,7 +37,7 @@ struct HomeBinCard: View {
                             services.settings.value.bins.doneCollectionDays =
                                 BinRules.markingDone(reminder.collectionDay, in: bins, now: context.date, time: time)
                         }
-                        .buttonStyle(PrimaryButtonStyle(minHeight: 60))
+                        .buttonStyle(PrimaryButtonStyle(minHeight: theme.space.minTouch))
                         .accessibilityLabel("\(reminder.title) sorti")
                     }
                 }

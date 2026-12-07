@@ -3,6 +3,7 @@ import SwiftUI
 /// Lieu de la météo : nom affiché et coordonnées (quartier Hippodrome par défaut).
 struct WeatherSettingsView: View {
     @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
     @State private var placeName = ""
     @State private var latitude = ""
     @State private var longitude = ""
@@ -14,26 +15,26 @@ struct WeatherSettingsView: View {
         Form {
             Section {
                 TextField("Nom du lieu", text: $placeName)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: theme.space.minTouch)
                 LabeledContent("Latitude") {
                     TextField("43,5975", text: $latitude)
                         .keyboardType(.numbersAndPunctuation)
                         .multilineTextAlignment(.trailing)
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: theme.space.minTouch)
                 LabeledContent("Longitude") {
                     TextField("1,4122", text: $longitude)
                         .keyboardType(.numbersAndPunctuation)
                         .multilineTextAlignment(.trailing)
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: theme.space.minTouch)
                 Button("Enregistrer et actualiser") { save() }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: theme.space.minTouch)
                 Button("Revenir au quartier Hippodrome") {
                     fill(WeatherSettings())
                     save()
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: theme.space.minTouch)
             } header: {
                 Text("Lieu")
             } footer: {
@@ -56,7 +57,7 @@ struct WeatherSettingsView: View {
                 Button("Actualiser maintenant") {
                     Task { await services.weather.refresh(force: true) }
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: theme.space.minTouch)
             } header: {
                 Text("Données")
             } footer: {

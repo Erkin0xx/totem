@@ -54,7 +54,7 @@ struct DayStatusSheet: View {
                             }
                         }
                         .font(TotemFont.bodyBold)
-                        .frame(minHeight: 60)
+                        .frame(minHeight: theme.space.minTouch)
                         .environment(\.timeZone, time.timeZone)
                         .environment(\.calendar, time.calendar)
                         .environment(\.locale, Locale(identifier: "fr_FR"))
@@ -65,7 +65,7 @@ struct DayStatusSheet: View {
                         Text("Poser \(kind.title) : \(DayStatusRules.daysText(selectedDays(time: time), format: format))")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(PrimaryButtonStyle(minHeight: 60))
+                    .buttonStyle(PrimaryButtonStyle(minHeight: theme.space.minTouch))
                     .disabled(isWorking)
                     if let message {
                         Text(message)
@@ -112,7 +112,7 @@ struct DayStatusSheet: View {
             Text(title)
                 .font(TotemFont.bodyBold)
                 .foregroundStyle(isSelected ? theme.colors.primaryText : theme.colors.text)
-                .frame(maxWidth: .infinity, minHeight: 60)
+                .frame(maxWidth: .infinity, minHeight: theme.space.minTouch)
                 .background(isSelected ? theme.colors.primary : theme.colors.surface,
                             in: .rect(cornerRadius: theme.shape.controlRadius))
                 .contentShape(.rect(cornerRadius: theme.shape.controlRadius))
@@ -137,7 +137,7 @@ struct DayStatusSheet: View {
                 Button("Retirer") {
                     Task { await remove(status) }
                 }
-                .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: 60))
+                .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
                 .disabled(isWorking)
                 .accessibilityLabel("Retirer \(status.kind.title), \(DayStatusRules.daysText(status.interval, format: format))")
             } else {

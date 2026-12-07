@@ -6,6 +6,7 @@ private let binPalette = ["#30D158", "#FFD60A", "#0A84FF", "#8E8E93", "#A2845E",
 /// Accès à l'agenda et aux contacts, calendriers affichés, calendrier de sa copine et sa couleur.
 struct CalendarSettingsView: View {
     @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let calendar = services.calendar
@@ -17,14 +18,14 @@ struct CalendarSettingsView: View {
                     Button("Autoriser l'accès à l'agenda") {
                         Task { await services.calendar.requestAccess() }
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: theme.space.minTouch)
                 }
                 LabeledContent("Contacts", value: services.contacts.health.message ?? "Relié")
                 if case .notConfigured = services.contacts.health {
                     Button("Autoriser l'accès aux contacts") {
                         Task { await services.contacts.requestAccess() }
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: theme.space.minTouch)
                 }
             } header: {
                 Text("Accès")
@@ -41,7 +42,7 @@ struct CalendarSettingsView: View {
                                 Text(info.title)
                             }
                         }
-                        .frame(minHeight: 44)
+                        .frame(minHeight: theme.space.minTouch)
                     }
                 } header: {
                     Text("Calendriers affichés sur l'accueil")
@@ -56,7 +57,7 @@ struct CalendarSettingsView: View {
                             Text(info.title).tag(String?.some(info.id))
                         }
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: theme.space.minTouch)
                     HStack(spacing: 4) {
                         Text("Couleur")
                         Spacer()
@@ -121,6 +122,7 @@ struct CalendarSettingsView: View {
 /// Bacs (jour, libellé, couleur) et heure du rappel de la veille.
 struct BinsSettingsView: View {
     @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
 
     var body: some View {
         @Bindable var settings = services.settings
@@ -150,7 +152,7 @@ struct BinsSettingsView: View {
                 Button("Ajouter un bac") {
                     settings.value.bins.rules.append(BinRule(weekday: .monday, label: "Nouveau bac", colorHex: binPalette[2]))
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: theme.space.minTouch)
             } header: {
                 Text("Bacs")
             } footer: {
@@ -161,7 +163,7 @@ struct BinsSettingsView: View {
                 DatePicker("Heure du rappel", selection: reminderBinding(time: time), displayedComponents: .hourAndMinute)
                     .environment(\.timeZone, time.timeZone)
                     .environment(\.locale, Locale(identifier: "fr_FR"))
-                    .frame(minHeight: 44)
+                    .frame(minHeight: theme.space.minTouch)
             } header: {
                 Text("Rappel")
             } footer: {

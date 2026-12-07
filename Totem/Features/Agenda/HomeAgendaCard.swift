@@ -77,8 +77,7 @@ struct HomeAgendaCard: View {
                 Label("Statut du jour", systemImage: "calendar.badge.plus")
                     .font(TotemFont.bodyBold)
             }
-            .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: 44))
-            .frame(minHeight: theme.space.minTouch)
+            .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
             .disabled(calendar.authorization != .fullAccess)
         }
     }
