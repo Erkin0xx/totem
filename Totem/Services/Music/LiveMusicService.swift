@@ -27,7 +27,11 @@ final class LiveMusicService: MusicService {
     var drivesSystemVolume: Bool { Self.canDriveSystemVolume }
 
     @ObservationIgnored private let player = MPMusicPlayerController.systemMusicPlayer
+    /// Observateurs permanents, annulés par `stop()`.
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+    @ObservationIgnored private var artworkTask: Task<Void, Never>?
+    @ObservationIgnored private var stateCheckTask: Task<Void, Never>?
+    @ObservationIgnored private var setupTask: Task<Void, Never>?
     @ObservationIgnored private var volumeObservation: NSKeyValueObservation?
     @ObservationIgnored private var isObserving = false
     @ObservationIgnored private var currentItemId: MPMediaEntityPersistentID?
@@ -52,12 +56,14 @@ final class LiveMusicService: MusicService {
     func start() async {
         updateHealth()
         observeVolume()
+        // Les notifications manquées en arrière-plan ne sont pas rejouées, et iOS peut avoir désactivé la session audio.
+        observe(UIApplication.willEnterForegroundNotification) { $0.willEnterForeground() }
         switch authorization {
         case .authorized:
             beginObserving()
         case .notDetermined:
             // La demande ouvre une alerte système : on ne la fait pas attendre au démarrage.
-            tasks.append(Task { [weak self] in await self?.requestAuthorization() })
+            setupTask = Task { [weak self] in await self?.requestAuthorization() }
         case .denied, .restricted:
             Log.music.notice("Accès à Musique refusé")
         }
@@ -66,6 +72,7 @@ final class LiveMusicService: MusicService {
     func stop() {
         tasks.forEach { $0.cancel() }
         tasks.removeAll()
+        [artworkTask, stateCheckTask, setupTask].forEach { $0?.cancel() }
         volumeObservation?.invalidate()
         volumeObservation = nil
         if isObserving {
@@ -90,6 +97,7 @@ final class LiveMusicService: MusicService {
     func play() async {
         player.play()
         isPlaying = true
+        confirmPlaybackState()
     }
 
     func pause() async {
@@ -118,6 +126,7 @@ final class LiveMusicService: MusicService {
         }
         player.play()
         isPlaying = true
+        confirmPlaybackState()
         refreshNowPlaying()
         Log.music.info("Playlist lancée : \(playlist.name ?? id, privacy: .public)")
     }
@@ -145,6 +154,14 @@ final class LiveMusicService: MusicService {
 
     private func observeVolume() {
         guard drivesSystemVolume, volumeObservation == nil else { return }
+        activateSession()
+        volumeObservation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] _, change in
+            guard let value = change.newValue else { return }
+            Task { @MainActor in self?.volume = Double(value) }
+        }
+    }
+
+    private func activateSession() {
         let session = AVAudioSession.sharedInstance()
         do {
             // `outputVolume` n'est observable que session active. La catégorie par défaut (soloAmbient)
@@ -157,10 +174,13 @@ final class LiveMusicService: MusicService {
             Log.music.error("Session audio non activée : \(error.localizedDescription, privacy: .public)")
         }
         volume = Double(session.outputVolume)
-        volumeObservation = session.observe(\.outputVolume, options: [.new]) { [weak self] _, change in
-            guard let value = change.newValue else { return }
-            Task { @MainActor in self?.volume = Double(value) }
-        }
+    }
+
+    private func willEnterForeground() {
+        if drivesSystemVolume { activateSession() }
+        guard isObserving else { return }
+        refreshNowPlaying()
+        refreshPlaybackState()
     }
 
     // MARK: Suivi du lecteur
@@ -176,16 +196,11 @@ final class LiveMusicService: MusicService {
         observe(.MPMusicPlayerControllerNowPlayingItemDidChange) { $0.refreshNowPlaying() }
         observe(.MPMusicPlayerControllerPlaybackStateDidChange) { $0.refreshPlaybackState() }
         observe(.MPMediaLibraryDidChange) { $0.loadPlaylists() }
-        // Les notifications manquées en arrière-plan ne sont pas rejouées.
-        observe(UIApplication.willEnterForegroundNotification) {
-            $0.refreshNowPlaying()
-            $0.refreshPlaybackState()
-        }
 
-        tasks.append(Task { [weak self] in
+        setupTask = Task { [weak self] in
             await Task.yield()
             self?.loadPlaylists()
-        })
+        }
     }
 
     /// Sans filtre d'objet : `notifications(named:object:)` exige un objet `Sendable`, ce que le lecteur n'est pas.
@@ -202,6 +217,16 @@ final class LiveMusicService: MusicService {
 
     private func refreshPlaybackState() {
         isPlaying = player.playbackState == .playing
+    }
+
+    /// `play()` sans file d'attente ne joue rien et ne notifie pas toujours : on relit l'état peu après.
+    private func confirmPlaybackState() {
+        stateCheckTask?.cancel()
+        stateCheckTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            self?.refreshPlaybackState()
+        }
     }
 
     private func refreshNowPlaying() {
@@ -222,13 +247,14 @@ final class LiveMusicService: MusicService {
         )
         guard !isSameItem else { return }
         currentItemId = item.persistentID
+        artworkTask?.cancel()
         guard let artwork = item.artwork else { return }
         let itemId = item.persistentID
-        tasks.append(Task { [weak self] in
+        artworkTask = Task { [weak self] in
             let image = await Self.thumbnail(artwork, side: Self.artworkSide)
-            guard let self, self.currentItemId == itemId else { return }
+            guard !Task.isCancelled, let self, self.currentItemId == itemId else { return }
             self.current?.artwork = image
-        })
+        }
     }
 
     private func loadPlaylists() {
