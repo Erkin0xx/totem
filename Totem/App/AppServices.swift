@@ -24,6 +24,7 @@ final class AppServices {
     private(set) var signing: any SigningService
 
     @ObservationIgnored private(set) var house: HouseController!
+    @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
     @ObservationIgnored private var commandRunner: CommandRunner?
     @ObservationIgnored private var automations: AutomationEngine?
     @ObservationIgnored private var isStarted = false
@@ -54,6 +55,7 @@ final class AppServices {
         signing = SigningServiceFactory.make(mode: mode(.signing), environment: environment, settings: settings)
 
         house = HouseController(services: self)
+        kitchenTimers = KitchenTimerCenter(services: self)
         modes.register(CinemaModeHandler(services: self))
         modes.register(GoodNightModeHandler(services: self))
         modes.register(GuestModeHandler(services: self))
@@ -164,6 +166,7 @@ final class AppServices {
         await contacts.refresh()
         await energy.refresh()
         await startSupabase()
+        kitchenTimers.start()
         let automations = AutomationEngine(services: self)
         self.automations = automations
         automations.start()
