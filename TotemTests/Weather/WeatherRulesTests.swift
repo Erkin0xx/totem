@@ -229,3 +229,31 @@ struct RainOutlookTests {
         #expect(RainOutlook.evaluate(old, now: now) == nil)
     }
 }
+
+struct WeatherFreshnessTests {
+    let format = FrenchFormat.paris
+    let fetchedAt = iso("2026-12-07T14:05:00+01:00")
+
+    @Test func upToDate() {
+        let text = WeatherFreshness.text(status: .loaded, fetchedAt: fetchedAt, now: fetchedAt.addingTimeInterval(600), format: format)
+        #expect(text == "Mis à jour à 14:05")
+    }
+
+    @Test func offlineAfterAFailureOrWhenTooOld() {
+        #expect(WeatherFreshness.text(status: .stale("Connexion impossible."), fetchedAt: fetchedAt,
+                                      now: fetchedAt.addingTimeInterval(600), format: format) == "Hors ligne, données de 14:05")
+        #expect(WeatherFreshness.isOffline(status: .loaded, fetchedAt: fetchedAt, now: fetchedAt.addingTimeInterval(36 * 60)))
+        #expect(WeatherFreshness.text(status: .loaded, fetchedAt: fetchedAt, now: iso("2026-12-08T08:00:00+01:00"),
+                                      format: format) == "Hors ligne, données d'hier 14:05")
+        #expect(WeatherFreshness.text(status: .loaded, fetchedAt: fetchedAt, now: iso("2026-12-10T08:00:00+01:00"),
+                                      format: format) == "Hors ligne, données du 7 décembre 14:05")
+    }
+
+    @Test func daylightFromSunriseAndSunset() {
+        let day = DayForecast(date: iso("2026-12-07T00:00:00+01:00"), minC: 2, maxC: 9, weatherCode: 0,
+                              sunrise: iso("2026-12-07T08:14:00+01:00"), sunset: iso("2026-12-07T17:21:00+01:00"))
+        #expect(WeatherFreshness.isDaylight(at: iso("2026-12-07T12:00:00+01:00"), days: [day], time: .paris))
+        #expect(!WeatherFreshness.isDaylight(at: iso("2026-12-07T17:30:00+01:00"), days: [day], time: .paris))
+        #expect(!WeatherFreshness.isDaylight(at: iso("2026-12-07T08:00:00+01:00"), days: [day], time: .paris))
+    }
+}

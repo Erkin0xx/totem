@@ -1,6 +1,96 @@
 import SwiftUI
 
-/// Provisoire (socle) : coordonnées de l'appartement.
+/// Lieu de la météo : nom affiché et coordonnées (quartier Hippodrome par défaut).
 struct WeatherSettingsView: View {
-    var body: some View { SettingsPlaceholder(lot: "Météo et agenda") }
+    @Environment(AppServices.self) private var services
+    @State private var placeName = ""
+    @State private var latitude = ""
+    @State private var longitude = ""
+    @State private var message: String?
+
+    var body: some View {
+        let weather = services.weather
+        let format = FrenchFormat(time: services.environment.time)
+        Form {
+            Section {
+                TextField("Nom du lieu", text: $placeName)
+                    .frame(minHeight: 44)
+                LabeledContent("Latitude") {
+                    TextField("43,5975", text: $latitude)
+                        .keyboardType(.numbersAndPunctuation)
+                        .multilineTextAlignment(.trailing)
+                }
+                .frame(minHeight: 44)
+                LabeledContent("Longitude") {
+                    TextField("1,4122", text: $longitude)
+                        .keyboardType(.numbersAndPunctuation)
+                        .multilineTextAlignment(.trailing)
+                }
+                .frame(minHeight: 44)
+                Button("Enregistrer et actualiser") { save() }
+                    .frame(minHeight: 44)
+                Button("Revenir au quartier Hippodrome") {
+                    fill(WeatherSettings())
+                    save()
+                }
+                .frame(minHeight: 44)
+            } header: {
+                Text("Lieu")
+            } footer: {
+                if let message {
+                    Text(message)
+                } else {
+                    Text("Coordonnées en degrés décimaux, par exemple 43,5975 et 1,4122.")
+                }
+            }
+
+            Section {
+                LabeledContent("Source", value: weather.mode.label)
+                if let snapshot = weather.snapshot {
+                    LabeledContent("Données", value: WeatherFreshness.text(status: weather.status, fetchedAt: snapshot.fetchedAt,
+                                                                           now: services.environment.clock.now, format: format))
+                }
+                if let detail = weather.health.message {
+                    Text(detail).foregroundStyle(.secondary)
+                }
+                Button("Actualiser maintenant") {
+                    Task { await services.weather.refresh(force: true) }
+                }
+                .frame(minHeight: 44)
+            } header: {
+                Text("Données")
+            } footer: {
+                Text("Prévisions toutes les 15 minutes, pluie dans l'heure toutes les 5 minutes. Weather data by Open-Meteo.com.")
+            }
+        }
+        .onAppear { fill(services.settings.value.weather) }
+    }
+
+    private func fill(_ settings: WeatherSettings) {
+        placeName = settings.placeName
+        latitude = Self.text(settings.coordinates.latitude)
+        longitude = Self.text(settings.coordinates.longitude)
+    }
+
+    private func save() {
+        guard let lat = Self.number(latitude), (-90...90).contains(lat),
+              let lon = Self.number(longitude), (-180...180).contains(lon) else {
+            message = "Coordonnées invalides : latitude entre -90 et 90, longitude entre -180 et 180."
+            return
+        }
+        var settings = services.settings.value.weather
+        settings.coordinates = Coordinates(latitude: lat, longitude: lon)
+        settings.placeName = placeName.nonEmptyTrimmed ?? WeatherSettings().placeName
+        services.settings.value.weather = settings
+        message = "Enregistré."
+        Task { await services.weather.refresh(force: true) }
+    }
+
+    private static func text(_ value: Double) -> String {
+        "\(value)".replacingOccurrences(of: ".", with: ",")
+    }
+
+    private static func number(_ text: String) -> Double? {
+        Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
+    }
 }
