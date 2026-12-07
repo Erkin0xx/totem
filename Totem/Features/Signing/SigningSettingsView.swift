@@ -1,22 +1,102 @@
 import SwiftUI
 
-/// Provisoire (socle) : date d'expiration lue dans `embedded.mobileprovision`.
+/// Expiration du profil de signature, marche à suivre pour le renouveler, version de l'app.
 struct SigningSettingsView: View {
     @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
+
+    private let appVersion = AppVersion(infoDictionary: Bundle.main.infoDictionary)
+    private let bundleIdentifier = Bundle.main.bundleIdentifier ?? "?"
 
     var body: some View {
-        Form {
+        TimelineView(.everyMinute) { _ in
+            content(now: services.environment.clock.now)
+        }
+        .onAppear { services.signing.refresh() }
+    }
+
+    private func content(now: Date) -> some View {
+        let signing = services.signing
+        let format = FrenchFormat(time: services.environment.time)
+        return Form {
             Section {
-                LabeledContent("Expiration du profil") {
-                    if let date = services.signing.expirationDate {
-                        Text(FrenchFormat(time: services.environment.time).longDate(date))
-                    } else {
-                        Text("Inconnue")
+                if let profile = signing.profile {
+                    let warn = SigningRules.shouldWarn(expiration: profile.expirationDate, now: now)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(SigningRules.expirationText(profile.expirationDate, now: now, format: format))
+                            .font(TotemFont.sectionTitle)
+                            .foregroundStyle(warn ? theme.colors.danger : theme.colors.text)
+                        Text(remainingCaption(profile.expirationDate, now: now))
+                            .font(TotemFont.body)
+                            .foregroundStyle(warn ? theme.colors.danger : theme.colors.textMuted)
                     }
+                    .padding(.vertical, 8)
+                    .accessibilityElement(children: .combine)
+                    row("Nom du profil", profile.name)
+                    row("Équipe", profile.teamName)
+                    row("Identifiant d'application", profile.applicationIdentifier)
+                    if let created = profile.creationDate {
+                        row("Créé le", "\(format.longDate(created)) à \(format.clock(created))")
+                    }
+                    row("Appareils inscrits", "\(profile.provisionedDeviceCount)")
+                } else {
+                    Text("Date d'expiration inconnue")
+                        .font(TotemFont.bodyBold)
+                        .frame(minHeight: theme.space.minTouch)
+                }
+                if let message = signing.health.message {
+                    Text(message).foregroundStyle(theme.colors.textMuted)
+                }
+                Button("Relire le profil") { services.signing.refresh() }
+                    .frame(maxWidth: .infinity, minHeight: theme.space.minTouch, alignment: .leading)
+            } header: {
+                HStack(spacing: 8) {
+                    Text("Profil de signature")
+                    DemoBadgeIfNeeded(mode: signing.mode)
                 }
             } footer: {
-                Text("La lecture réelle du profil arrive avec le lot Signature et CI.")
+                Text("Avec un compte Apple gratuit, le profil dure 7 jours. Un bandeau prévient deux jours avant.")
+            }
+
+            Section {
+                step(1, "Avec SideStore : ouvrir SideStore sur l'iPad, onglet « My Apps », toucher « Refresh All » (ou le compteur de jours de Totem). Le VPN local de SideStore doit être actif.")
+                step(2, "Sans SideStore : brancher l'iPad au Mac, ouvrir le projet dans Xcode et lancer Totem sur l'iPad.")
+                step(3, "Revenir ici et toucher « Relire le profil » : la nouvelle date doit apparaître.")
+            } header: {
+                Text("Renouveler")
+            } footer: {
+                Text("Les nouvelles versions arrivent dans SideStore par la source Totem, publiée à chaque mise à jour de la branche main.")
+            }
+
+            Section("Application") {
+                row("Version", appVersion.version)
+                row("Build", appVersion.build)
+                row("Identifiant", bundleIdentifier)
             }
         }
+    }
+
+    private func remainingCaption(_ expiration: Date, now: Date) -> String {
+        let remaining = SigningRules.remainingText(expiration: expiration, now: now)
+        return SigningRules.isExpired(expiration, now: now) ? remaining : "Reste \(remaining)"
+    }
+
+    private func row(_ label: String, _ value: String?) -> some View {
+        LabeledContent(label, value: value ?? "Inconnu")
+            .font(TotemFont.body)
+            .frame(minHeight: 44)
+    }
+
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("\(number)")
+                .font(TotemFont.bodyBold)
+                .foregroundStyle(theme.colors.primary)
+            Text(text)
+                .font(TotemFont.body)
+                .foregroundStyle(theme.colors.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 4)
     }
 }
