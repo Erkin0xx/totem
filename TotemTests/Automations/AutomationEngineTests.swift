@@ -245,6 +245,22 @@ struct AutomationEngineTests {
         #expect(host.hue.isRoomOn("demo-salon"))
     }
 
+    @Test func guestsKeepTheHouseWhenErkiLeaves() async throws {
+        let (engine, host, clock) = makeEngine(at: "2026-12-07T08:15:00+01:00")
+        host.modes.register(InertModeHandler(.guest))
+        try await host.modes.activate(.guest)
+        host.stubMessages.visibleMessages = [Message(id: UUID(), text: "Rendre le livre", author: nil, showFrom: nil,
+                                                     expiresAt: nil, createdAt: clock.now)]
+        await host.demoPresence.simulate(.leave)
+        await engine.handle(.make(.present, .absent, at: clock.now))
+        #expect(host.recordingHouse.calls.isEmpty)
+        #expect(host.hue.hasLightsToTurnOff)
+        #expect(!host.router.isBlackout)
+        #expect(engine.state.forgottenCheckAt == nil)
+        #expect(engine.state.absentSince == clock.now)
+        #expect(host.sentTitles.isEmpty)
+    }
+
     @Test func arrivalAfterDarkRestoresTheAmbiance() async throws {
         let (engine, host, clock) = makeEngine(at: "2026-12-07T08:30:00+01:00")
         try await host.hue.activateScene("demo-detente")

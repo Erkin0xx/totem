@@ -418,6 +418,11 @@ final class AutomationEngine {
             log(.departure, "Départ de \(FrenchFormat(time: time).clock(event.createdAt)) reçu en retard : rien n'est éteint")
             return
         }
+        guard !host.modes.isActive(.guest) else {
+            // Des invités restent : lampes, musique et écran sont à eux.
+            log(.departure, "Départ en mode Invité : rien n'est éteint")
+            return
+        }
         log(.departure, "Départ (\(event.source.label))")
         if settings.departureLightsOff {
             if hue.connection == .connected {
