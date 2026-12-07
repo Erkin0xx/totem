@@ -1,0 +1,113 @@
+import Foundation
+import Testing
+@testable import Totem
+
+struct AirPlayNamesTests {
+    @Test func raopNamesDropTheHardwareAddress() {
+        #expect(AirPlayNames.displayName("A1B2C3D4E5F6@MacBook d'Erki") == "MacBook d'Erki")
+        #expect(AirPlayNames.displayName("a1b2c3d4e5f6@Salon") == "Salon")
+        #expect(AirPlayNames.displayName("MacBook d'Erki") == "MacBook d'Erki")
+    }
+
+    @Test func anAtSignInsideARealNameIsKept() {
+        #expect(AirPlayNames.displayName("Erki@Maison") == "Erki@Maison")
+        #expect(AirPlayNames.displayName("@Salon") == "@Salon")
+    }
+
+    @Test func matchingIgnoresCaseAccentsAndPrefix() {
+        #expect(AirPlayNames.matches("A1B2C3D4E5F6@Mac Studio Élodie", receiverName: "mac studio elodie"))
+        #expect(AirPlayNames.matches("Mac Studio Élodie", receiverName: "  MAC STUDIO ÉLODIE "))
+        #expect(!AirPlayNames.matches("A1B2C3D4E5F6@Mac Studio", receiverName: "Mac Studio Élodie"))
+    }
+
+    @Test func typographicApostrophesMatchTheStraightOne() {
+        #expect(AirPlayNames.matches("A1B2C3D4E5F6@MacBook d\u{2019}Erki", receiverName: "MacBook d'Erki"))
+        #expect(AirPlayNames.matches("MacBook d'Erki", receiverName: "macbook d\u{2019}erki"))
+        #expect(AirPlayNames.receivers(from: ["MacBook d\u{2019}Erki", "A1B2C3D4E5F6@MacBook d'Erki"]).count == 1)
+    }
+
+    @Test func emptyReceiverNameNeverMatches() {
+        #expect(!AirPlayNames.matches("Salon", receiverName: ""))
+        #expect(!AirPlayNames.isVisible("   ", among: ["Salon", "A1B2C3D4E5F6@Salon"]))
+    }
+
+    @Test func receiversAreUniqueAndSorted() {
+        let names = ["A1B2C3D4E5F6@MacBook d'Erki", "Salon (Apple TV)", "MacBook d'Erki", "5C3E7A0B1D2F@HomePod"]
+        #expect(AirPlayNames.receivers(from: names) == ["HomePod", "MacBook d'Erki", "Salon (Apple TV)"])
+        #expect(AirPlayNames.isVisible("macbook d'erki", among: names))
+    }
+}
+
+struct VolumeRulesTests {
+    @Test func buttonsJumpToTheNeighbouringStep() {
+        #expect(VolumeRules.stepped(0.42, up: true) == 7.0 / 16)
+        #expect(VolumeRules.stepped(0.42, up: false) == 6.0 / 16)
+        #expect(VolumeRules.stepped(0.5, up: true) == 9.0 / 16)
+        #expect(VolumeRules.stepped(0.5, up: false) == 7.0 / 16)
+    }
+
+    @Test func buttonsStopAtTheBounds() {
+        #expect(VolumeRules.stepped(1, up: true) == 1)
+        #expect(VolumeRules.stepped(0.99, up: true) == 1)
+        #expect(VolumeRules.stepped(0, up: false) == 0)
+        #expect(VolumeRules.stepped(0.01, up: false) == 0)
+        #expect(VolumeRules.stepped(-3, up: false) == 0)
+        #expect(VolumeRules.stepped(.nan, up: true) == 1.0 / 16)
+    }
+
+    @Test func percentIsRoundedAndClamped() {
+        #expect(VolumeRules.percent(0.42) == 42)
+        #expect(VolumeRules.percent(0.4375) == 44)
+        #expect(VolumeRules.percent(1.4) == 100)
+    }
+
+    @Test func throttleLetsOneSendPerInterval() {
+        var gate = ThrottleGate(interval: 0.1)
+        let start = iso("2026-12-07T20:00:00+01:00")
+        let sent = [0, 0.05, 0.1].map { gate.shouldSend(at: start.addingTimeInterval($0)) }
+        #expect(sent == [true, false, true])
+        gate.reset()
+        let afterReset = gate.shouldSend(at: start.addingTimeInterval(0.11))
+        #expect(afterReset)
+    }
+}
+
+struct FavoritePlaylistsTests {
+    let all = [
+        Playlist(id: "a", name: "Dimanche matin"),
+        Playlist(id: "b", name: "Jazz du soir"),
+        Playlist(id: "c", name: "En cuisine"),
+        Playlist(id: "d", name: "Apéro"),
+    ]
+
+    @Test func favoritesFollowTheChosenOrder() {
+        let ordered = FavoritePlaylists.ordered(all, favoriteIds: ["c", "gone", "a", "c"])
+        #expect(ordered.map(\.id) == ["c", "a"])
+    }
+
+    @Test func withoutFavoritesTheWholeLibraryIsShown() {
+        #expect(FavoritePlaylists.displayed(all, favoriteIds: []).map(\.id) == ["a", "b", "c", "d"])
+        #expect(FavoritePlaylists.displayed(all, favoriteIds: ["gone"]).map(\.id) == ["a", "b", "c", "d"])
+        #expect(FavoritePlaylists.displayed(all, favoriteIds: ["d", "b"]).map(\.id) == ["d", "b"])
+    }
+
+    @Test func toggleAddsAtTheEndAndRemoves() {
+        #expect(FavoritePlaylists.toggled(["a"], id: "c") == ["a", "c"])
+        #expect(FavoritePlaylists.toggled(["a", "c"], id: "a") == ["c"])
+    }
+
+    @Test func moveKeepsFavoritesMissingFromTheLibrary() {
+        let favorites = ["a", "gone", "b", "c"]
+        let visible = ["a", "b", "c"]
+        #expect(FavoritePlaylists.moved(favorites, visibleIds: visible, from: [2], to: 0) == ["c", "a", "b", "gone"])
+        #expect(FavoritePlaylists.moved(favorites, visibleIds: visible, from: [0], to: 3) == ["b", "c", "a", "gone"])
+        #expect(FavoritePlaylists.moved(favorites, visibleIds: visible, from: [0, 1], to: 3) == ["c", "a", "b", "gone"])
+    }
+
+    @Test func fallbackArtworkColorsAreStable() {
+        let first = ArtworkPalette.colors(for: "Jazz du soir")
+        let second = ArtworkPalette.colors(for: "Jazz du soir")
+        #expect(first.top == second.top)
+        #expect(ArtworkPalette.colors(for: "x", preferredHex: "#3B6FD9").top.hex == "#3B6FD9")
+    }
+}

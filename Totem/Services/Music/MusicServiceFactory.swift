@@ -2,9 +2,12 @@ import Foundation
 
 @MainActor
 enum MusicServiceFactory {
-    static let isLiveAvailable = false
+    static let isLiveAvailable = true
 
     static func make(mode: ServiceMode, environment: ServiceEnvironment, settings: SettingsStore) -> any MusicService {
-        DemoMusicService(clock: environment.clock)
+        switch mode {
+        case .live: LiveMusicService()
+        case .demo: DemoMusicService(clock: environment.clock)
+        }
     }
 }

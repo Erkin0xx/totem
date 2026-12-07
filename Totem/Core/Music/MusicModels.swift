@@ -11,6 +11,8 @@ struct NowPlaying: Equatable, Sendable {
     var artwork: UIImage?
     var duration: TimeInterval?
     var position: TimeInterval?
+    /// Teinte du visuel de repli quand la pochette manque (`#RRGGBB`).
+    var colorHex: String? = nil
 }
 
 struct Playlist: Identifiable, Hashable, Sendable, Codable {
