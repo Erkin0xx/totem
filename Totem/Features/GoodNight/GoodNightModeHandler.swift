@@ -79,11 +79,10 @@ final class GoodNightModeHandler: HouseModeHandler {
 
     init(services: AppServices) {
         self.services = services
-        ModeHandlerRegistry.register(self, services: services)
     }
 
     static func current(_ services: AppServices) -> GoodNightModeHandler? {
-        ModeHandlerRegistry.handler(GoodNightModeHandler.self, mode: .goodNight, services: services)
+        services.modes.handler(for: .goodNight) as? GoodNightModeHandler
     }
 
     private var clock: any AppClock { services.environment.clock }

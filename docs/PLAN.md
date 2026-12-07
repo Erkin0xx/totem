@@ -145,7 +145,7 @@ Le mode Bonne nuit et le mode Invité (lot 7) et le mode cinéma (lot 3) s'enreg
 | 4 Météo et agenda | Météo-Agenda | fait, relu, fusionné (226 tests verts) | `lot/meteo-agenda` | non |
 | 5 Automatisations | Automatisations | en cours (vague 2) | `lot/automatisations` | non |
 | 6 Supabase et cuisine | Supabase-Cuisine | fait, relu, fusionné (141 tests verts) | `lot/supabase-cuisine` | non |
-| 7 Notifications et écrans | Écrans | en cours (vague 2) | `lot/ecrans` | non |
+| 7 Notifications et écrans | Écrans | fait, relu, fusionné (476 tests verts) | `lot/ecrans` | non |
 | 8 Énergie | Énergie | fait, relu, fusionné (387 tests verts) | `lot/energie` | non |
 | 9 Signature et CI | Signature-CI | fait, relu, fusionné (412 tests verts) | `lot/signature` | non |
 

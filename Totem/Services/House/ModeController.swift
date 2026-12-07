@@ -20,6 +20,10 @@ final class ModeController {
         handlers[handler.mode] = handler
     }
 
+    func handler(for mode: HouseMode) -> (any HouseModeHandler)? {
+        handlers[mode]
+    }
+
     func isActive(_ mode: HouseMode) -> Bool {
         activeModes.contains(mode)
     }

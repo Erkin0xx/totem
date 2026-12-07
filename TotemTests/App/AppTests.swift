@@ -84,6 +84,7 @@ struct HouseControllerTests {
 
     @Test func screenModesOpenTheirScreens() async throws {
         let services = makeServices()
+        try services.environment.secrets.set("1234", for: .guestExitCode)
         try await services.house.activateMode(.guest)
         #expect(services.router.screen == .guest)
         try await services.house.activateMode(.goodNight)

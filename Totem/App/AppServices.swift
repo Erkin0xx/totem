@@ -175,6 +175,7 @@ final class AppServices {
         let standby = StandbyMonitor(services: self)
         self.standby = standby
         standby.start()
+        await GuestModeHandler.restoreIfNeeded(self)
     }
 
     /// Retour au premier plan : relance des flux et rafraîchissement.

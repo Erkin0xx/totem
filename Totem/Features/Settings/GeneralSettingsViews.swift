@@ -55,6 +55,8 @@ struct StyleSettingsView: View {
 
 struct DemoSettingsView: View {
     @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
+    @State private var modeError: String?
 
     var body: some View {
         Form {
@@ -80,14 +82,25 @@ struct DemoSettingsView: View {
                     Button("Simuler un départ") { Task { await presence.simulate(.leave) } }
                 }
             }
-            Section("Modes") {
+            Section {
                 ForEach(HouseMode.allCases) { mode in
                     Button("Activer le mode \(mode.label)") {
                         Task {
-                            services.router.dismiss(.settings)
-                            try? await services.house.activateMode(mode)
+                            do {
+                                modeError = nil
+                                try await services.house.activateMode(mode)
+                                services.router.dismiss(.settings)
+                            } catch {
+                                modeError = error.localizedDescription
+                            }
                         }
                     }
+                }
+            } header: {
+                Text("Modes")
+            } footer: {
+                if let modeError {
+                    Text(modeError).foregroundStyle(theme.colors.danger)
                 }
             }
         }

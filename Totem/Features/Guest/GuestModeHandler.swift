@@ -20,7 +20,6 @@ final class GuestModeHandler: HouseModeHandler {
         let environment = services.environment
         exitGuard = (environment.store.load(GuestExitGuard.self, key: Self.exitGuardKey) ?? GuestExitGuard())
             .capped(at: environment.clock.now)
-        ModeHandlerRegistry.register(self, services: services)
     }
 
     /// Vrai si le mode Invité était ouvert quand l'app s'est arrêtée.
@@ -42,7 +41,7 @@ final class GuestModeHandler: HouseModeHandler {
     }
 
     static func current(_ services: AppServices) -> GuestModeHandler? {
-        ModeHandlerRegistry.handler(GuestModeHandler.self, mode: .guest, services: services)
+        services.modes.handler(for: .guest) as? GuestModeHandler
     }
 
     var requiresCode: Bool {

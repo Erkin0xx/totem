@@ -27,6 +27,7 @@ struct HomePage: View {
                 HomeBinCard()
                 HomeBirthdaysCard()
                 HomeEnergyCard()
+                HomeWazeCard()
                 Spacer(minLength: 0)
             }
             .frame(width: HomeLayout.rightColumnWidth)

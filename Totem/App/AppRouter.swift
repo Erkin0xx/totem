@@ -39,7 +39,7 @@ enum Screen: Identifiable, Hashable, Sendable {
         }
     }
 
-    /// Écran noir d'absence > Bonne nuit > Invité > Veille > écrans ouverts à la main.
+    /// Bonne nuit > Invité > Veille > écrans ouverts à la main. L'écran noir d'absence ferme les deux derniers.
     var priority: Int {
         switch self {
         case .goodNight: 4
@@ -55,8 +55,13 @@ enum Screen: Identifiable, Hashable, Sendable {
 final class AppRouter {
     var page: Page? = .home
     private(set) var screen: Screen?
-    /// Écran noir quand la maison est vide ; passe au-dessus de tout, levé à l'arrivée ou au toucher.
-    var isBlackout = false
+    /// Écran noir quand la maison est vide, levé à l'arrivée ou au toucher. Il est dessiné sous les
+    /// écrans dédiés : l'activer ferme la Veille et les écrans ouverts à la main, pas Invité ni Bonne nuit.
+    var isBlackout = false {
+        didSet {
+            if isBlackout, let screen, screen.priority <= Screen.standby.priority { self.screen = nil }
+        }
+    }
     private(set) var lastInteraction: Date
 
     init(now: Date = Date()) {
