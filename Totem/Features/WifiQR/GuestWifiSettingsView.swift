@@ -48,9 +48,13 @@ struct GuestWifiSettingsView: View {
                         let digits = String(value.filter { $0.isASCII && $0.isNumber }.prefix(GuestRules.exitCodeLength))
                         if digits != value { exitCode = digits }
                     }
-                Button("Enregistrer le code") { saveExitCode() }
-                    .disabled(!(exitCode.isEmpty || GuestRules.isValidExitCode(exitCode)))
+                Button("Enregistrer le code") { saveExitCode(exitCode) }
+                    .disabled(!GuestRules.isValidExitCode(exitCode))
                     .frame(minHeight: 44)
+                if services.environment.secrets.string(for: .guestExitCode) != nil {
+                    Button("Effacer le code", role: .destructive) { saveExitCode("") }
+                        .frame(minHeight: 44)
+                }
             } header: {
                 Text("Sortie du mode Invité")
             } footer: {
@@ -122,10 +126,10 @@ struct GuestWifiSettingsView: View {
         }
     }
 
-    private func saveExitCode() {
+    private func saveExitCode(_ code: String) {
         do {
-            try services.environment.secrets.set(exitCode, for: .guestExitCode)
-            feedback = exitCode.isEmpty ? "Code effacé : la sortie du mode Invité est libre." : "Code de sortie enregistré."
+            try services.environment.secrets.set(code, for: .guestExitCode)
+            feedback = code.isEmpty ? "Code effacé : la sortie du mode Invité est libre." : "Code de sortie enregistré."
             exitCode = ""
         } catch {
             feedback = error.localizedDescription
