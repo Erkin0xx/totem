@@ -9,6 +9,8 @@ protocol HueService: TotemService {
     var scenes: [HueScene] { get }
     /// Dernière erreur à afficher, effacée après quelques secondes.
     var lastError: String? { get }
+    /// Prise qui alimente le chargeur de l'iPad : jamais coupée par une commande de pièce ou « Tout éteindre ».
+    var chargerPlugId: Light.ID? { get }
 
     func start() async
     func stop()
@@ -18,6 +20,8 @@ protocol HueService: TotemService {
     func allOff() async throws
     func activateScene(_ id: HueScene.ID) async throws
     func playEffect(_ effect: LightEffect, on lightId: Light.ID) async throws
+    /// Arrête l'effet en cours sur la lampe.
+    func stopEffect(on lightId: Light.ID) async throws
     /// Clignotement bref (alerte Hue), pour la fin d'un minuteur.
     func blink(_ lightId: Light.ID) async throws
 
@@ -38,7 +42,17 @@ extension HueService {
         lights.first { $0.id == id }
     }
 
+    /// La prise du chargeur ne compte pas : elle reste allumée quand on éteint la pièce.
     func isRoomOn(_ roomId: Room.ID) -> Bool {
-        lights(in: roomId).contains { $0.isOn }
+        lights(in: roomId).contains { $0.isOn && $0.id != chargerPlugId }
+    }
+
+    /// Vrai s'il reste quelque chose à éteindre, prise du chargeur exclue.
+    var hasLightsToTurnOff: Bool {
+        lights.contains { $0.isOn && $0.id != chargerPlugId }
+    }
+
+    func room(_ id: Room.ID) -> Room? {
+        rooms.first { $0.id == id }
     }
 }

@@ -11,6 +11,13 @@ struct HueSettings: Codable, Equatable, Sendable {
     var homeRoomIds: [String] = []
     /// Scènes mises en avant sur l'accueil.
     var homeSceneIds: [String] = []
+    /// Dimensions du rectangle de l'appartement sur la page Plan, en mètres.
+    var planWidth: Double = HueSettings.defaultPlanWidth
+    var planDepth: Double = HueSettings.defaultPlanDepth
+
+    static let defaultPlanWidth = 12.0
+    static let defaultPlanDepth = 8.0
+    static let planSizeRange = 3.0...50.0
 
     init() {}
 
@@ -22,5 +29,7 @@ struct HueSettings: Codable, Equatable, Sendable {
         chargerPlugId = c.value(.chargerPlugId, default: nil)
         homeRoomIds = c.value(.homeRoomIds, default: [])
         homeSceneIds = c.value(.homeSceneIds, default: [])
+        planWidth = c.value(.planWidth, default: Self.defaultPlanWidth)
+        planDepth = c.value(.planDepth, default: Self.defaultPlanDepth)
     }
 }

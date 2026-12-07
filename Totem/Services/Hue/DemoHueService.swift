@@ -1,6 +1,7 @@
 import Foundation
 
 /// Appartement factice : salon (données de la référence), chambre, cuisine, entrée, bureau, prise du chargeur.
+/// Les commandes passent par les mêmes règles que le pont réel (`HueMapping`), conversion de couleur comprise.
 @MainActor
 @Observable
 final class DemoHueService: HueService {
@@ -9,13 +10,24 @@ final class DemoHueService: HueService {
     private(set) var connection = HueConnection.connected
     private(set) var lights: [Light]
     private(set) var rooms: [Room]
-    private(set) var zones: [Zone] = []
+    private(set) var zones: [Zone] = [
+        Zone(id: "demo-zone-jour", name: "Pièces de jour", groupedLightId: "demo-zone-jour-groupe",
+             lightIds: ["demo-lampadaire", "demo-buffet", "demo-table", "demo-suspension"]),
+    ]
     private(set) var scenes: [HueScene]
     private(set) var lastError: String?
 
     private let scenePresets: [HueScene.ID: [Light.ID: LightPatch]]
+    @ObservationIgnored private let settings: SettingsStore?
 
-    init() {
+    static let defaultChargerPlugId: Light.ID = "demo-prise-chargeur"
+
+    var chargerPlugId: Light.ID? {
+        settings?.value.hue.chargerPlugId ?? Self.defaultChargerPlugId
+    }
+
+    init(settings: SettingsStore? = nil) {
+        self.settings = settings
         let rooms = [
             Room(id: "demo-salon", name: "Salon", groupedLightId: "demo-salon-groupe"),
             Room(id: "demo-chambre", name: "Chambre", groupedLightId: "demo-chambre-groupe"),
@@ -90,23 +102,22 @@ final class DemoHueService: HueService {
     func setLight(_ id: Light.ID, _ patch: LightPatch) async throws {
         guard !patch.isEmpty else { throw HueError.nothingToChange }
         guard let index = lights.firstIndex(where: { $0.id == id }) else { throw HueError.lightNotFound }
-        if patch.colorHex != nil && !lights[index].supportsColor { throw HueError.colorUnsupported }
-        if patch.colorHex == nil, patch.mirek != nil, !lights[index].supportsTemperature { throw HueError.temperatureUnsupported }
-        lights[index] = Self.apply(patch, to: lights[index])
+        try HueMapping.validate(patch, for: lights[index])
+        lights[index] = HueMapping.applyLightPatch(patch, to: lights[index])
     }
 
     func setRoom(_ id: Room.ID, _ patch: LightPatch) async throws {
         guard !patch.isEmpty else { throw HueError.nothingToChange }
         guard rooms.contains(where: { $0.id == id }) else { throw HueError.roomNotFound }
+        let sparesCharger = patch.on == false
         for index in lights.indices where lights[index].roomId == id {
-            var roomPatch = patch
-            if !lights[index].supportsColor { roomPatch.colorHex = nil }
-            lights[index] = Self.apply(roomPatch, to: lights[index])
+            if sparesCharger, lights[index].id == chargerPlugId { continue }
+            lights[index] = HueMapping.applyLightPatch(HueMapping.restricted(patch, to: lights[index]), to: lights[index])
         }
     }
 
     func allOff() async throws {
-        for index in lights.indices where lights[index].id != "demo-prise-chargeur" {
+        for index in lights.indices where lights[index].id != chargerPlugId {
             lights[index].isOn = false
         }
     }
@@ -121,8 +132,15 @@ final class DemoHueService: HueService {
     }
 
     func playEffect(_ effect: LightEffect, on lightId: Light.ID) async throws {
-        guard let light = light(lightId) else { throw HueError.lightNotFound }
-        guard light.effects.contains(effect) else { throw HueError.colorUnsupported }
+        guard let index = lights.firstIndex(where: { $0.id == lightId }) else { throw HueError.lightNotFound }
+        guard lights[index].effects.contains(effect) else { throw HueError.effectUnsupported }
+        lights[index].activeEffect = effect
+        lights[index].isOn = true
+    }
+
+    func stopEffect(on lightId: Light.ID) async throws {
+        guard let index = lights.firstIndex(where: { $0.id == lightId }) else { throw HueError.lightNotFound }
+        lights[index].activeEffect = nil
     }
 
     func blink(_ lightId: Light.ID) async throws {
@@ -131,7 +149,8 @@ final class DemoHueService: HueService {
 
     func snapshot(_ lightIds: [Light.ID]) -> LightSnapshot {
         let states = lights.filter { lightIds.contains($0.id) }.map {
-            LightState(lightId: $0.id, isOn: $0.isOn, brightness: $0.brightness, colorHex: $0.colorHex, mirek: $0.mirek)
+            LightState(lightId: $0.id, isOn: $0.isOn, brightness: $0.brightness, colorHex: $0.colorHex, mirek: $0.mirek,
+                       activeEffect: $0.activeEffect)
         }
         return LightSnapshot(takenAt: Date(), states: states)
     }
@@ -143,6 +162,11 @@ final class DemoHueService: HueService {
                 lights[index].brightness = state.brightness
                 lights[index].colorHex = state.colorHex
                 lights[index].mirek = state.mirek
+                if !state.isOn {
+                    lights[index].activeEffect = nil
+                } else if lights[index].activeEffect != state.activeEffect {
+                    lights[index].activeEffect = HueMapping.restorableEffect(state.activeEffect)
+                }
             }
         }
     }
@@ -154,7 +178,21 @@ final class DemoHueService: HueService {
     func pair(host: String) async throws {}
     func unpair() {}
 
-    /// État attendu après une commande, sans conversion de couleur (le lot Hue l'affine).
+    /// Positions des lampes factices sur le plan par défaut (12 x 8 m), pour que la page Plan soit parlante en démo.
+    static let planPositions: [LampPosition] = [
+        LampPosition(hueId: "demo-applique", name: "Applique", room: "Entrée", x: 1.2, y: 1.2),
+        LampPosition(hueId: "demo-suspension", name: "Suspension", room: "Cuisine", x: 4.2, y: 1.8),
+        LampPosition(hueId: "demo-lampadaire", name: "Lampadaire", room: "Salon", x: 1.6, y: 5.2),
+        LampPosition(hueId: "demo-table", name: "Table", room: "Salon", x: 4.6, y: 4.6),
+        LampPosition(hueId: "demo-buffet", name: "Buffet", room: "Salon", x: 4.4, y: 7.0),
+        LampPosition(hueId: "demo-bureau", name: "Bureau", room: "Salon", x: 1.6, y: 7.0),
+        LampPosition(hueId: "demo-plafonnier", name: "Plafonnier", room: "Chambre", x: 9.0, y: 5.4),
+        LampPosition(hueId: "demo-chevet", name: "Chevet", room: "Chambre", x: 10.8, y: 6.9),
+        LampPosition(hueId: "demo-lampe-bureau", name: "Lampe de bureau", room: "Bureau", x: 9.4, y: 1.6),
+        LampPosition(hueId: "demo-prise-chargeur", name: "Prise chargeur", room: "Bureau", x: 11.0, y: 2.8),
+    ]
+
+    /// État d'un préréglage de scène : couleur et température sont recopiées telles quelles.
     static func apply(_ patch: LightPatch, to light: Light) -> Light {
         var result = light
         if let on = patch.on { result.isOn = on }
@@ -163,8 +201,11 @@ final class DemoHueService: HueService {
             result.colorHex = hex.uppercased()
             result.mirek = patch.mirek
         } else if let mirek = patch.mirek {
-            result.mirek = min(HueLimits.mirekMax, max(HueLimits.mirekMin, mirek))
+            let clamped = HueColor.clampMirek(mirek)
+            result.mirek = clamped
+            result.colorHex = HueColor.mirekToHex(clamped)
         }
+        result.activeEffect = nil
         return result
     }
 }

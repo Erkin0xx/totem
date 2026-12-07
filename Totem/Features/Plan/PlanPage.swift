@@ -1,17 +1,333 @@
 import SwiftUI
 
-/// Provisoire (socle) : le lot Hue dessine le plan et le mode « Placer les lampes ».
+/// Plan de l'appartement : chaque lampe à sa place. Toucher : allumer ou éteindre ; appui long : régler.
+/// Mode « Placer les lampes » : on déplace les lampes au doigt, la réserve propose celles qui manquent.
 struct PlanPage: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    @State private var layoutStore = LampLayoutStore()
+    @State private var isPlacing = false
+    @State private var placingSelection: Light.ID?
+    @State private var panelLightId: Light.ID?
 
     var body: some View {
-        PageScaffold(title: "Plan", mode: services.hue.mode) {
-            Card {
-                Text("Le plan de l'appartement arrive avec le lot Hue.")
-                    .font(TotemFont.body)
-                    .foregroundStyle(theme.colors.textMuted)
+        let hue = services.hue
+        let settings = services.settings.value.hue
+        let layout = layoutStore.layout
+        PageScaffold(title: "Plan", mode: hue.mode) {
+            placingButton
+        } content: {
+            VStack(alignment: .leading, spacing: 12) {
+                if hue.connection == .notConfigured {
+                    HueNotPairedCard()
+                }
+                PlanCanvas(
+                    width: settings.planWidth,
+                    depth: settings.planDepth,
+                    lights: hue.lights,
+                    layout: layout,
+                    isPlacing: isPlacing,
+                    selectedId: placingSelection,
+                    panelLightId: $panelLightId,
+                    onTap: tap,
+                    onMove: { light, x, y in
+                        layoutStore.place(light, x: x, y: y)
+                        placingSelection = light.id
+                    }
+                )
+                bottomBar(hue: hue, layout: layout, settings: settings)
+                    .frame(minHeight: 60)
             }
         }
+        .task(id: hue.mode) {
+            layoutStore.load(from: services.environment.store)
+            if hue.mode == .demo { layoutStore.seedIfEmpty(DemoHueService.planPositions) }
+        }
+        .onChange(of: hue.lights) { _, lights in
+            if !lights.isEmpty { layoutStore.refreshNames(from: lights) }
+        }
+    }
+
+    @ViewBuilder
+    private var placingButton: some View {
+        if isPlacing {
+            Button("Terminer") { setPlacing(false) }
+                .buttonStyle(PrimaryButtonStyle(minHeight: 60))
+        } else {
+            Button {
+                setPlacing(true)
+            } label: {
+                Label("Placer les lampes", systemImage: "hand.draw")
+            }
+            .buttonStyle(SurfaceButtonStyle(minHeight: 60))
+        }
+    }
+
+    @ViewBuilder
+    private func bottomBar(hue: any HueService, layout: LampLayout, settings: HueSettings) -> some View {
+        let reserve = layout.unplaced(hue.lights)
+        if isPlacing {
+            HStack(spacing: 12) {
+                if let selectedId = placingSelection, let light = hue.light(selectedId), layout.position(of: selectedId) != nil {
+                    Text(light.name)
+                        .font(TotemFont.bodyBold)
+                        .foregroundStyle(theme.colors.text)
+                    Button("Remettre dans la réserve") {
+                        layoutStore.remove(selectedId)
+                        placingSelection = nil
+                    }
+                    .buttonStyle(SurfaceButtonStyle(minHeight: 60))
+                    Divider().frame(height: 40)
+                }
+                if reserve.isEmpty {
+                    Text("Toutes les lampes sont sur le plan. Fais-les glisser pour les déplacer.")
+                        .font(TotemFont.body)
+                        .foregroundStyle(theme.colors.textMuted)
+                } else {
+                    CardLabel("À placer")
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 10) {
+                            ForEach(reserve) { light in
+                                Button {
+                                    let spot = layout.freeSpot(width: settings.planWidth, depth: settings.planDepth)
+                                    layoutStore.place(light, x: spot.x, y: spot.y)
+                                    placingSelection = light.id
+                                } label: {
+                                    Label(light.name, systemImage: "plus.circle.fill")
+                                }
+                                .buttonStyle(SurfaceButtonStyle(minHeight: 60))
+                                .accessibilityLabel("Placer \(light.name) sur le plan")
+                            }
+                        }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.hidden)
+                }
+                Spacer(minLength: 0)
+            }
+        } else {
+            HStack(spacing: 8) {
+                Image(systemName: "hand.tap")
+                Text(reserve.isEmpty
+                     ? "Toucher une lampe : allumer ou éteindre. Appui long : luminosité, couleur, effets."
+                     : "\(reserve.count) lampe\(reserve.count > 1 ? "s ne sont" : " n'est") pas sur le plan : touche « Placer les lampes ».")
+            }
+            .font(TotemFont.body)
+            .foregroundStyle(theme.colors.textMuted)
+        }
+    }
+
+    private func setPlacing(_ value: Bool) {
+        isPlacing = value
+        placingSelection = nil
+        panelLightId = nil
+    }
+
+    private func tap(_ light: Light) {
+        if isPlacing {
+            placingSelection = light.id
+            return
+        }
+        guard light.isReachable else {
+            panelLightId = light.id
+            return
+        }
+        let hue = services.hue
+        Task { try? await hue.setLight(light.id, LightPatch(on: !light.isOn)) }
+    }
+}
+
+/// Rectangle de l'appartement à l'échelle, avec les lampes posées dessus.
+private struct PlanCanvas: View {
+    @Environment(\.theme) private var theme
+    let width: Double
+    let depth: Double
+    let lights: [Light]
+    let layout: LampLayout
+    let isPlacing: Bool
+    let selectedId: Light.ID?
+    @Binding var panelLightId: Light.ID?
+    let onTap: (Light) -> Void
+    let onMove: (Light, Double, Double) -> Void
+
+    static let inset: CGFloat = 44
+
+    var body: some View {
+        // Calculé quand la taille, les lampes ou les positions changent ; jamais pendant un glissement,
+        // qui ne modifie que l'état du marqueur déplacé.
+        GeometryReader { proxy in
+            let scale = max(1, min((proxy.size.width - Self.inset * 2) / width, (proxy.size.height - Self.inset * 2) / depth))
+            let size = CGSize(width: width * scale, height: depth * scale)
+            let origin = CGPoint(x: (proxy.size.width - size.width) / 2, y: (proxy.size.height - size.height) / 2)
+            ZStack(alignment: .topLeading) {
+                PlanBackground(width: width, depth: depth, scale: scale)
+                    .frame(width: size.width, height: size.height)
+                    .offset(x: origin.x, y: origin.y)
+                ForEach(layout.roomLabels(present: Set(lights.map(\.id)))) { label in
+                    Text(label.room.uppercased())
+                        .font(TotemFont.captionBold)
+                        .tracking(0.33)
+                        .foregroundStyle(theme.colors.textMuted)
+                        .fixedSize()
+                        .position(x: origin.x + clamp(label.x, to: width) * scale,
+                                  y: max(origin.y + 12, origin.y + clamp(label.y, to: depth) * scale - 50))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                ForEach(layout.positions) { position in
+                    // Un plan réduit dans les Réglages ne déplace pas les lampes enregistrées : on les affiche au bord.
+                    let x = clamp(position.x, to: width)
+                    let y = clamp(position.y, to: depth)
+                    if let light = lights.first(where: { $0.id == position.hueId }) {
+                        LampMarker(
+                            light: light,
+                            isPlacing: isPlacing,
+                            isSelected: isPlacing && selectedId == light.id,
+                            isPanelPresented: Binding(
+                                get: { panelLightId == light.id },
+                                set: { if !$0, panelLightId == light.id { panelLightId = nil } }
+                            ),
+                            onTap: { onTap(light) },
+                            onLongPress: { panelLightId = light.id },
+                            onMove: { translation in
+                                onMove(light, clamp(x + translation.width / scale, to: width),
+                                       clamp(y + translation.height / scale, to: depth))
+                            }
+                        )
+                        .position(x: origin.x + x * scale, y: origin.y + y * scale)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private func clamp(_ value: Double, to limit: Double) -> Double {
+    min(limit, max(0, value))
+}
+
+/// Fond du plan : surface, quadrillage d'un mètre, contour, dimensions. Ne dépend que de l'échelle.
+private struct PlanBackground: View {
+    @Environment(\.theme) private var theme
+    let width: Double
+    let depth: Double
+    let scale: CGFloat
+
+    var body: some View {
+        Canvas { context, size in
+            var grid = Path()
+            var meter = 1.0
+            while meter < width {
+                grid.move(to: CGPoint(x: meter * scale, y: 0))
+                grid.addLine(to: CGPoint(x: meter * scale, y: size.height))
+                meter += 1
+            }
+            meter = 1
+            while meter < depth {
+                grid.move(to: CGPoint(x: 0, y: meter * scale))
+                grid.addLine(to: CGPoint(x: size.width, y: meter * scale))
+                meter += 1
+            }
+            context.stroke(grid, with: .color(theme.colors.border), lineWidth: 1)
+        }
+        .background(theme.colors.surface, in: .rect(cornerRadius: theme.shape.controlRadius))
+        .overlay {
+            RoundedRectangle(cornerRadius: theme.shape.controlRadius)
+                .strokeBorder(theme.colors.surface3, lineWidth: 2)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Text("\(FrenchNumber.meters(width)) x \(FrenchNumber.meters(depth)) · quadrillage d'un mètre")
+                .font(TotemFont.caption)
+                .foregroundStyle(theme.colors.textMuted)
+                .fixedSize()
+                .offset(y: 24)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Plan de l'appartement, \(FrenchNumber.meters(width)) sur \(FrenchNumber.meters(depth))")
+    }
+}
+
+/// Une lampe sur le plan. Le glissement ne change que l'état local : le plan n'est pas recalculé
+/// avant le relâcher.
+private struct LampMarker: View {
+    @Environment(\.theme) private var theme
+    let light: Light
+    let isPlacing: Bool
+    let isSelected: Bool
+    @Binding var isPanelPresented: Bool
+    let onTap: () -> Void
+    let onLongPress: () -> Void
+    let onMove: (CGSize) -> Void
+
+    @State private var drag: CGSize = .zero
+
+    static let diameter: CGFloat = 52
+
+    var body: some View {
+        VStack(spacing: 4) {
+            IconCircle(systemImage: light.symbolName, fill: fill, foreground: foreground, diameter: Self.diameter)
+                .overlay {
+                    if isSelected || isPlacing {
+                        Circle()
+                            .strokeBorder(isSelected ? theme.colors.primary : theme.colors.textMuted.opacity(0.6),
+                                          style: StrokeStyle(lineWidth: 2, dash: isSelected ? [] : [4, 4]))
+                            .padding(-5)
+                    }
+                }
+            Text(light.name)
+                .font(TotemFont.captionBold)
+                .foregroundStyle(light.isOn ? theme.colors.text : theme.colors.tileOffText)
+                .lineLimit(1)
+                .frame(maxWidth: 96)
+        }
+        .frame(minWidth: 72, minHeight: 72)
+        .contentShape(Rectangle())
+        .offset(drag)
+        .highPriorityGesture(isPlacing ? placingGesture : nil)
+        .onTapGesture { if !isPlacing { onTap() } }
+        .onLongPressGesture(minimumDuration: 0.45) { if !isPlacing { onLongPress() } }
+        .popover(isPresented: $isPanelPresented, arrowEdge: .leading) {
+            LampControlPanel(lightId: light.id)
+                .presentationBackground(theme.colors.surface)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(light.accessibilitySummary)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(isPlacing ? "Actions pour déplacer la lampe" : (light.isOn ? "Toucher pour éteindre" : "Toucher pour allumer"))
+        .accessibilityAction { onTap() }
+        .accessibilityAction(named: "Régler") { onLongPress() }
+        .accessibilityActions {
+            if isPlacing {
+                Button("Déplacer vers la gauche") { onMove(CGSize(width: -24, height: 0)) }
+                Button("Déplacer vers la droite") { onMove(CGSize(width: 24, height: 0)) }
+                Button("Déplacer vers le haut") { onMove(CGSize(width: 0, height: -24)) }
+                Button("Déplacer vers le bas") { onMove(CGSize(width: 0, height: 24)) }
+            }
+        }
+    }
+
+    private var placingGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in drag = value.translation }
+            .onEnded { value in
+                drag = .zero
+                if hypot(value.translation.width, value.translation.height) < 4 {
+                    onTap()
+                } else {
+                    onMove(value.translation)
+                }
+            }
+    }
+
+    private var fill: Color {
+        guard light.isReachable else { return theme.colors.tileOff }
+        guard light.isOn else { return theme.colors.tileOffIcon }
+        return Color(hexString: light.colorHex) ?? theme.colors.primary
+    }
+
+    private var foreground: Color {
+        guard light.isReachable else { return theme.colors.warning }
+        guard light.isOn else { return theme.colors.tileOffText }
+        return light.colorHex.map { theme.ink(for: $0) } ?? theme.colors.primaryText
     }
 }

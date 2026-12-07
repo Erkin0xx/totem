@@ -8,6 +8,9 @@ enum HueLimits {
 enum LightEffect: String, Codable, Sendable, CaseIterable {
     case candle, fire, sparkle, sunrise, sunset
 
+    /// Lever et coucher de soleil passent par `timed_effects`, les autres par `effects`.
+    var isTimed: Bool { self == .sunrise || self == .sunset }
+
     var label: String {
         switch self {
         case .candle: "Bougie"
@@ -35,6 +38,8 @@ struct Light: Identifiable, Hashable, Sendable, Codable {
     var supportsDimming: Bool = true
     var isReachable: Bool
     var effects: [LightEffect] = []
+    /// Effet en cours d'après le pont, nil sinon.
+    var activeEffect: LightEffect?
 }
 
 struct Room: Identifiable, Hashable, Sendable, Codable {
@@ -83,6 +88,20 @@ struct LightState: Hashable, Sendable, Codable {
     var brightness: Int
     var colorHex: String?
     var mirek: Int?
+    /// Effet en cours au moment de l'instantané (bougie, feu...).
+    var activeEffect: LightEffect? = nil
+}
+
+extension LightState {
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        lightId = try c.decode(String.self, forKey: .lightId)
+        isOn = c.value(.isOn, default: false)
+        brightness = c.value(.brightness, default: 0)
+        colorHex = c.value(.colorHex, default: nil)
+        mirek = c.value(.mirek, default: nil)
+        activeEffect = c.value(.activeEffect, default: nil)
+    }
 }
 
 /// État de plusieurs lampes, pris avant un mode (cinéma, Bonne nuit) pour le restaurer ensuite.
@@ -129,6 +148,11 @@ enum HueError: LocalizedError, Equatable {
     case sceneFailed
     case pairingButtonNotPressed
     case certificateMismatch
+    case effectUnsupported
+    case invalidHost
+    case bridgeUnreachable
+    case keyRejected
+    case pairingFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -145,6 +169,11 @@ enum HueError: LocalizedError, Equatable {
         case .sceneFailed: "La scène n'a pas pu être lancée."
         case .pairingButtonNotPressed: "Appuie sur le bouton du pont Hue, puis réessaie."
         case .certificateMismatch: "Le certificat du pont a changé. Réappaire le pont."
+        case .effectUnsupported: "Cette lampe ne propose pas cet effet."
+        case .invalidHost: "Adresse du pont illisible. Exemple : 192.168.1.20."
+        case .bridgeUnreachable: "Le pont Hue ne répond pas à cette adresse."
+        case .keyRejected: "Le pont refuse la clé de Totem. Réappaire le pont."
+        case .pairingFailed(let detail): "Appairage refusé par le pont : \(detail)"
         }
     }
 }

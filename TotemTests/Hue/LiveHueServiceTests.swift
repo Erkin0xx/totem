@@ -1,0 +1,484 @@
+import Foundation
+import Testing
+@testable import Totem
+
+/// Attend une condition remplie par des tâches qui tournent hors du main actor (transport factice).
+@MainActor
+func waitUntil(_ condition: () -> Bool, timeout: TimeInterval = 2) async -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while !condition() {
+        if Date() > deadline { return false }
+        try? await Task.sleep(for: .milliseconds(2))
+    }
+    return true
+}
+
+@MainActor
+struct LiveHueServiceTests {
+    typealias F = HueFixtures
+
+    let clock = TestClock(Date(timeIntervalSince1970: 1_000))
+    let transport = FakeHueTransport()
+    let secrets = InMemorySecretStore()
+    let settings = SettingsStore(store: InMemoryLocalStore())
+
+    func makeService(paired: Bool = true) -> LiveHueService {
+        if paired {
+            try? secrets.set("cle-totem", for: .hueApplicationKey)
+            try? secrets.set(transport.fingerprint, for: .hueCertificateFingerprint)
+            settings.value.hue.bridgeHost = "192.168.1.20"
+        }
+        let environment = ServiceEnvironment(clock: clock, time: .paris, secrets: secrets, store: InMemoryLocalStore(),
+                                             http: URLSessionTransport(), defaultMode: .live)
+        return LiveHueService(environment: environment, settings: settings, transport: transport, discovery: FakeBridgeDiscovery())
+    }
+
+    func startConnected() async throws -> LiveHueService {
+        let service = makeService()
+        await service.start()
+        try #require(await waitUntil { service.connection == .connected && transport.openStreams == 1 })
+        return service
+    }
+
+    /// Avance l'horloge de test par pas, en laissant tourner les tâches entre deux pas.
+    func advance(_ seconds: TimeInterval, step: TimeInterval = 0.1) async {
+        var elapsed = 0.0
+        while elapsed < seconds - 1e-9 {
+            await letTasksRun()
+            clock.advance(by: step)
+            elapsed += step
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        await letTasksRun()
+    }
+
+    @Test func notConfiguredWithoutKey() async {
+        let service = makeService(paired: false)
+        await service.start()
+        #expect(service.connection == .notConfigured)
+        await #expect(throws: HueError.notConnected) { try await service.allOff() }
+        #expect(transport.sent.isEmpty)
+    }
+
+    @Test func startReadsEverythingThenListens() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        #expect(service.lights.map(\.name) == ["Bureau", "Lampadaire", "Prise"])
+        #expect(service.rooms.map(\.name) == ["Salon"])
+        #expect(service.scenes.map(\.name) == ["Soirée", "Etage"])
+        #expect(service.zones.count == 1)
+        #expect(service.health == .ok)
+        #expect(transport.pinned == transport.fingerprint)
+        let gets = transport.sent.filter { $0.method == "GET" }
+        #expect(gets.allSatisfy { $0.key == "cle-totem" })
+        #expect(Set(gets.map(\.path)).isSuperset(of: ["/clip/v2/resource/light", "/clip/v2/resource/bridge_home", "/eventstream/clip/v2"]))
+    }
+
+    @Test func foregroundRestartRereadsAndReopensTheStream() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        let lightReads = transport.sent.filter { $0.path == "/clip/v2/resource/light" }.count
+        await service.start()
+        #expect(await waitUntil { transport.openStreams == 2 && transport.activeStreams == 1 })
+        #expect(await waitUntil { transport.sent.filter { $0.path == "/clip/v2/resource/light" }.count == lightReads + 1 })
+        #expect(service.connection == .connected)
+    }
+
+    @Test func streamOpensBeforeTheFullRead() async throws {
+        let event = #"[{"type":"update","data":[{"id":"\#(F.whiteLightId)","type":"light","on":{"on":true}}]}]"#
+        transport.setGreeting("data: " + event + "\n\n")
+        let service = try await startConnected()
+        defer { service.stop() }
+        #expect(transport.sent.first?.path == "/eventstream/clip/v2")
+        #expect(await waitUntil { service.light(F.whiteLightId)?.isOn == true })
+    }
+
+    @Test func stopClosesTheStreamWithoutRetrying() async throws {
+        let service = try await startConnected()
+        service.stop()
+        #expect(await waitUntil { transport.activeStreams == 0 })
+        let sentBefore = transport.sent.count
+        await advance(3, step: 0.5)
+        #expect(transport.sent.count == sentBefore)
+        #expect(transport.openStreams == 1)
+    }
+
+    @Test func eventsUpdateTheStateWithoutRereading() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        let readsBefore = transport.sent.count
+        let event = #"[{"type":"update","data":[{"id":"\#(F.whiteLightId)","type":"light","on":{"on":true},"dimming":{"brightness":55.0}}]}]"#
+        transport.emit("id: 1:0\ndata: ")
+        transport.emit(event + "\n\n")
+        #expect(await waitUntil { service.light(F.whiteLightId)?.isOn == true })
+        #expect(service.light(F.whiteLightId)?.brightness == 55)
+        #expect(transport.sent.count == readsBefore)
+    }
+
+    @Test func toggleIsOptimisticAndKeptAfterTheResponse() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        let task = Task { try await service.setLight(F.colorLightId, LightPatch(on: false)) }
+        await letTasksRun(2)
+        #expect(service.light(F.colorLightId)?.isOn == false)
+        try await task.value
+        #expect(service.light(F.colorLightId)?.isOn == false)
+        let put = try #require(transport.puts.last)
+        #expect(put.path == "/clip/v2/resource/light/\(F.colorLightId)")
+        #expect(put.body == ["on": ["on": false]])
+    }
+
+    @Test func failureRevertsAndShowsAMessageForSixSeconds() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        transport.setFailingPuts(true)
+        await #expect(throws: HueError.lightDidNotRespond("Lampadaire")) {
+            try await service.setLight(F.colorLightId, LightPatch(on: false))
+        }
+        #expect(service.light(F.colorLightId)?.isOn == true)
+        #expect(service.lastError == "Lampadaire n'a pas répondu.")
+        await advance(5.5, step: 0.5)
+        #expect(service.lastError != nil)
+        await advance(1, step: 0.5)
+        #expect(service.lastError == nil)
+    }
+
+    @Test func sliderCommandsMergeAndTheLastValueWins() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        var tasks: [Task<Void, any Error>] = []
+        for brightness in 1...100 {
+            tasks.append(Task { try await service.setLight(F.colorLightId, LightPatch(on: true, brightness: brightness)) })
+        }
+        await letTasksRun()
+        #expect(service.light(F.colorLightId)?.brightness == 100)
+        await advance(0.3)
+        for task in tasks { try await task.value }
+        #expect(transport.puts.count <= 6)
+        #expect(transport.puts.last?.body == ["on": ["on": true], "dimming": ["brightness": 100]])
+        #expect(service.light(F.colorLightId)?.brightness == 100)
+    }
+
+    @Test func unsupportedChangesAreRefusedBeforeSending() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        await #expect(throws: HueError.colorUnsupported) {
+            try await service.setLight(F.whiteLightId, LightPatch(colorHex: "#FF0000"))
+        }
+        await #expect(throws: HueError.lightNotFound) { try await service.setLight("inconnue", LightPatch(on: true)) }
+        await #expect(throws: HueError.nothingToChange) { try await service.setLight(F.colorLightId, LightPatch(transitionMs: 300)) }
+        #expect(transport.puts.isEmpty)
+    }
+
+    @Test func roomGoesThroughItsGroup() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.setRoom(F.roomId, LightPatch(on: true, brightness: 40))
+        #expect(transport.puts.map(\.path) == ["/clip/v2/resource/grouped_light/\(F.roomGroupId)"])
+        #expect(service.lights(in: F.roomId).allSatisfy { $0.isOn && $0.brightness == 40 })
+        await #expect(throws: HueError.roomNotFound) { try await service.setRoom("garage", LightPatch(on: true)) }
+    }
+
+    @Test func allOffUsesTheHomeGroup() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.allOff()
+        #expect(transport.puts.map(\.path) == ["/clip/v2/resource/grouped_light/\(F.homeGroupId)"])
+        #expect(service.lights.allSatisfy { !$0.isOn })
+    }
+
+    @Test func allOffSparesTheChargerPlug() async throws {
+        settings.value.hue.chargerPlugId = F.orphanLightId
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.allOff()
+        #expect(transport.puts.map(\.path) == ["/clip/v2/resource/grouped_light/\(F.roomGroupId)"])
+        #expect(service.light(F.orphanLightId)?.isOn == true)
+        #expect(service.light(F.colorLightId)?.isOn == false)
+    }
+
+    @Test func roomOffSparesTheChargerPlug() async throws {
+        settings.value.hue.chargerPlugId = F.whiteLightId
+        let service = try await startConnected()
+        defer { service.stop() }
+        let event = #"[{"type":"update","data":[{"id":"\#(F.whiteLightId)","type":"light","on":{"on":true}}]}]"#
+        transport.emit("data: " + event + "\n\n")
+        try #require(await waitUntil { service.light(F.whiteLightId)?.isOn == true })
+        #expect(service.isRoomOn(F.roomId))
+        try await service.setRoom(F.roomId, LightPatch(on: false))
+        #expect(transport.puts.map(\.path) == ["/clip/v2/resource/light/\(F.colorLightId)"])
+        #expect(service.light(F.whiteLightId)?.isOn == true)
+        #expect(service.light(F.colorLightId)?.isOn == false)
+        #expect(!service.isRoomOn(F.roomId))
+    }
+
+    @Test func roomOnStillUsesTheGroupWithTheCharger() async throws {
+        settings.value.hue.chargerPlugId = F.colorLightId
+        let service = try await startConnected()
+        defer { service.stop() }
+        #expect(!service.isRoomOn(F.roomId))
+        try await service.setRoom(F.roomId, LightPatch(on: true))
+        #expect(transport.puts.map(\.path) == ["/clip/v2/resource/grouped_light/\(F.roomGroupId)"])
+        #expect(service.isRoomOn(F.roomId))
+    }
+
+    @Test func chargerAloneLeavesNothingToTurnOff() async throws {
+        settings.value.hue.chargerPlugId = F.orphanLightId
+        let service = try await startConnected()
+        defer { service.stop() }
+        #expect(service.hasLightsToTurnOff)
+        try await service.setRoom(F.roomId, LightPatch(on: false))
+        #expect(!service.hasLightsToTurnOff)
+        #expect(service.light(F.orphanLightId)?.isOn == true)
+    }
+
+    @Test func allOffFailureRestoresTheDisplay() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        transport.setFailingPuts(true)
+        await #expect(throws: HueError.lightsDidNotRespond) { try await service.allOff() }
+        #expect(service.light(F.colorLightId)?.isOn == true)
+        #expect(service.light(F.orphanLightId)?.isOn == true)
+        #expect(service.lastError == "Les lampes n'ont pas répondu.")
+    }
+
+    @Test func sceneRecallShowsTheSceneState() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.activateScene(F.sceneId)
+        #expect(transport.puts.last?.path == "/clip/v2/resource/scene/\(F.sceneId)")
+        #expect(transport.puts.last?.body == ["recall": ["action": "active"]])
+        #expect(service.light(F.whiteLightId)?.isOn == true)
+        #expect(service.light(F.whiteLightId)?.mirek == 400)
+        await #expect(throws: HueError.sceneNotFound) { try await service.activateScene("disco") }
+    }
+
+    @Test func effectsOnlyWhenAnnounced() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.playEffect(.candle, on: F.colorLightId)
+        #expect(transport.puts.last?.body == ["effects": ["effect": "candle"]])
+        #expect(service.light(F.colorLightId)?.activeEffect == .candle)
+        let stop = Task { try await service.stopEffect(on: F.colorLightId) }
+        await advance(0.2)
+        try await stop.value
+        #expect(transport.puts.last?.body == ["effects": ["effect": "no_effect"]])
+        await #expect(throws: HueError.effectUnsupported) { try await service.playEffect(.fire, on: F.whiteLightId) }
+        let blink = Task { try await service.blink(F.whiteLightId) }
+        await advance(0.2)
+        try await blink.value
+        #expect(transport.puts.last?.body == ["alert": ["action": "breathe"]])
+    }
+
+    @Test func snapshotAndRestore() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        let snapshot = service.snapshot([F.colorLightId, F.whiteLightId])
+        #expect(snapshot.states.count == 2)
+        transport.emit(#"data: [{"type":"update","data":[{"id":"\#(F.colorLightId)","type":"light","on":{"on":false}}]}]"# + "\n\n")
+        #expect(await waitUntil { service.light(F.colorLightId)?.isOn == false })
+        let restore = Task { try await service.restore(snapshot) }
+        await advance(0.5)
+        try await restore.value
+        let bodies = transport.puts.map(\.body)
+        #expect(bodies.contains(["on": ["on": true], "dimming": ["brightness": 70], "color": ["xy": ["x": 0.64, "y": 0.33]]]))
+        #expect(bodies.contains(["on": ["on": false]]))
+        #expect(service.light(F.colorLightId)?.isOn == true)
+    }
+
+    @Test func restoreBringsBackTheEffect() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.playEffect(.candle, on: F.colorLightId)
+        let snapshot = service.snapshot([F.colorLightId])
+        #expect(snapshot.states.first?.activeEffect == .candle)
+        let stop = Task { try await service.stopEffect(on: F.colorLightId) }
+        await advance(0.2)
+        try await stop.value
+        #expect(service.light(F.colorLightId)?.activeEffect == nil)
+        let restore = Task { try await service.restore(snapshot) }
+        await advance(0.5)
+        try await restore.value
+        #expect(transport.puts.last?.body == ["effects": ["effect": "candle"]])
+        #expect(service.light(F.colorLightId)?.activeEffect == .candle)
+    }
+
+    @Test func restoreStopsAnEffectStartedSince() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        let snapshot = service.snapshot([F.colorLightId])
+        try await service.playEffect(.fire, on: F.colorLightId)
+        let restore = Task { try await service.restore(snapshot) }
+        await advance(0.5)
+        try await restore.value
+        #expect(transport.puts.last?.body == ["effects": ["effect": "no_effect"]])
+        #expect(service.light(F.colorLightId)?.activeEffect == nil)
+    }
+
+    @Test func unreachableBridgeShowsABannerThenRecovers() async throws {
+        transport.setOffline(true)
+        let service = makeService()
+        defer { service.stop() }
+        await service.start()
+        #expect(await waitUntil { if case .unreachable = service.connection { true } else { false } })
+        #expect(service.connection == .unreachable("Pont Hue injoignable. Nouvelle tentative automatique."))
+        transport.setOffline(false)
+        await advance(1.2, step: 0.2)
+        #expect(await waitUntil { service.connection == .connected })
+        #expect(service.lights.count == 3)
+    }
+
+    @Test func foregroundRestartSkipsTheBackoff() async throws {
+        transport.setOffline(true)
+        let service = makeService()
+        defer { service.stop() }
+        await service.start()
+        #expect(await waitUntil { if case .unreachable = service.connection { true } else { false } })
+        transport.setOffline(false)
+        await service.start()
+        #expect(await waitUntil { service.connection == .connected })
+    }
+
+    @Test func certificateMismatchIsExplained() async throws {
+        transport.setCertificateRejected(true)
+        let service = makeService()
+        defer { service.stop() }
+        await service.start()
+        #expect(await waitUntil { service.connection == .unreachable(HueError.certificateMismatch.localizedDescription) })
+    }
+
+    @Test func revokedKeyAsksToPairAgain() async throws {
+        transport.setResponse("/clip/v2/resource/light", status: 403, body: #"{"errors":[{"description":"unauthorized user"}],"data":[]}"#)
+        let service = makeService()
+        defer { service.stop() }
+        await service.start()
+        #expect(await waitUntil { service.connection == .unreachable(HueError.keyRejected.localizedDescription) })
+    }
+
+    @Test func droppedStreamReopensAfterARead() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        clock.advance(by: 10)
+        transport.closeStreams()
+        await advance(1.2, step: 0.2)
+        #expect(await waitUntil { transport.openStreams == 2 })
+        #expect(service.connection == .connected)
+    }
+
+    // MARK: Appairage
+
+    @Test func pairingWaitsForTheButtonThenStoresTheKey() async throws {
+        let service = makeService(paired: false)
+        defer { service.stop() }
+        transport.queuePairing([
+            #"[{"error":{"type":101,"description":"link button not pressed"}}]"#,
+            #"[{"success":{"username":"nouvelle-cle","clientkey":"CLIENT"}}]"#,
+        ])
+        let pairing = Task { try await service.pair(host: " 192.168.1.20 ") }
+        await advance(2.5, step: 0.25)
+        try await pairing.value
+        #expect(secrets.string(for: .hueApplicationKey) == "nouvelle-cle")
+        #expect(secrets.string(for: .hueClientKey) == "CLIENT")
+        #expect(secrets.string(for: .hueCertificateFingerprint) == transport.fingerprint)
+        #expect(settings.value.hue.bridgeHost == "192.168.1.20")
+        let request = try #require(transport.sent.first { $0.path == "/api" })
+        #expect(request.method == "POST")
+        #expect(request.body == ["devicetype": "totem#ipad", "generateclientkey": true])
+        #expect(await waitUntil { service.connection == .connected })
+    }
+
+    @Test func pairingGivesUpAfterThirtySeconds() async throws {
+        let service = makeService(paired: false)
+        let pairing = Task { try await service.pair(host: "192.168.1.20") }
+        await advance(32, step: 0.5)
+        await #expect(throws: HueError.pairingButtonNotPressed) { try await pairing.value }
+        #expect(secrets.string(for: .hueApplicationKey) == nil)
+    }
+
+    @Test func pairingRejectsBadHostsAndSilentBridges() async {
+        let service = makeService(paired: false)
+        await #expect(throws: HueError.invalidHost) { try await service.pair(host: "pont du salon") }
+        transport.setOffline(true)
+        await #expect(throws: HueError.bridgeUnreachable) { try await service.pair(host: "192.168.1.21") }
+    }
+
+    @Test func unpairForgetsKeyAndFingerprint() async throws {
+        let service = try await startConnected()
+        service.unpair()
+        #expect(service.connection == .notConfigured)
+        #expect(service.lights.isEmpty)
+        #expect(secrets.string(for: .hueApplicationKey) == nil)
+        #expect(secrets.string(for: .hueCertificateFingerprint) == nil)
+        #expect(transport.pinned == nil)
+    }
+
+    @Test func discoveryIsDelegated() async {
+        let service = makeService(paired: false)
+        #expect(await service.discoverBridges().map(\.host) == ["192.168.1.20"])
+    }
+}
+
+@MainActor
+struct DemoHueServiceTests {
+    @Test func usesTheRealColorRules() async throws {
+        let demo = DemoHueService()
+        try await demo.setLight("demo-table", LightPatch(mirek: 250))
+        #expect(demo.light("demo-table")?.colorHex == HueColor.mirekToHex(250))
+        await #expect(throws: HueError.colorUnsupported) { try await demo.setLight("demo-prise-chargeur", LightPatch(colorHex: "#FF0000")) }
+        await #expect(throws: HueError.effectUnsupported) { try await demo.playEffect(.fire, on: "demo-buffet") }
+        try await demo.playEffect(.candle, on: "demo-lampadaire")
+        #expect(demo.light("demo-lampadaire")?.activeEffect == .candle)
+        try await demo.stopEffect(on: "demo-lampadaire")
+        #expect(demo.light("demo-lampadaire")?.activeEffect == nil)
+    }
+
+    @Test func roomCommandSkipsWhatALampCannotDo() async throws {
+        let demo = DemoHueService()
+        try await demo.setRoom("demo-bureau-piece", LightPatch(on: true, brightness: 30, colorHex: "#5AA9FF"))
+        #expect(demo.light("demo-prise-chargeur")?.colorHex == nil)
+        #expect(demo.light("demo-prise-chargeur")?.brightness == 100)
+        #expect(demo.light("demo-lampe-bureau")?.colorHex == "#5AA9FF")
+    }
+
+    @Test func roomOffSparesTheChargerChosenInSettings() async throws {
+        let settings = SettingsStore(store: InMemoryLocalStore())
+        let demo = DemoHueService(settings: settings)
+        #expect(demo.chargerPlugId == "demo-prise-chargeur")
+        try await demo.setRoom("demo-bureau-piece", LightPatch(on: true))
+        try await demo.setRoom("demo-bureau-piece", LightPatch(on: false))
+        #expect(demo.light("demo-prise-chargeur")?.isOn == true)
+        #expect(demo.light("demo-lampe-bureau")?.isOn == false)
+        #expect(!demo.isRoomOn("demo-bureau-piece"))
+
+        settings.value.hue.chargerPlugId = "demo-lampe-bureau"
+        try await demo.setRoom("demo-bureau-piece", LightPatch(on: true))
+        try await demo.allOff()
+        #expect(demo.light("demo-lampe-bureau")?.isOn == true)
+        #expect(demo.light("demo-prise-chargeur")?.isOn == false)
+        #expect(!demo.hasLightsToTurnOff)
+    }
+
+    @Test func restoreBringsBackTheEffect() async throws {
+        let demo = DemoHueService()
+        try await demo.playEffect(.candle, on: "demo-lampadaire")
+        let snapshot = demo.snapshot(["demo-lampadaire"])
+        try await demo.stopEffect(on: "demo-lampadaire")
+        try await demo.restore(snapshot)
+        #expect(demo.light("demo-lampadaire")?.activeEffect == .candle)
+    }
+
+    @Test func oldSnapshotsStillDecode() throws {
+        let old = #"{"lightId":"a","isOn":true,"brightness":40,"mirek":300}"#
+        let state = try JSONDecoder().decode(LightState.self, from: Data(old.utf8))
+        #expect(state == LightState(lightId: "a", isOn: true, brightness: 40, colorHex: nil, mirek: 300))
+        let unknown = #"{"lightId":"a","isOn":true,"brightness":40,"activeEffect":"disco"}"#
+        #expect(try JSONDecoder().decode(LightState.self, from: Data(unknown.utf8)).activeEffect == nil)
+    }
+
+    @Test func twoInstancesAreIsolated() async throws {
+        let first = DemoHueService()
+        let second = DemoHueService()
+        try await first.allOff()
+        #expect(second.light("demo-lampadaire")?.isOn == true)
+    }
+}
