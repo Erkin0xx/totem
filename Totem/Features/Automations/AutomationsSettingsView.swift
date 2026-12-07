@@ -139,9 +139,18 @@ struct AutomationsSettingsView: View {
     private func batterySection(settings: Binding<AutomationSettings>) -> some View {
         let value = settings.wrappedValue
         let plugName = services.settings.value.hue.chargerPlugId.flatMap { services.hue.light($0)?.name }
+        let hasPlug = services.hue.chargerPlugId != nil
         return Section {
-            Toggle("Gérer la charge par la prise Hue", isOn: settings.batteryManagementEnabled)
-                .frame(minHeight: theme.space.minTouch)
+            Toggle("Gérer la charge par la prise Hue", isOn: Binding(
+                get: { hasPlug && value.batteryManagementEnabled },
+                set: { settings.wrappedValue.batteryManagementEnabled = $0 }
+            ))
+            .disabled(!hasPlug)
+            .frame(minHeight: theme.space.minTouch)
+            if !hasPlug {
+                Text("Choisis d'abord la prise du chargeur dans Pièces et scènes : sans elle, Totem ne peut pas couper ni rebrancher l'iPad.")
+                    .foregroundStyle(theme.colors.warning)
+            }
             Stepper(value: settings.chargeStopPercent, in: AutomationSettings.chargeStopRange,
                     step: AutomationSettings.chargePercentStep) {
                 LabeledContent("Couper à", value: format.percent(Double(value.chargeStopPercent)))

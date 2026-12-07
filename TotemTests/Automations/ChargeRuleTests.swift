@@ -61,13 +61,29 @@ struct ChargeRuleTests {
         #expect(decide(55, plugged: false, plug: .ready(isOn: false), state: &state, at: now.addingTimeInterval(3600)) == .none)
     }
 
-    @Test func unreachablePlugAlertsOnceEverySixHours() {
+    @Test func unreachablePlugAlertsAfterGraceThenEverySixHours() {
         var state = ChargeState()
         let plug = PlugStatus.unavailable("Prise injoignable")
-        #expect(decide(85, plugged: true, plug: plug, state: &state) == .alert(.plugUnreachable))
-        #expect(decide(85, plugged: true, plug: plug, state: &state, at: now.addingTimeInterval(60)) == .none)
-        #expect(decide(85, plugged: true, plug: plug, state: &state, at: now.addingTimeInterval(6 * 3600)) == .alert(.plugUnreachable))
-        #expect(decide(20, plugged: false, plug: .notConfigured, state: &state, at: now.addingTimeInterval(7 * 3600)) == .none)
+        #expect(decide(85, plugged: true, plug: plug, state: &state) == .none)
+        #expect(decide(85, plugged: true, plug: plug, state: &state, at: now.addingTimeInterval(120)) == .none)
+        #expect(decide(85, plugged: true, plug: plug, state: &state, at: now.addingTimeInterval(180)) == .alert(.plugUnreachable))
+        #expect(decide(85, plugged: true, plug: plug, state: &state, at: now.addingTimeInterval(240)) == .none)
+        #expect(decide(85, plugged: true, plug: plug, state: &state, at: now.addingTimeInterval(180 + 6 * 3600)) == .alert(.plugUnreachable))
+    }
+
+    @Test func plugBackWithinGraceSendsNothing() {
+        var state = ChargeState()
+        #expect(decide(85, plugged: true, plug: .unavailable("x"), state: &state) == .none)
+        #expect(decide(85, plugged: true, plug: .ready(isOn: true), state: &state, at: now.addingTimeInterval(60)) == .setPlug(on: false))
+        #expect(decide(85, plugged: false, plug: .ready(isOn: false), state: &state, at: now.addingTimeInterval(120)) == .none)
+        #expect(state.unreachableSince == nil)
+        #expect(state.lastAlert == nil)
+    }
+
+    @Test func noPlugChosenNeverAlerts() {
+        var state = ChargeState()
+        #expect(decide(20, plugged: false, plug: .notConfigured, state: &state) == .none)
+        #expect(decide(90, plugged: true, plug: .notConfigured, state: &state, at: now.addingTimeInterval(3600)) == .none)
     }
 
     @Test func unreachableIsFineWhenNothingNeedsToChange() {
@@ -82,11 +98,13 @@ struct ChargeRuleTests {
         #expect(decide(25, plugged: false, plug: .ready(isOn: true), state: &state) == .alert(.notCharging))
     }
 
-    @Test func failedCommandAlerts() {
+    @Test func repeatedFailedCommandsAlertAfterGrace() {
         var state = ChargeState()
         _ = decide(80, plugged: true, plug: .ready(isOn: true), state: &state)
-        #expect(ChargeRule.commandFailed(state: &state, now: now) == .alert(.plugUnreachable))
+        #expect(ChargeRule.commandFailed(state: &state, now: now) == .none)
         #expect(state.pendingOn == nil)
+        _ = decide(80, plugged: true, plug: .ready(isOn: true), state: &state, at: now.addingTimeInterval(180))
+        #expect(ChargeRule.commandFailed(state: &state, now: now.addingTimeInterval(180)) == .alert(.plugUnreachable))
     }
 
     @Test func startThresholdStaysBelowStop() {

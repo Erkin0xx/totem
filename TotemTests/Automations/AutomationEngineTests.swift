@@ -350,8 +350,11 @@ struct AutomationEngineTests {
         host.settings.value.hue.chargerPlugId = "prise-inconnue"
         host.demoDevice.setBatteryLevel(0.85)
         await engine.tick()
+        #expect(host.sentTitles.isEmpty)
+        clock.set(iso("2026-12-07T12:03:00+01:00"))
+        await engine.tick()
         #expect(host.sentTitles == ["Charge de l'iPad"])
-        clock.set(iso("2026-12-07T12:01:00+01:00"))
+        clock.set(iso("2026-12-07T12:04:00+01:00"))
         await engine.tick()
         #expect(host.sentTitles == ["Charge de l'iPad"])
         #expect(engine.journal.entries.first?.isFailure == true)

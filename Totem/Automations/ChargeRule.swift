@@ -24,6 +24,8 @@ struct ChargeState: Codable, Hashable, Sendable {
     var commandedAt: Date?
     var lastAlert: ChargeAlert?
     var lastAlertAt: Date?
+    /// Début de la période où il fallait basculer la prise sans pouvoir la joindre.
+    var unreachableSince: Date?
 
     init() {}
 
@@ -33,6 +35,7 @@ struct ChargeState: Codable, Hashable, Sendable {
         commandedAt = c.value(.commandedAt, default: nil)
         lastAlert = c.value(.lastAlert, default: nil)
         lastAlertAt = c.value(.lastAlertAt, default: nil)
+        unreachableSince = c.value(.unreachableSince, default: nil)
     }
 }
 
@@ -46,8 +49,9 @@ enum ChargeDecision: Hashable, Sendable {
 ///
 /// Hystérésis : entre les deux seuils la prise ne bouge pas. iOS donne la batterie par pas de 5 % :
 /// avec 80 et 30 % la bascule a lieu à la lecture de 80 % et de 30 % exactement.
-/// Une commande est vérifiée `reactionDelay` plus tard sur l'état de charge de l'iPad ; une même alerte
-/// n'est renvoyée qu'après `alertRepeat`.
+/// Une commande est vérifiée `reactionDelay` plus tard sur l'état de charge de l'iPad ; une prise injoignable
+/// a le même délai de grâce (un pont qui redémarre, un Zigbee capricieux) ; une même alerte n'est renvoyée
+/// qu'après `alertRepeat`. Sans prise choisie, rien n'est envoyé : l'état le dit dans les Réglages.
 enum ChargeRule {
     static let reactionDelay: TimeInterval = 3 * 60
     static let alertRepeat: TimeInterval = 6 * 3600
@@ -61,6 +65,7 @@ enum ChargeRule {
                 state.pendingOn = nil
                 state.commandedAt = nil
                 state.lastAlert = nil
+                state.unreachableSince = nil
             } else if now.timeIntervalSince(commandedAt) >= reactionDelay {
                 state.pendingOn = nil
                 state.commandedAt = nil
@@ -75,15 +80,21 @@ enum ChargeRule {
         let wantsOff = level >= stop
         let wantsOn = level <= start
         guard wantsOff || wantsOn else {
+            state.unreachableSince = nil
             if case .ready = plug, state.lastAlert == .plugUnreachable { state.lastAlert = nil }
             return .none
         }
 
         switch plug {
-        case .notConfigured, .unavailable:
+        case .notConfigured:
+            return .none
+        case .unavailable:
             // La prise ne compte que si l'iPad n'est pas déjà dans l'état voulu.
-            guard wantsOff ? isPluggedIn : !isPluggedIn else { return .none }
-            return alert(.plugUnreachable, state: &state, now: now)
+            guard wantsOff ? isPluggedIn : !isPluggedIn else {
+                state.unreachableSince = nil
+                return .none
+            }
+            return unreachable(state: &state, now: now)
         case .ready(let isOn):
             if state.lastAlert == .plugUnreachable { state.lastAlert = nil }
             if wantsOff, isOn {
@@ -103,6 +114,13 @@ enum ChargeRule {
     static func commandFailed(state: inout ChargeState, now: Date) -> ChargeDecision {
         state.pendingOn = nil
         state.commandedAt = nil
+        return unreachable(state: &state, now: now)
+    }
+
+    private static func unreachable(state: inout ChargeState, now: Date) -> ChargeDecision {
+        let since = state.unreachableSince ?? now
+        state.unreachableSince = since
+        guard now.timeIntervalSince(since) >= reactionDelay else { return .none }
         return alert(.plugUnreachable, state: &state, now: now)
     }
 
