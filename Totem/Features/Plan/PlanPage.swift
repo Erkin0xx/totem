@@ -169,11 +169,15 @@ private struct PlanCanvas: View {
                         .tracking(0.33)
                         .foregroundStyle(theme.colors.textMuted)
                         .fixedSize()
-                        .position(x: origin.x + label.x * scale, y: max(origin.y + 12, origin.y + label.y * scale - 50))
+                        .position(x: origin.x + clamp(label.x, to: width) * scale,
+                                  y: max(origin.y + 12, origin.y + clamp(label.y, to: depth) * scale - 50))
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
                 ForEach(layout.positions) { position in
+                    // Un plan réduit dans les Réglages ne déplace pas les lampes enregistrées : on les affiche au bord.
+                    let x = clamp(position.x, to: width)
+                    let y = clamp(position.y, to: depth)
                     if let light = lights.first(where: { $0.id == position.hueId }) {
                         LampMarker(
                             light: light,
@@ -186,17 +190,20 @@ private struct PlanCanvas: View {
                             onTap: { onTap(light) },
                             onLongPress: { panelLightId = light.id },
                             onMove: { translation in
-                                let x = min(width, max(0, position.x + translation.width / scale))
-                                let y = min(depth, max(0, position.y + translation.height / scale))
-                                onMove(light, x, y)
+                                onMove(light, clamp(x + translation.width / scale, to: width),
+                                       clamp(y + translation.height / scale, to: depth))
                             }
                         )
-                        .position(x: origin.x + position.x * scale, y: origin.y + position.y * scale)
+                        .position(x: origin.x + x * scale, y: origin.y + y * scale)
                     }
                 }
             }
         }
     }
+}
+
+private func clamp(_ value: Double, to limit: Double) -> Double {
+    min(limit, max(0, value))
 }
 
 /// Fond du plan : surface, quadrillage d'un mètre, contour, dimensions. Ne dépend que de l'échelle.
