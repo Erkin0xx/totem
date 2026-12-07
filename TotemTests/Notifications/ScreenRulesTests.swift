@@ -74,6 +74,24 @@ struct GuestRulesTests {
         }
         #expect(guardian.attempt("0000", expected: "1234", at: date) == .locked(until: date.addingTimeInterval(GuestExitGuard.maxDelay)))
     }
+
+    @Test func guardRoundTripsAndDecodesTolerantly() throws {
+        var guardian = GuestExitGuard()
+        for _ in 0..<3 { _ = guardian.attempt("0000", expected: "1234", at: now) }
+        let data = try JSONCoding.encoder.encode(guardian)
+        #expect(try JSONCoding.decoder.decode(GuestExitGuard.self, from: data) == guardian)
+        let broken = Data(#"{"failures":"beaucoup","lockedUntil":42}"#.utf8)
+        #expect(try JSONCoding.decoder.decode(GuestExitGuard.self, from: broken) == GuestExitGuard())
+    }
+
+    @Test func storedLockNeverExceedsTheCap() {
+        var guardian = GuestExitGuard()
+        for _ in 0..<3 { _ = guardian.attempt("0000", expected: "1234", at: now) }
+        // L'horloge a reculé d'une journée depuis l'enregistrement.
+        let earlier = now.addingTimeInterval(-86_400)
+        #expect(guardian.capped(at: earlier).lockRemaining(at: earlier) == GuestExitGuard.maxDelay)
+        #expect(guardian.capped(at: now) == guardian)
+    }
 }
 
 struct StandbyRulesTests {

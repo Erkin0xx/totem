@@ -8,13 +8,37 @@ import Foundation
 @MainActor
 @Observable
 final class GuestModeHandler: HouseModeHandler {
+    static let exitGuardKey = "guest.exitGuard"
+    static let activeKey = "guest.active"
+
     let mode = HouseMode.guest
-    private(set) var exitGuard = GuestExitGuard()
+    private(set) var exitGuard: GuestExitGuard
     @ObservationIgnored private unowned let services: AppServices
 
     init(services: AppServices) {
         self.services = services
+        let environment = services.environment
+        exitGuard = (environment.store.load(GuestExitGuard.self, key: Self.exitGuardKey) ?? GuestExitGuard())
+            .capped(at: environment.clock.now)
         ModeHandlerRegistry.register(self, services: services)
+    }
+
+    /// Vrai si le mode Invité était ouvert quand l'app s'est arrêtée.
+    static func wasActive(in store: any LocalStore) -> Bool {
+        store.load(Bool.self, key: activeKey) ?? false
+    }
+
+    /// À appeler une fois au démarrage, après l'enregistrement des modes : rouvre le mode Invité
+    /// s'il était ouvert, pour qu'un redémarrage de l'app ne serve pas de sortie.
+    static func restoreIfNeeded(_ services: AppServices) async {
+        guard wasActive(in: services.environment.store) else { return }
+        do {
+            try await services.modes.activate(.guest)
+            Log.app.info("Mode Invité rouvert au démarrage")
+        } catch {
+            Log.app.error("Mode Invité non rouvert : \(error.localizedDescription, privacy: .public)")
+            services.environment.store.remove(key: activeKey)
+        }
     }
 
     static func current(_ services: AppServices) -> GuestModeHandler? {
@@ -31,17 +55,20 @@ final class GuestModeHandler: HouseModeHandler {
             throw GuestModeError.noExitCode
         }
         services.router.present(.guest)
+        persist(true, key: Self.activeKey)
         Log.app.info("Mode Invité ouvert")
     }
 
     func deactivate() async throws {
         services.router.dismiss(.guest)
+        services.environment.store.remove(key: Self.activeKey)
     }
 
     /// Vérifie le code ; juste, quitte le mode.
     func attemptExit(code: String) async -> GuestExitGuard.Outcome {
         let expected = services.environment.secrets.string(for: .guestExitCode)?.nonEmptyTrimmed
         let outcome = exitGuard.attempt(code, expected: expected, at: services.environment.clock.now)
+        persist(exitGuard, key: Self.exitGuardKey)
         switch outcome {
         case .accepted:
             do {
@@ -55,5 +82,13 @@ final class GuestModeHandler: HouseModeHandler {
             Log.app.info("Mode Invité : sortie bloquée \(Int(until.timeIntervalSince(self.services.environment.clock.now))) s")
         }
         return outcome
+    }
+
+    private func persist(_ value: some Encodable, key: String) {
+        do {
+            try services.environment.store.save(value, key: key)
+        } catch {
+            Log.storage.error("Mode Invité : \(key, privacy: .public) non enregistré, \(error.localizedDescription, privacy: .public)")
+        }
     }
 }

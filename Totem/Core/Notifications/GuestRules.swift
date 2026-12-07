@@ -30,7 +30,8 @@ enum GuestModeError: LocalizedError, Equatable {
 
 /// Tentatives de sortie du mode Invité : trois essais libres, puis attente qui double à chaque
 /// échec (30 s, 1 min, 2 min...) jusqu'à 15 min. Un code juste remet tout à zéro.
-struct GuestExitGuard: Equatable, Sendable {
+/// Persisté, pour qu'un redémarrage de l'app ne rende pas trois essais libres.
+struct GuestExitGuard: Equatable, Sendable, Codable {
     static let freeAttempts = 3
     static let baseDelay: TimeInterval = 30
     static let maxDelay: TimeInterval = 15 * 60
@@ -45,6 +46,22 @@ struct GuestExitGuard: Equatable, Sendable {
     private(set) var lockedUntil: Date?
 
     init() {}
+
+    private enum CodingKeys: String, CodingKey { case failures, lockedUntil }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        failures = max(0, c.value(.failures, default: 0))
+        lockedUntil = c.value(.lockedUntil, default: nil)
+    }
+
+    /// Une attente lue sur disque ne dépasse jamais le plafond, même si l'horloge de l'iPad a reculé.
+    func capped(at now: Date) -> GuestExitGuard {
+        guard let lockedUntil, lockedUntil.timeIntervalSince(now) > Self.maxDelay else { return self }
+        var copy = self
+        copy.lockedUntil = now.addingTimeInterval(Self.maxDelay)
+        return copy
+    }
 
     func lockRemaining(at now: Date) -> TimeInterval {
         guard let lockedUntil else { return 0 }

@@ -8,9 +8,9 @@ struct ScreenModesTests {
     let secrets = InMemorySecretStore()
 
     /// Un code de sortie est réglé par défaut : sans lui, le mode Invité refuse de s'ouvrir.
-    func makeServices(exitCode: String = "1234") -> AppServices {
+    func makeServices(exitCode: String = "1234", store: any LocalStore = InMemoryLocalStore()) -> AppServices {
         try? secrets.set(exitCode, for: .guestExitCode)
-        let environment = ServiceEnvironment(clock: clock, time: .paris, secrets: secrets, store: InMemoryLocalStore(),
+        let environment = ServiceEnvironment(clock: clock, time: .paris, secrets: secrets, store: store,
                                              http: RecordingTransport(), defaultMode: .demo)
         let services = AppServices(environment: environment)
         services.settings.value.hue.chargerPlugId = "demo-prise-chargeur"
@@ -187,6 +187,50 @@ struct ScreenModesTests {
         #expect(services.modes.isActive(.guest))
         clock.advance(by: 30)
         #expect(await handler.attemptExit(code: "1234") == .accepted)
+    }
+
+    @Test func guestExitLockSurvivesARestart() async throws {
+        let store = InMemoryLocalStore()
+        let services = makeServices(store: store)
+        try await services.house.activateMode(.guest)
+        let handler = try #require(GuestModeHandler.current(services))
+        for _ in 0..<3 { _ = await handler.attemptExit(code: "9999") }
+
+        let restarted = makeServices(store: store)
+        let restartedHandler = try #require(GuestModeHandler.current(restarted))
+        #expect(restartedHandler.exitGuard == handler.exitGuard)
+        #expect(await restartedHandler.attemptExit(code: "1234") == .locked(until: clock.now.addingTimeInterval(30)))
+        clock.advance(by: 30)
+        #expect(await restartedHandler.attemptExit(code: "1234") == .accepted)
+        #expect(store.load(GuestExitGuard.self, key: GuestModeHandler.exitGuardKey) == GuestExitGuard())
+    }
+
+    @Test func guestModeIsRestoredAfterARestart() async throws {
+        let store = InMemoryLocalStore()
+        let services = makeServices(store: store)
+        await GuestModeHandler.restoreIfNeeded(services)
+        #expect(!services.modes.isActive(.guest))
+
+        try await services.house.activateMode(.guest)
+        #expect(GuestModeHandler.wasActive(in: store))
+        let restarted = makeServices(store: store)
+        await GuestModeHandler.restoreIfNeeded(restarted)
+        #expect(restarted.modes.isActive(.guest))
+        #expect(restarted.router.screen == .guest)
+
+        try await restarted.house.deactivateMode(.guest)
+        #expect(!GuestModeHandler.wasActive(in: store))
+    }
+
+    @Test func guestModeIsNotRestoredOnceTheCodeIsGone() async throws {
+        let store = InMemoryLocalStore()
+        let first = makeServices(store: store)
+        try await first.house.activateMode(.guest)
+        let restarted = makeServices(exitCode: "", store: store)
+        await GuestModeHandler.restoreIfNeeded(restarted)
+        #expect(!restarted.modes.isActive(.guest))
+        #expect(!GuestModeHandler.wasActive(in: store))
+        withExtendedLifetime(first) {}
     }
 
     @Test func guestScreenHidesEverythingButGoodNight() async throws {
