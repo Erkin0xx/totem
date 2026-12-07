@@ -1,0 +1,218 @@
+# Compile Totem sans signature à chaque push sur main, publie l'.ipa dans une release
+# GitHub et met à jour la source SideStore. Rien n'est signé ici : SideStore signe
+# l'app sur l'iPad avec le compte Apple d'Erki, donc aucun secret n'est requis.
+#
+# Variables de dépôt facultatives (Settings > Secrets and variables > Actions > Variables) :
+#   SIDESTORE_RELEASE_REPO        dépôt qui reçoit les releases (défaut : ce dépôt).
+#                                 Avec un autre dépôt, définir aussi le secret
+#                                 SIDESTORE_RELEASE_TOKEN (jeton avec contents: write sur ce dépôt).
+#   SIDESTORE_DOWNLOAD_BASE_URL   base publique des fichiers de release
+#                                 (défaut : https://github.com/<dépôt>/releases/download).
+#   SIDESTORE_SOURCE_URL          URL publique de la source à ajouter dans SideStore
+#                                 (défaut : https://github.com/<dépôt>/releases/latest/download/source.json).
+#   XCODE_APP                     Xcode à utiliser, par exemple /Applications/Xcode_26.6.app.
+name: IPA et source SideStore
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  XCODEGEN_VERSION: "2.49.0"
+  XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
+
+jobs:
+  build:
+    name: Archive non signée
+    runs-on: macos-26
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.version.outputs.build }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Choisir Xcode
+        env:
+          XCODE_APP: ${{ vars.XCODE_APP }}
+        run: |
+          if [[ -n "$XCODE_APP" ]]; then
+            sudo xcode-select -s "$XCODE_APP"
+          fi
+          xcodebuild -version
+
+      - name: Installer XcodeGen ${{ env.XCODEGEN_VERSION }}
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Générer le projet
+        # Config/Signing.local.xcconfig est absent ici : Base.xcconfig l'inclut avec #include?.
+        run: |
+          xcodegen --version
+          xcodegen generate
+
+      - name: Cache des paquets Swift
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/SourcePackages
+          # Package.resolved est généré, pas versionné : une clé par exécution, et l'on repart
+          # du dernier cache fait avec le même project.yml (supabase-swift y est épinglé).
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}-${{ github.run_id }}
+          restore-keys: |
+            spm-${{ runner.os }}-${{ hashFiles('project.yml') }}-
+
+      - name: Archiver sans signature
+        run: |
+          xcodebuild archive -quiet \
+            -project Totem.xcodeproj \
+            -scheme Totem \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/ci/Totem.xcarchive \
+            -derivedDataPath build/ci/DerivedData \
+            -clonedSourcePackagesDirPath build/SourcePackages \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Lire la version
+        id: version
+        run: |
+          plist=build/ci/Totem.xcarchive/Products/Applications/Totem.app/Info.plist
+          version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
+          build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
+          {
+            echo "version=$version"
+            echo "build=$build"
+            echo "tag=v${version}-${build}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Totem $version, build $build"
+
+      - name: Empaqueter l'.ipa
+        run: scripts/package-ipa.sh build/ci/Totem.xcarchive build/ci/dist/Totem.ipa
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Totem-ipa
+          path: build/ci/dist/Totem.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Release et source SideStore
+    needs: build
+    # Un lancement manuel depuis une autre branche compile sans rien publier.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # Une publication à la fois : chacune repart de la source publiée par la précédente.
+    concurrency:
+      group: sidestore-publish
+      cancel-in-progress: false
+    env:
+      RELEASE_REPO: ${{ vars.SIDESTORE_RELEASE_REPO || github.repository }}
+      BASE_URL_OVERRIDE: ${{ vars.SIDESTORE_DOWNLOAD_BASE_URL }}
+      SOURCE_URL_OVERRIDE: ${{ vars.SIDESTORE_SOURCE_URL }}
+      VERSION: ${{ needs.build.outputs.version }}
+      BUILD: ${{ needs.build.outputs.build }}
+      TAG: ${{ needs.build.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Historique complet pour lister les commits du push dans les notes de version.
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Totem-ipa
+          path: dist
+
+      - name: Notes de version
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          notes="$RUNNER_TEMP/notes.txt"
+          : > "$notes"
+          if [[ -n "$BEFORE" && "$BEFORE" != 0000000000000000000000000000000000000000 ]] \
+            && git cat-file -e "${BEFORE}^{commit}" 2> /dev/null; then
+            git log --format='- %s' "${BEFORE}..${GITHUB_SHA}" > "$notes"
+          fi
+          if [[ ! -s "$notes" ]]; then
+            git log -1 --format='- %s' "$GITHUB_SHA" > "$notes"
+          fi
+          cat "$notes"
+
+      - name: Préparer la source
+        env:
+          GH_TOKEN: ${{ secrets.SIDESTORE_RELEASE_TOKEN || github.token }}
+        run: |
+          base_url="${BASE_URL_OVERRIDE:-https://github.com/${RELEASE_REPO}/releases/download}"
+          source_url="${SOURCE_URL_OVERRIDE:-https://github.com/${RELEASE_REPO}/releases/latest/download/source.json}"
+          cp Totem/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png dist/icon.png
+
+          # Historique : la source de la dernière release. On ne repart du modèle que s'il
+          # n'existe aucune release ; toute autre erreur (accès, réseau) arrête le job.
+          latest="$(gh release list --repo "$RELEASE_REPO" --exclude-drafts --exclude-pre-releases \
+            --limit 1 --json tagName --jq '.[0].tagName // ""')"
+          previous=()
+          if [[ -n "$latest" ]]; then
+            gh release download "$latest" --repo "$RELEASE_REPO" --pattern source.json --dir "$RUNNER_TEMP/previous"
+            previous=(--previous "$RUNNER_TEMP/previous/source.json")
+          else
+            echo "Aucune release publiée : départ du modèle."
+          fi
+
+          python3 scripts/update-source.py \
+            --template sidestore/source.json \
+            "${previous[@]}" \
+            --ipa dist/Totem.ipa \
+            --download-url "${base_url}/${TAG}/Totem.ipa" \
+            --icon-url "${base_url}/${TAG}/icon.png" \
+            --source-url "$source_url" \
+            --notes-file "$RUNNER_TEMP/notes.txt" \
+            --output dist/source.json
+
+      - name: Publier la release
+        # La release porte un tag, pas un commit : rien n'est poussé sur main ni sur dev,
+        # et un tag créé avec le jeton du workflow ne relance aucun workflow.
+        env:
+          GH_TOKEN: ${{ secrets.SIDESTORE_RELEASE_TOKEN || github.token }}
+        run: |
+          if gh release view "$TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1; then
+            if [[ "$GITHUB_RUN_ATTEMPT" == 1 ]]; then
+              echo "La release $TAG existe déjà : seule une relance de l'exécution qui l'a créée peut l'écraser." >&2
+              exit 1
+            fi
+            gh release upload "$TAG" --repo "$RELEASE_REPO" --clobber dist/Totem.ipa dist/icon.png dist/source.json
+          else
+            target=()
+            if [[ "$RELEASE_REPO" == "$GITHUB_REPOSITORY" ]]; then
+              target=(--target "$GITHUB_SHA")
+            fi
+            gh release create "$TAG" --repo "$RELEASE_REPO" "${target[@]}" --latest \
+              --title "Totem $VERSION ($BUILD)" \
+              --notes-file "$RUNNER_TEMP/notes.txt" \
+              dist/Totem.ipa dist/icon.png dist/source.json
+          fi
+          echo "Source SideStore : ${SOURCE_URL_OVERRIDE:-https://github.com/${RELEASE_REPO}/releases/latest/download/source.json}"
