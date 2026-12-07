@@ -11,6 +11,7 @@ enum Log {
     static let calendar = Logger(subsystem: subsystem, category: "calendar")
     static let supabase = Logger(subsystem: subsystem, category: "supabase")
     static let commands = Logger(subsystem: subsystem, category: "commands")
+    static let kitchen = Logger(subsystem: subsystem, category: "kitchen")
     static let presence = Logger(subsystem: subsystem, category: "presence")
     static let energy = Logger(subsystem: subsystem, category: "energy")
     static let notifications = Logger(subsystem: subsystem, category: "notifications")

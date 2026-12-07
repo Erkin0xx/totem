@@ -184,8 +184,7 @@ final class AppServices {
         await hue.start()
         await weather.refresh(force: false)
         await calendar.refresh()
-        await supabase.recipes.refresh()
-        await supabase.messages.refresh()
+        // Les services Supabase relisent eux-mêmes leurs tables au retour au premier plan.
     }
 
     private func startSupabase() async {
