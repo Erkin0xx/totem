@@ -12,11 +12,11 @@ struct LiveEnergyServiceTests {
     let store = InMemoryLocalStore()
     let secrets = InMemorySecretStore([.consoToken: testToken])
 
-    private func environment(_ transport: StubTransport) -> ServiceEnvironment {
+    private func environment(_ transport: ConsoStubTransport) -> ServiceEnvironment {
         ServiceEnvironment(clock: clock, time: .paris, secrets: secrets, store: store, http: transport, defaultMode: .live)
     }
 
-    private func makeService(_ transport: StubTransport, prm: String = testPRM) -> (LiveEnergyService, SettingsStore) {
+    private func makeService(_ transport: ConsoStubTransport, prm: String = testPRM) -> (LiveEnergyService, SettingsStore) {
         let settings = SettingsStore(store: store)
         settings.value.energy.prm = prm
         settings.value.energy.pricePerKWh = 0.2
@@ -26,17 +26,17 @@ struct LiveEnergyServiceTests {
     }
 
     /// Répond comme Conso API : courbe à 1 kW, sauf les jours listés (non publiés) ; la veille à 1,2 kW.
-    private static func publishing(except unpublished: Set<String> = []) -> StubTransport {
-        StubTransport { request in
-            let start = request.query("dateDebut")!
-            let end = request.query("dateFin")!
+    private static func publishing(except unpublished: Set<String> = []) -> ConsoStubTransport {
+        ConsoStubTransport { request in
+            let start = request.consoQuery("dateDebut")!
+            let end = request.consoQuery("dateFin")!
             var days: [String] = []
             var day = start
             while day != end {
                 if !unpublished.contains(day) { days.append(day) }
                 day = ConsoFixtures.nextDay(day)
             }
-            if request.route == EnergyRoute.daily.rawValue {
+            if request.consoRoute == EnergyRoute.daily.rawValue {
                 return .init(status: 200, body: ConsoFixtures.daily(days.map { ($0, 24000) }))
             }
             let labels = ConsoFixtures.labels(days: days)
@@ -68,8 +68,8 @@ struct LiveEnergyServiceTests {
         #expect(window.value(forHTTPHeaderField: "Authorization") == "Bearer \(testToken)")
         #expect(window.value(forHTTPHeaderField: "User-Agent") == "Totem-iPad/test")
         #expect(window.value(forHTTPHeaderField: "Accept") == "application/json")
-        #expect(requests[1].query("dateDebut") == "2026-11-29")
-        #expect(requests[1].query("dateFin") == "2026-11-30")
+        #expect(requests[1].consoQuery("dateDebut") == "2026-11-29")
+        #expect(requests[1].consoQuery("dateFin") == "2026-11-30")
 
         let summary = try #require(service.summary)
         #expect(summary.day.date == iso("2026-12-06T00:00:00+01:00"))
@@ -90,7 +90,7 @@ struct LiveEnergyServiceTests {
         await first.refresh()
         #expect(transport.recorded.count == 2)
 
-        transport.setHandler { _ in throw HTTPError.offline }
+        transport.setConsoHandler { _ in throw HTTPError.offline }
         let (restarted, _) = makeService(transport)
         await restarted.refresh()
         #expect(transport.recorded.count == 2)
@@ -111,7 +111,7 @@ struct LiveEnergyServiceTests {
         await service.refresh()
         #expect(transport.recorded.count == 2)
 
-        transport.setHandler(Self.publishing().handlerForTests)
+        transport.setConsoHandler(Self.publishing().consoHandler)
         clock.set(iso("2026-12-07T13:15:00+01:00"))
         await service.refresh()
         #expect(transport.recorded.count == 3)
@@ -120,7 +120,7 @@ struct LiveEnergyServiceTests {
     }
 
     @Test func refusedTokenHaltsUntilTheConfigurationChanges() async {
-        let transport = StubTransport { _ in .init(status: 401, body: ConsoFixtures.unauthorized) }
+        let transport = ConsoStubTransport { _ in .init(status: 401, body: ConsoFixtures.unauthorized) }
         let (service, _) = makeService(transport)
         await service.refresh()
         #expect(transport.recorded.count == 1)
@@ -132,14 +132,14 @@ struct LiveEnergyServiceTests {
         #expect(transport.recorded.count == 1)
 
         try? secrets.set("autre.jeton.factice", for: .consoToken)
-        transport.setHandler(Self.publishing().handlerForTests)
+        transport.setConsoHandler(Self.publishing().consoHandler)
         await service.refresh()
         #expect(transport.recorded.count == 3)
         #expect(service.health == .ok)
     }
 
     @Test func blockedAddressIsReported() async {
-        let transport = StubTransport { _ in .init(status: 403, body: ConsoFixtures.blockedPage) }
+        let transport = ConsoStubTransport { _ in .init(status: 403, body: ConsoFixtures.blockedPage) }
         let (service, _) = makeService(transport)
         await service.refresh()
         #expect(service.health == .unavailable("Adresse IP bloquée par Conso API pour excès de requêtes."))
@@ -151,7 +151,7 @@ struct LiveEnergyServiceTests {
         await service.refresh()
 
         clock.set(iso("2026-12-08T09:00:00+01:00"))
-        transport.setHandler { _ in .init(status: 500, body: #"{"status":500,"message":"Erreur inconnue. Réessayez plus tard"}"#) }
+        transport.setConsoHandler { _ in .init(status: 500, body: #"{"status":500,"message":"Erreur inconnue. Réessayez plus tard"}"#) }
         await service.refresh()
         #expect(transport.recorded.count == 3)
         #expect(service.summary?.day.date == iso("2026-12-06T00:00:00+01:00"))
@@ -160,16 +160,16 @@ struct LiveEnergyServiceTests {
     }
 
     @Test func emptyLoadCurveFallsBackToDailyTotals() async throws {
-        let transport = StubTransport { request in
-            if request.route == EnergyRoute.loadCurve.rawValue {
+        let transport = ConsoStubTransport { request in
+            if request.consoRoute == EnergyRoute.loadCurve.rawValue {
                 return .init(status: 200, body: ConsoFixtures.emptyCurve)
             }
             return .init(status: 200, body: ConsoFixtures.daily([("2026-11-29", 10000), ("2026-12-06", 12000)]))
         }
         let (service, _) = makeService(transport)
         await service.refresh()
-        #expect(transport.recorded.map(\.route) == [EnergyRoute.loadCurve.rawValue, EnergyRoute.daily.rawValue])
-        #expect(transport.recorded[1].query("dateDebut") == "2026-11-29")
+        #expect(transport.recorded.map(\.consoRoute) == [EnergyRoute.loadCurve.rawValue, EnergyRoute.daily.rawValue])
+        #expect(transport.recorded[1].consoQuery("dateDebut") == "2026-11-29")
         let summary = try #require(service.summary)
         #expect(!summary.day.hasCurve)
         #expect(summary.day.totalKWh == 12)
@@ -178,7 +178,7 @@ struct LiveEnergyServiceTests {
     }
 
     @Test func requestsNeverExceedTheDailyCap() async {
-        let transport = StubTransport { _ in .init(status: 500, body: "") }
+        let transport = ConsoStubTransport { _ in .init(status: 500, body: "") }
         let (service, _) = makeService(transport)
         for hour in [9, 10, 13, 14, 16, 18, 21] {
             clock.set(iso("2026-12-07T\(String(format: "%02d", hour)):30:00+01:00"))
@@ -213,7 +213,7 @@ struct LiveEnergyServiceTests {
         let (service, settings) = makeService(transport)
         await service.refresh()
         settings.value.energy.prm = "98765432109876"
-        transport.setHandler { _ in throw HTTPError.offline }
+        transport.setConsoHandler { _ in throw HTTPError.offline }
         await service.refresh()
         #expect(service.summary == nil)
         #expect(service.status == .failed("Connexion impossible. Nouvel essai vers 13:10."))
@@ -228,9 +228,9 @@ struct LiveEnergyServiceTests {
     }
 }
 
-extension StubTransport {
+extension ConsoStubTransport {
     /// Comportement de ce transport, à rebrancher sur un autre.
-    var handlerForTests: @Sendable (URLRequest) throws -> Reply {
+    var consoHandler: @Sendable (URLRequest) throws -> Reply {
         { [self] request in try reply(request) }
     }
 }

@@ -114,7 +114,7 @@ enum ConsoFixtures {
 }
 
 /// Transport enregistré : chaque route reçoit une réponse fabriquée à partir de la requête.
-final class StubTransport: HTTPTransport, @unchecked Sendable {
+final class ConsoStubTransport: HTTPTransport, @unchecked Sendable {
     struct Reply {
         var status: Int
         var body: String
@@ -128,7 +128,7 @@ final class StubTransport: HTTPTransport, @unchecked Sendable {
         self.handler = handler
     }
 
-    func setHandler(_ handler: @escaping @Sendable (URLRequest) throws -> Reply) {
+    func setConsoHandler(_ handler: @escaping @Sendable (URLRequest) throws -> Reply) {
         lock.withLock { self.handler = handler }
     }
 
@@ -151,9 +151,9 @@ final class StubTransport: HTTPTransport, @unchecked Sendable {
 }
 
 extension URLRequest {
-    func query(_ name: String) -> String? {
+    func consoQuery(_ name: String) -> String? {
         URLComponents(url: url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
     }
 
-    var route: String? { url?.lastPathComponent }
+    var consoRoute: String? { url?.lastPathComponent }
 }
