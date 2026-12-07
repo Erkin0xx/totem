@@ -96,6 +96,39 @@ struct ScreenModesTests {
         #expect(handler.routine.phase == .dark)
     }
 
+    @Test func cancellingGoodNightStopsTheRoutine() async throws {
+        let services = makeServices()
+        let litBefore = services.hue.lights.filter(\.isOn).map(\.id).sorted()
+        try await services.house.activateMode(.goodNight)
+        let handler = try #require(GoodNightModeHandler.current(services))
+        // « Annuler » avant que la routine ait pu avancer : plus aucune lampe ni étape ne doit bouger.
+        try await services.house.deactivateMode(.goodNight)
+        for _ in 0..<200 { await Task.yield() }
+        #expect(handler.routine.phase == .idle)
+        #expect(handler.routine.steps.isEmpty)
+        #expect(handler.routine.summary == nil)
+        #expect(services.hue.lights.filter(\.isOn).map(\.id).sorted() == litBefore)
+    }
+
+    @Test func reactivatingGoodNightRunsASingleRoutine() async throws {
+        let services = makeServices()
+        try await services.house.activateMode(.goodNight)
+        let handler = try #require(GoodNightModeHandler.current(services))
+        try await services.house.deactivateMode(.goodNight)
+        try await services.house.activateMode(.goodNight)
+        await waitUntil { handler.routine.phase == .summary }
+        #expect(handler.routine.phase == .summary)
+        #expect(handler.routine.state(of: .lights) == .done("3 lampes"))
+        clock.advance(by: 30)
+        await waitUntil { handler.routine.phase == .dark }
+        try await services.house.deactivateMode(.goodNight)
+        clock.advance(by: 30)
+        for _ in 0..<200 { await Task.yield() }
+        #expect(handler.routine.phase == .idle)
+        #expect(handler.routine.steps.isEmpty)
+        #expect(services.device.brightness == 1)
+    }
+
     @Test func guestScreenComesBackAfterGoodNight() async throws {
         let services = makeServices()
         try await services.house.activateMode(.guest)
