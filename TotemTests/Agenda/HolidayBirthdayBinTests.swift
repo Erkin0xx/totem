@@ -93,6 +93,8 @@ struct LiveHolidayServiceTests {
         let service = makeService(transport)
         let holidays = await service.holidays(year: 2031)
         #expect(holidays.count == 11)
+        #expect(await service.holidays(year: 2031).count == 11)
+        #expect(await service.isHoliday(iso("2040-12-25T09:00:00+01:00")))
         #expect(transport.callCount == 1)
     }
 

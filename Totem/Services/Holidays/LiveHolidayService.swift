@@ -44,8 +44,10 @@ final class LiveHolidayService: HolidayService {
 
     func holidays(year: Int) async -> [Holiday] {
         let now = clock.now
+        // Une réponse fraîche contient toutes les années que l'API connaît : une année absente l'est
+        // jusqu'au prochain renouvellement, inutile de rappeler le réseau à chaque lecture.
         let isFresh = cache.fetchedAt.map { now.timeIntervalSince($0) < Self.maxAge } ?? false
-        if cache.years[String(year)] == nil || !isFresh {
+        if !isFresh {
             await fetch(now: now)
         }
         if let cached = cache.years[String(year)], !cached.isEmpty {
