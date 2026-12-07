@@ -4,6 +4,7 @@ import SwiftUI
 struct WeatherPage: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    @State private var retryNote: String?
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -40,8 +41,8 @@ struct WeatherPage: View {
                         switch weather.status {
                         case .failed(let message):
                             Card {
-                                ErrorNote(message: "Météo indisponible. \(message)") {
-                                    Task { await services.weather.refresh(force: true) }
+                                ErrorNote(message: "Météo indisponible. \(message)" + (retryNote.map { " \($0)." } ?? "")) {
+                                    retry()
                                 }
                             }
                         default:
@@ -66,13 +67,14 @@ struct WeatherPage: View {
                     Image(systemName: "wifi.slash")
                         .foregroundStyle(theme.colors.warning)
                 }
-                Text(WeatherFreshness.text(status: weather.status, fetchedAt: snapshot.fetchedAt, now: now, format: format))
+                Text(retryNote ?? WeatherFreshness.text(status: weather.status, fetchedAt: snapshot.fetchedAt, now: now,
+                                                        format: format))
                     .font(TotemFont.status)
                     .foregroundStyle(offline ? theme.colors.warning : theme.colors.textMuted)
             }
             .accessibilityElement(children: .combine)
             Button {
-                Task { await services.weather.refresh(force: true) }
+                retry()
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 18, weight: .semibold))
@@ -82,6 +84,15 @@ struct WeatherPage: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Actualiser la météo")
+        }
+    }
+
+    private func retry() {
+        retryNote = WeatherFreshness.retryText(retryAt: services.weather.retryAt, now: services.environment.clock.now)
+        Task {
+            await services.weather.refresh(force: true)
+            try? await Task.sleep(for: .seconds(4))
+            retryNote = nil
         }
     }
 

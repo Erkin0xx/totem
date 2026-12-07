@@ -25,12 +25,14 @@ final class LiveWeatherService: WeatherService {
     private(set) var airQuality: AirQuality?
     private(set) var nowcast: RainNowcast?
     private(set) var status = FetchStatus.idle
+    private(set) var retryAt: Date?
 
     @ObservationIgnored private var forecast: ForecastData?
     @ObservationIgnored private var lastAirQuality: AirQuality?
     @ObservationIgnored private var forecastTask: Task<Void, Never>?
     @ObservationIgnored private var nowcastTask: Task<Void, Never>?
     @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var scheduledRetry: Task<Void, Never>?
     @ObservationIgnored private var lastForecastFailure: Date?
     @ObservationIgnored private var lastNowcastFailure: Date?
 
@@ -65,6 +67,8 @@ final class LiveWeatherService: WeatherService {
     func stop() {
         loop?.cancel()
         loop = nil
+        scheduledRetry?.cancel()
+        scheduledRetry = nil
     }
 
     func refresh(force: Bool) async {
@@ -83,6 +87,7 @@ final class LiveWeatherService: WeatherService {
             return
         }
         if let lastForecastFailure, now.timeIntervalSince(lastForecastFailure) < Self.failureBackoff {
+            if force { scheduleRetry(at: lastForecastFailure.addingTimeInterval(Self.failureBackoff)) }
             return
         }
         let task = Task { await self.fetchForecast(coordinates: coordinates) }
@@ -142,12 +147,14 @@ final class LiveWeatherService: WeatherService {
             nowcast = RainNowcast(slots: value.rain, fetchedAt: now)
             lastForecastFailure = nil
             lastNowcastFailure = nil
+            retryAt = nil
             status = .loaded
             health = .ok
             let elapsed = now.timeIntervalSince(startedAt)
             Log.weather.info("Prévisions reçues en \(elapsed, format: .fixed(precision: 1)) s, \(value.hours.count) heures, \(value.days.count) jours")
         case .failure(let error):
             lastForecastFailure = now
+            retryAt = now.addingTimeInterval(Self.failureBackoff)
             let message = error.localizedDescription
             Log.weather.error("Prévisions indisponibles : \(message, privacy: .public)")
             if let forecast, forecast.coordinates == coordinates {
@@ -177,6 +184,20 @@ final class LiveWeatherService: WeatherService {
         }
     }
 
+    /// « Réessayer » pendant l'attente après un échec : l'appel part dès la fin de l'attente au lieu d'être
+    /// ignoré, ce qui rend vrai le « Nouvel essai dans N s » affiché.
+    private func scheduleRetry(at date: Date) {
+        guard scheduledRetry == nil else { return }
+        let clock = self.clock
+        scheduledRetry = Task { [weak self] in
+            do { try await clock.sleep(until: date) } catch { return }
+            guard let self else { return }
+            self.scheduledRetry = nil
+            guard self.lastForecastFailure != nil else { return }
+            await self.refresh(force: true)
+        }
+    }
+
     nonisolated private static func download(_ url: URL, transport: any HTTPTransport) async -> Result<Data, any Error> {
         do {
             let (data, response) = try await transport.data(for: OpenMeteo.request(url))
@@ -199,6 +220,9 @@ final class LiveWeatherService: WeatherService {
         nowcast = nil
         lastForecastFailure = nil
         lastNowcastFailure = nil
+        retryAt = nil
+        scheduledRetry?.cancel()
+        scheduledRetry = nil
         status = .idle
         health = .loading
     }

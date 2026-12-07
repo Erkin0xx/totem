@@ -25,6 +25,12 @@ enum WeatherFreshness {
         }
     }
 
+    /// Retour du bouton « Réessayer » : l'attente après un échec est annoncée plutôt que subie en silence.
+    static func retryText(retryAt: Date?, now: Date) -> String {
+        guard let retryAt, retryAt > now else { return "Nouvel essai en cours" }
+        return "Nouvel essai dans \(Int(retryAt.timeIntervalSince(now).rounded(.up))) s"
+    }
+
     /// Jour ou nuit à un instant, d'après le lever et le coucher du jour (repli quand `is_day` manque).
     static func isDaylight(at date: Date, days: [DayForecast], time: TimeContext) -> Bool {
         let sun = WeatherWindow.sun(on: date, in: days, time: time)

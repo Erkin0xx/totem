@@ -74,6 +74,28 @@ struct LiveWeatherServiceTests {
         #expect(service.status == .loaded)
     }
 
+    @Test func retryDuringTheWaitIsScheduledAtItsEnd() async {
+        let transport = StubTransport { _ in throw HTTPError.offline }
+        let service = makeService(transport)
+        await service.refresh(force: false)
+        #expect(transport.callCount == 2)
+        #expect(service.retryAt == WeatherFixtures.now.addingTimeInterval(LiveWeatherService.failureBackoff))
+
+        clock.advance(by: 20)
+        await service.refresh(force: true)
+        #expect(transport.callCount == 2)
+        #expect(WeatherFreshness.retryText(retryAt: service.retryAt, now: clock.now) == "Nouvel essai dans 40 s")
+
+        transport.respond(WeatherFixtures.handler())
+        clock.advance(by: 40)
+        for _ in 0..<1000 where service.status != .loaded {
+            await Task.yield()
+        }
+        #expect(transport.callCount == 4)
+        #expect(service.status == .loaded)
+        #expect(service.retryAt == nil)
+    }
+
     @Test func networkErrorWithoutCacheIsUnavailable() async {
         let transport = StubTransport { _ in throw HTTPError.offline }
         let service = makeService(transport)

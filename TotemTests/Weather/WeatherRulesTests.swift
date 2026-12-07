@@ -231,6 +231,13 @@ struct RainOutlookTests {
 }
 
 struct WeatherFreshnessTests {
+    @Test func retryTextAnnouncesTheWait() {
+        let now = WeatherFixtures.now
+        #expect(WeatherFreshness.retryText(retryAt: now.addingTimeInterval(41.2), now: now) == "Nouvel essai dans 42 s")
+        #expect(WeatherFreshness.retryText(retryAt: now, now: now) == "Nouvel essai en cours")
+        #expect(WeatherFreshness.retryText(retryAt: nil, now: now) == "Nouvel essai en cours")
+    }
+
     let format = FrenchFormat.paris
     let fetchedAt = iso("2026-12-07T14:05:00+01:00")
 

@@ -8,6 +8,7 @@ struct WeatherSettingsView: View {
     @State private var latitude = ""
     @State private var longitude = ""
     @State private var message: String?
+    @State private var retryNote: String?
 
     var body: some View {
         let weather = services.weather
@@ -55,9 +56,17 @@ struct WeatherSettingsView: View {
                     Text(detail).foregroundStyle(.secondary)
                 }
                 Button("Actualiser maintenant") {
-                    Task { await services.weather.refresh(force: true) }
+                    retryNote = WeatherFreshness.retryText(retryAt: weather.retryAt, now: services.environment.clock.now)
+                    Task {
+                        await services.weather.refresh(force: true)
+                        try? await Task.sleep(for: .seconds(4))
+                        retryNote = nil
+                    }
                 }
                 .frame(minHeight: theme.space.minTouch)
+                if let retryNote {
+                    Text(retryNote).foregroundStyle(.secondary)
+                }
             } header: {
                 Text("Données")
             } footer: {

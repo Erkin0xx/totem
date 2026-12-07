@@ -5,6 +5,7 @@ import SwiftUI
 struct HomeWeatherPills: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    @State private var retryNote: String?
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -26,9 +27,14 @@ struct HomeWeatherPills: View {
                     .accessibilityHint("Ouvre la page Météo")
                 } else if case .failed = weather.status {
                     Button {
-                        Task { await services.weather.refresh(force: true) }
+                        retryNote = WeatherFreshness.retryText(retryAt: weather.retryAt, now: services.environment.clock.now)
+                        Task {
+                            await services.weather.refresh(force: true)
+                            try? await Task.sleep(for: .seconds(4))
+                            retryNote = nil
+                        }
                     } label: {
-                        InfoPill(caption: "Météo", value: "--", detail: "Réessayer")
+                        InfoPill(caption: "Météo", value: "--", detail: retryNote ?? "Réessayer")
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Météo indisponible, réessayer")
