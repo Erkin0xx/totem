@@ -6,7 +6,19 @@ protocol EnergyService: TotemService {
     var summary: EnergySummary? { get }
     var status: FetchStatus { get }
 
+    /// Lance le premier chargement et, en réel, les réveils programmés. Rend la main tout de suite.
+    func start()
+    /// Coupe les réveils : l'instance ne relance plus d'appel d'elle-même.
+    func stop()
     func refresh() async
+}
+
+extension EnergyService {
+    func start() {
+        Task { await self.refresh() }
+    }
+
+    func stop() {}
 }
 
 @MainActor
@@ -56,9 +68,14 @@ final class DemoEnergyService: EnergyService {
 
 @MainActor
 enum EnergyServiceFactory {
-    static let isLiveAvailable = false
+    static let isLiveAvailable = true
 
     static func make(mode: ServiceMode, environment: ServiceEnvironment, settings: SettingsStore) -> any EnergyService {
-        DemoEnergyService(clock: environment.clock, time: environment.time, pricePerKWh: settings.value.energy.pricePerKWh)
+        switch mode {
+        case .live:
+            LiveEnergyService(environment: environment, settings: settings)
+        case .demo:
+            DemoEnergyService(clock: environment.clock, time: environment.time, pricePerKWh: settings.value.energy.pricePerKWh)
+        }
     }
 }
