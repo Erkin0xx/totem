@@ -73,18 +73,20 @@ enum ArrivalDepartureRules {
 
     // MARK: Départ
 
-    /// Ambiance gardée au départ : les lampes allumées, prise du chargeur exclue.
+    /// Ambiance gardée au départ : les lampes allumées et joignables, prise du chargeur exclue.
+    /// Une lampe injoignable a un état périmé : la restaurer rallumerait n'importe quoi.
     static func ambiance(of lights: [Light], chargerId: Light.ID?, at date: Date) -> LightSnapshot? {
-        let states = lights.filter { $0.isOn && $0.id != chargerId }.map {
+        let states = lights.filter { $0.isOn && $0.isReachable && $0.id != chargerId }.map {
             LightState(lightId: $0.id, isOn: true, brightness: $0.brightness, colorHex: $0.colorHex, mirek: $0.mirek,
                        activeEffect: $0.activeEffect)
         }
         return states.isEmpty ? nil : LightSnapshot(takenAt: date, states: states)
     }
 
-    /// Lampes encore allumées, prise du chargeur exclue.
+    /// Lampes encore allumées, prise du chargeur exclue. Une lampe injoignable (souvent coupée à
+    /// l'interrupteur) garde son dernier état connu : elle n'est pas signalée.
     static func forgottenLights(_ lights: [Light], chargerId: Light.ID?) -> [Light] {
-        lights.filter { $0.isOn && $0.id != chargerId }
+        lights.filter { $0.isOn && $0.isReachable && $0.id != chargerId }
     }
 
     static func isMorningDeparture(at date: Date, settings: AutomationSettings, time: TimeContext) -> Bool {

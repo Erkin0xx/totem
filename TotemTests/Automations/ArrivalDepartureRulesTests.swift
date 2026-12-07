@@ -48,6 +48,17 @@ struct ArrivalDepartureRulesTests {
         #expect(names == ["Lampadaire", "Buffet", "Table"])
     }
 
+    @Test func unreachableLampsAreNeitherForgottenNorKept() {
+        let lights = hue.lights.map { light -> Light in
+            var copy = light
+            if light.id == "demo-buffet" { copy.isReachable = false }
+            return copy
+        }
+        #expect(ArrivalDepartureRules.forgottenLights(lights, chargerId: charger).map(\.name) == ["Lampadaire", "Table"])
+        let kept = ArrivalDepartureRules.ambiance(of: lights, chargerId: charger, at: Date())?.states.map(\.lightId) ?? []
+        #expect(Set(kept) == ["demo-lampadaire", "demo-table"])
+    }
+
     @Test func morningDepartureWindow() {
         let settings = AutomationSettings()
         #expect(!ArrivalDepartureRules.isMorningDeparture(at: iso("2026-12-07T05:59:00+01:00"), settings: settings, time: paris))
