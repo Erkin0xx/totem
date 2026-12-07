@@ -11,7 +11,7 @@ struct ScreenModesTests {
     func makeServices(exitCode: String = "1234", store: any LocalStore = InMemoryLocalStore()) -> AppServices {
         try? secrets.set(exitCode, for: .guestExitCode)
         let environment = ServiceEnvironment(clock: clock, time: .paris, secrets: secrets, store: store,
-                                             http: RecordingTransport(), defaultMode: .demo)
+                                             http: NtfyRecordingTransport(), defaultMode: .demo)
         let services = AppServices(environment: environment)
         services.settings.value.hue.chargerPlugId = "demo-prise-chargeur"
         services.settings.value.screens.goodNightBedsideLightId = "demo-chevet"

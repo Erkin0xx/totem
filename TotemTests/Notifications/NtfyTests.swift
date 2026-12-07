@@ -3,7 +3,7 @@ import Testing
 @testable import Totem
 
 /// Transport enregistreur : garde les requêtes, renvoie un statut choisi.
-final class RecordingTransport: HTTPTransport, @unchecked Sendable {
+final class NtfyRecordingTransport: HTTPTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var stored: [URLRequest] = []
     let status: Int
@@ -103,7 +103,7 @@ struct NtfyRequestTests {
 @MainActor
 struct LiveNtfyNotifierTests {
     @Test func notConfiguredSendsNothing() async {
-        let transport = RecordingTransport()
+        let transport = NtfyRecordingTransport()
         let notifier = LiveNtfyNotifier(secrets: InMemorySecretStore(), http: transport)
         #expect(notifier.health == .notConfigured("Sujet ntfy à saisir dans les Réglages."))
         await #expect(throws: NtfyError.notConfigured) {
@@ -114,7 +114,7 @@ struct LiveNtfyNotifierTests {
     }
 
     @Test func sendsWithTheTopicFromTheKeychain() async throws {
-        let transport = RecordingTransport()
+        let transport = NtfyRecordingTransport()
         let secrets = InMemorySecretStore()
         let notifier = LiveNtfyNotifier(secrets: secrets, http: transport)
         try secrets.set("totem-sujet-de-test", for: .ntfyTopic)
@@ -127,7 +127,7 @@ struct LiveNtfyNotifierTests {
     }
 
     @Test func serverErrorIsReportedAndDegradesHealth() async throws {
-        let transport = RecordingTransport(status: 429)
+        let transport = NtfyRecordingTransport(status: 429)
         let notifier = LiveNtfyNotifier(secrets: InMemorySecretStore([.ntfyTopic: "totem-sujet-de-test"]), http: transport)
         await #expect(throws: HTTPError.status(429, nil)) {
             try await notifier.send(NtfyMessage(title: "T", body: "B"))
@@ -137,7 +137,7 @@ struct LiveNtfyNotifierTests {
     }
 
     @Test func invalidTopicIsNotConfigured() {
-        let notifier = LiveNtfyNotifier(secrets: InMemorySecretStore([.ntfyTopic: "sujet invalide"]), http: RecordingTransport())
+        let notifier = LiveNtfyNotifier(secrets: InMemorySecretStore([.ntfyTopic: "sujet invalide"]), http: NtfyRecordingTransport())
         if case .notConfigured = notifier.health {} else { Issue.record("santé attendue : notConfigured") }
     }
 }
