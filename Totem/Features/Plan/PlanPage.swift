@@ -283,7 +283,7 @@ private struct LampMarker: View {
         .frame(minWidth: 72, minHeight: 72)
         .contentShape(Rectangle())
         .offset(drag)
-        .gesture(isPlacing ? placingGesture : nil)
+        .highPriorityGesture(isPlacing ? placingGesture : nil)
         .onTapGesture { if !isPlacing { onTap() } }
         .onLongPressGesture(minimumDuration: 0.45) { if !isPlacing { onLongPress() } }
         .popover(isPresented: $isPanelPresented, arrowEdge: .leading) {
