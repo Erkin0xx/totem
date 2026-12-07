@@ -1,5 +1,6 @@
-import Foundation
+import UIKit
 
+/// Lecteur factice : trois morceaux qui s'enchaînent en boucle au rythme de l'horloge, volume simulé.
 @MainActor
 @Observable
 final class DemoMusicService: MusicService {
@@ -7,13 +8,15 @@ final class DemoMusicService: MusicService {
         let title: String
         let artist: String
         let duration: TimeInterval
+        let colorHex: String
     }
 
     let mode = ServiceMode.demo
     let health = ServiceHealth.ok
     let authorization = MusicAuthorization.authorized
+    let drivesSystemVolume = false
     private(set) var isPlaying = true
-    private(set) var trackIndex = 0
+    private(set) var volume = 0.42
     let playlists = [
         Playlist(id: "demo-chill", name: "Dimanche matin", itemCount: 42),
         Playlist(id: "demo-jazz", name: "Jazz du soir", itemCount: 58),
@@ -23,30 +26,42 @@ final class DemoMusicService: MusicService {
     ]
 
     let tracks = [
-        Track(title: "Lumière bleue", artist: "Les Ondes", duration: 245),
-        Track(title: "Sable et néons", artist: "Côte Est", duration: 212),
-        Track(title: "Les toits à cinq heures", artist: "Garonne Club", duration: 301),
+        Track(title: "Lumière bleue", artist: "Les Ondes", duration: 245, colorHex: "#3B6FD9"),
+        Track(title: "Sable et néons", artist: "Côte Est", duration: 212, colorHex: "#D9823B"),
+        Track(title: "Les toits à cinq heures", artist: "Garonne Club", duration: 301, colorHex: "#B5476B"),
     ]
 
     private let clock: any AppClock
+    /// Morceau au début duquel `startedAt` (lecture) ou `pausedElapsed` (pause) se rapportent.
+    private var baseIndex = 0
     private var startedAt: Date
-    private var pausedPosition: TimeInterval = 42
+    private var pausedElapsed: TimeInterval = 42
 
     init(clock: any AppClock) {
         self.clock = clock
         startedAt = clock.now.addingTimeInterval(-42)
     }
 
+    var trackIndex: Int { current.index }
+
     var nowPlaying: NowPlaying? {
-        let track = tracks[trackIndex]
+        let (index, position) = current
+        let track = tracks[index]
         return NowPlaying(title: track.title, artist: track.artist, album: "Démo", artwork: nil,
-                          duration: track.duration, position: position)
+                          duration: track.duration, position: position, colorHex: track.colorHex)
     }
 
-    private var position: TimeInterval {
-        let track = tracks[trackIndex]
-        let raw = isPlaying ? clock.now.timeIntervalSince(startedAt) : pausedPosition
-        return raw.truncatingRemainder(dividingBy: track.duration)
+    /// Morceau et position, en enchaînant les morceaux quand l'un se termine.
+    private var current: (index: Int, position: TimeInterval) {
+        let elapsed = isPlaying ? clock.now.timeIntervalSince(startedAt) : pausedElapsed
+        let cycle = tracks.reduce(0) { $0 + $1.duration }
+        var remaining = max(0, elapsed).truncatingRemainder(dividingBy: cycle)
+        var index = baseIndex
+        while remaining >= tracks[index].duration {
+            remaining -= tracks[index].duration
+            index = (index + 1) % tracks.count
+        }
+        return (index, remaining)
     }
 
     func start() async {}
@@ -55,35 +70,41 @@ final class DemoMusicService: MusicService {
 
     func play() async {
         guard !isPlaying else { return }
-        startedAt = clock.now.addingTimeInterval(-pausedPosition)
+        startedAt = clock.now.addingTimeInterval(-pausedElapsed)
         isPlaying = true
     }
 
     func pause() async {
         guard isPlaying else { return }
-        pausedPosition = position
+        let (index, position) = current
+        baseIndex = index
+        pausedElapsed = position
         isPlaying = false
     }
 
     func next() async {
-        trackIndex = (trackIndex + 1) % tracks.count
-        restartTrack()
+        restart(at: (current.index + 1) % tracks.count)
     }
 
     func previous() async {
-        trackIndex = (trackIndex + tracks.count - 1) % tracks.count
-        restartTrack()
+        restart(at: (current.index + tracks.count - 1) % tracks.count)
     }
 
     func playPlaylist(_ id: Playlist.ID) async throws {
         guard playlists.contains(where: { $0.id == id }) else { throw MusicError.playlistNotFound }
-        trackIndex = 0
-        restartTrack()
         isPlaying = true
+        restart(at: 0)
     }
 
-    private func restartTrack() {
+    func setVolume(_ value: Double) {
+        volume = VolumeRules.clamped(value)
+    }
+
+    func playlistArtwork(_ id: Playlist.ID, side: CGFloat) async -> UIImage? { nil }
+
+    private func restart(at index: Int) {
+        baseIndex = index
         startedAt = clock.now
-        pausedPosition = 0
+        pausedElapsed = 0
     }
 }

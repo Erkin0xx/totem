@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 @MainActor
 protocol MusicService: TotemService {
@@ -6,6 +6,10 @@ protocol MusicService: TotemService {
     var nowPlaying: NowPlaying? { get }
     var isPlaying: Bool { get }
     var playlists: [Playlist] { get }
+    /// Volume général, de 0 à 1.
+    var volume: Double { get }
+    /// Vrai si le volume réel de l'iPad est piloté (sinon volume simulé : démo, simulateur).
+    var drivesSystemVolume: Bool { get }
 
     func start() async
     func stop()
@@ -16,6 +20,9 @@ protocol MusicService: TotemService {
     func next() async
     func previous() async
     func playPlaylist(_ id: Playlist.ID) async throws
+    func setVolume(_ value: Double)
+    /// Pochette représentative d'une playlist, réduite à `side` points ; nil si absente.
+    func playlistArtwork(_ id: Playlist.ID, side: CGFloat) async -> UIImage?
 }
 
 extension MusicService {
