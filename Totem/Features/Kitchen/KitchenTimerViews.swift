@@ -84,6 +84,7 @@ struct KitchenTimersTimeline<Content: View>: View {
 /// Boutons des préréglages : un toucher lance le minuteur.
 struct TimerPresetButtons: View {
     @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
     var columns = 2
 
     var body: some View {
@@ -101,7 +102,7 @@ struct TimerPresetButtons: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(SurfaceButtonStyle(fill: nil, minHeight: 60))
+                .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: 60))
                 .accessibilityLabel("Lancer le minuteur \(preset.name), \(KitchenFormat.duration(preset.duration))")
             }
         }

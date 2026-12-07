@@ -16,7 +16,7 @@ struct RecipesPage: View {
                     RecipeList(recipes: recipes.recipes, selectedId: selected?.id) { selectedId = $0 }
                     KitchenTimersCard()
                 }
-                .frame(width: 290)
+                .frame(width: 270)
                 Group {
                     if let selected {
                         RecipeDetailCard(recipe: selected)
@@ -26,7 +26,7 @@ struct RecipesPage: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 ShoppingListCard()
-                    .frame(width: 320)
+                    .frame(width: 310)
                     .frame(maxHeight: .infinity, alignment: .top)
             }
         }
@@ -108,6 +108,7 @@ private struct RecipeDetailCard: View {
                         services.router.present(.cooking(recipe.id))
                     } label: {
                         Label("Cuisiner", systemImage: "frying.pan")
+                            .lineLimit(1)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PrimaryButtonStyle(minHeight: 60))
@@ -115,7 +116,8 @@ private struct RecipeDetailCard: View {
                     Button {
                         Task { await addToShoppingList() }
                     } label: {
-                        Label("Aux courses", systemImage: "cart.badge.plus")
+                        Label("Courses", systemImage: "cart.badge.plus")
+                            .lineLimit(1)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: 60))
