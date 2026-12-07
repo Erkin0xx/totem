@@ -3,10 +3,12 @@ import SwiftUI
 /// Envoie les valeurs d'un curseur au plus toutes les 250 ms ; la dernière part au relâcher.
 @MainActor
 final class ThrottledSender {
-    var send: @MainActor (Int) -> Void = { _ in }
+    private var send: @MainActor (Int) -> Void = { _ in }
     private var throttle: HueThrottle<Int>?
 
-    func call(_ value: Int, clock: any AppClock) {
+    /// `send` est repris à chaque appel : la vue peut avoir changé de cible depuis le début du geste.
+    func call(_ value: Int, clock: any AppClock, send: @escaping @MainActor (Int) -> Void) {
+        self.send = send
         if throttle == nil {
             throttle = HueThrottle(interval: 0.25, clock: clock) { [weak self] value in
                 self?.send(value)
@@ -35,19 +37,18 @@ struct ThrottledSlider: View {
 
     var body: some View {
         let clock = services.environment.clock
-        sender.send = send
         return TotemSlider(
             value: Binding(
                 get: { draft ?? position(of: value) },
                 set: { newValue in
                     draft = newValue
-                    sender.call(self.value(at: newValue), clock: clock)
+                    sender.call(self.value(at: newValue), clock: clock, send: send)
                 }
             ),
             range: Double(range.lowerBound)...Double(range.upperBound),
             accessibilityLabel: accessibilityLabel
         ) { final in
-            sender.call(self.value(at: final), clock: clock)
+            sender.call(self.value(at: final), clock: clock, send: send)
             sender.flush()
             draft = nil
         }
