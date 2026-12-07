@@ -10,13 +10,23 @@ struct ShellBanners: View {
             if case .unreachable(let message) = services.hue.connection {
                 Banner(systemImage: "lightbulb.slash", message: message)
             }
-            if let expiration = services.signing.expirationDate,
-               expiration.timeIntervalSince(services.environment.clock.now) < 2 * 86_400 {
-                Banner(systemImage: "exclamationmark.triangle.fill",
-                       message: "Le profil de Totem expire \(FrenchFormat(time: services.environment.time).relativeDay(expiration, now: services.environment.clock.now).lowercased()). Réinstaller avec SideStore.",
-                       tint: theme.colors.danger)
-            }
+            signingBanner
         }
         .allowsHitTesting(false)
+    }
+
+    /// Réévalué seulement aux instants où le texte peut changer (J-2, minuits, expiration).
+    private var signingBanner: some View {
+        let expiration = services.signing.expirationDate
+        let dates = SigningRules.bannerRefreshDates(expiration: expiration,
+                                                    now: services.environment.clock.now,
+                                                    time: services.environment.time)
+        return TimelineView(.explicit(dates)) { _ in
+            if let message = SigningRules.bannerMessage(expiration: expiration,
+                                                        now: services.environment.clock.now,
+                                                        format: FrenchFormat(time: services.environment.time)) {
+                Banner(systemImage: "exclamationmark.triangle.fill", message: message, tint: theme.colors.danger)
+            }
+        }
     }
 }
