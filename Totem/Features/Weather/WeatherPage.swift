@@ -256,13 +256,12 @@ private struct SunCard: View {
     let format: FrenchFormat
 
     var body: some View {
-        // Après le coucher, le prochain lever est celui du lendemain.
-        let sunrise = (today?.sunrise).flatMap { $0 > now ? $0 : nil } ?? tomorrow?.sunrise ?? today?.sunrise
+        let day = WeatherWindow.displayedSun(now: now, today: today, tomorrow: tomorrow)
         Card {
             VStack(alignment: .leading, spacing: 14) {
                 CardLabel("Soleil")
-                row(symbol: "sunrise.fill", label: "Lever", date: sunrise)
-                row(symbol: "sunset.fill", label: "Coucher", date: today?.sunset)
+                row(symbol: "sunrise.fill", label: "Lever", date: day?.sunrise)
+                row(symbol: "sunset.fill", label: "Coucher", date: day?.sunset)
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }

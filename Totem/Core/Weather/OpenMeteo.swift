@@ -293,6 +293,12 @@ enum WeatherWindow {
                         daily: days(data.days, now: now, time: time), fetchedAt: data.fetchedAt)
     }
 
+    /// Journée dont la page montre le lever et le coucher : aujourd'hui, puis demain une fois le soleil couché.
+    static func displayedSun(now: Date, today: DayForecast?, tomorrow: DayForecast?) -> DayForecast? {
+        if let sunset = today?.sunset, now >= sunset, let tomorrow { return tomorrow }
+        return today ?? tomorrow
+    }
+
     /// Lever et coucher du jour de `now` à Paris, pour l'affichage et les automatisations.
     static func sun(on day: Date, in days: [DayForecast], time: TimeContext) -> (sunrise: Date?, sunset: Date?) {
         let start = time.startOfDay(day)

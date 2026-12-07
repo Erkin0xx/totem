@@ -46,6 +46,17 @@ struct OpenMeteoParserTests {
         #expect(paris.iso8601(days[0].sunset!) == "2026-12-07T17:21:00+01:00")
     }
 
+    @Test func sunOfTomorrowOnceTheSunHasSet() throws {
+        let days = WeatherWindow.days(try parsed().days, now: WeatherFixtures.now, time: paris)
+        let afternoon = iso("2026-12-07T16:00:00+01:00")
+        #expect(WeatherWindow.displayedSun(now: afternoon, today: days[0], tomorrow: days[1])?.date == days[0].date)
+        let evening = iso("2026-12-07T17:21:00+01:00")
+        let shown = WeatherWindow.displayedSun(now: evening, today: days[0], tomorrow: days[1])
+        #expect(shown.map { paris.iso8601($0.sunrise!) } == "2026-12-08T08:14:00+01:00")
+        #expect(shown.map { paris.iso8601($0.sunset!) } == "2026-12-08T17:21:00+01:00")
+        #expect(WeatherWindow.displayedSun(now: evening, today: days[0], tomorrow: nil)?.date == days[0].date)
+    }
+
     @Test func sevenDaysAtMostAndOnlyWhatIsAvailable() throws {
         let days = WeatherWindow.days(try parsed().days, now: WeatherFixtures.now, time: paris)
         #expect(days.count == 6)
