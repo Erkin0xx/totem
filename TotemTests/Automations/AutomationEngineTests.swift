@@ -303,6 +303,21 @@ struct AutomationEngineTests {
         #expect(!host.router.isBlackout)
     }
 
+    @Test func blackoutClosesTheStandbyScreen() async {
+        let (engine, host, clock) = makeEngine(at: "2026-12-07T12:00:00+01:00")
+        host.router.present(.standby)
+        await host.demoPresence.simulate(.leave)
+        await engine.handle(.make(.present, .absent, at: clock.now))
+        #expect(host.router.isBlackout)
+        #expect(host.router.screen == nil)
+
+        let (other, otherHost, otherClock) = makeEngine(at: "2026-12-07T12:00:00+01:00")
+        otherHost.router.present(.settings)
+        await otherHost.demoPresence.simulate(.leave)
+        await other.handle(.make(.present, .absent, at: otherClock.now))
+        #expect(otherHost.router.screen == .settings)
+    }
+
     @Test func touchLiftsTheBlackoutThenItComesBack() async {
         let (engine, host, clock) = makeEngine(at: "2026-12-07T12:00:00+01:00")
         await host.demoPresence.simulate(.leave)
