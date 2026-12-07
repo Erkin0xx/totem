@@ -69,7 +69,7 @@ struct EnergyDetailView: View {
                     EnergyTotalsChart(summary: summary, labels: (
                         french.longDate(summary.day.date),
                         summary.reference.map { french.longDate($0.date) } ?? ""
-                    ))
+                    ), time: time)
                 }
                 footnote(summary, format: format)
             }

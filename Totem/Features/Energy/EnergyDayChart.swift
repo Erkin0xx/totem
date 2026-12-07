@@ -150,6 +150,7 @@ struct EnergyTotalsChart: View {
     @Environment(\.theme) private var theme
     let summary: EnergySummary
     let labels: (day: String, reference: String)
+    let time: TimeContext
 
     var body: some View {
         Chart {
@@ -172,5 +173,18 @@ struct EnergyTotalsChart: View {
             }
         }
         .transaction { $0.animation = nil }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Total de la journée comparé à la semaine précédente")
+        .accessibilityValue(spokenValue)
+    }
+
+    private var spokenValue: String {
+        let format = EnergyFormat(time: time)
+        var parts = ["\(labels.day) : \(format.kWh(summary.day.totalKWh))"]
+        if let reference = summary.reference {
+            parts.append("\(labels.reference) : \(format.kWh(reference.totalKWh))")
+        }
+        if let sentence = format.comparisonSentence(summary) { parts.append(sentence) }
+        return parts.joined(separator: ", ")
     }
 }

@@ -16,6 +16,16 @@ struct EnergySettingsView: View {
     var body: some View {
         let format = EnergyFormat(time: services.environment.time)
         Form {
+            if let warning = serviceWarning {
+                Section {
+                    Label(warning, systemImage: "exclamationmark.octagon")
+                        .foregroundStyle(theme.colors.danger)
+                        .frame(minHeight: theme.space.minTouch, alignment: .leading)
+                } header: {
+                    Text("État")
+                }
+            }
+
             Section {
                 HStack {
                     Label(hasToken ? "Jeton enregistré" : "Aucun jeton", systemImage: hasToken ? "checkmark.seal" : "key")
@@ -23,10 +33,10 @@ struct EnergySettingsView: View {
                     Spacer()
                     if hasToken {
                         Button("Effacer", role: .destructive) { saveToken(nil) }
-                            .frame(minHeight: 44)
+                            .frame(minHeight: theme.space.minTouch)
                     }
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: theme.space.minTouch)
                 HStack {
                     SecureField(hasToken ? "Remplacer le jeton" : "Coller le jeton", text: $tokenInput)
                         .textInputAutocapitalization(.never)
@@ -35,9 +45,9 @@ struct EnergySettingsView: View {
                         .onSubmit { saveToken(tokenInput) }
                     Button("Enregistrer") { saveToken(tokenInput) }
                         .disabled(tokenInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .frame(minHeight: 44)
+                        .frame(minHeight: theme.space.minTouch)
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: theme.space.minTouch)
                 if let saveError {
                     Text(saveError).foregroundStyle(theme.colors.danger)
                 }
@@ -51,7 +61,7 @@ struct EnergySettingsView: View {
                 TextField("14 chiffres", text: $prmInput)
                     .keyboardType(.numberPad)
                     .font(TotemFont.body.monospacedDigit())
-                    .frame(minHeight: 44)
+                    .frame(minHeight: theme.space.minTouch)
                     .onChange(of: prmInput) { _, text in savePRM(text) }
                     .accessibilityLabel("Numéro PRM")
                 if let problem = prmProblem {
@@ -72,7 +82,7 @@ struct EnergySettingsView: View {
                         .accessibilityLabel("Prix du kilowattheure en euros")
                     Text("€/kWh").foregroundStyle(theme.colors.textMuted)
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: theme.space.minTouch)
                 if !priceInput.isEmpty && EnergyInput.price(priceInput) == nil {
                     Text("Prix entre 0 et 5 euros, par exemple 0,2016.").foregroundStyle(theme.colors.danger)
                 }
@@ -91,7 +101,7 @@ struct EnergySettingsView: View {
                         Spacer()
                         if isTesting { ProgressView() }
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: theme.space.minTouch)
                 }
                 .disabled(isTesting || !hasToken || EnergyInput.normalizedPRM(prmInput) == nil)
                 if let outcome {
@@ -133,12 +143,28 @@ struct EnergySettingsView: View {
         return text
     }
 
+    /// Blocage de l'IP par Conso API, ou autre arrêt du service réel, à montrer en tête.
+    private var serviceWarning: String? {
+        let now = services.environment.clock.now
+        if let until = storedLedger?.blockedUntil, now < until {
+            let day = FrenchFormat(time: services.environment.time).longDate(until).lowercased()
+            return "Conso API a bloqué l'adresse IP de la maison pour excès de requêtes. Totem n'appellera plus avant le \(day). Changer le jeton ou le PRM relance un essai, mais le blocage peut durer plusieurs mois."
+        }
+        guard services.energy.mode == .live else { return nil }
+        switch services.energy.health {
+        case .unavailable(let message), .degraded(let message): return message
+        default: return nil
+        }
+    }
+
+    private var storedLedger: EnergyRequestLedger? {
+        services.environment.store.load(EnergyRequestLedger.self, key: LiveEnergyService.ledgerKey)
+    }
+
     private var requestsToday: Int {
         if let live = services.energy as? LiveEnergyService { return live.requestsToday }
         let time = services.environment.time
-        guard let ledger = services.environment.store.load(EnergyRequestLedger.self, key: LiveEnergyService.ledgerKey),
-              ledger.day == time.startOfDay(services.environment.clock.now)
-        else { return 0 }
+        guard let ledger = storedLedger, ledger.day == time.startOfDay(services.environment.clock.now) else { return 0 }
         return ledger.requests
     }
 

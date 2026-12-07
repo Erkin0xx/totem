@@ -58,7 +58,7 @@ struct HomeEnergyCard: View {
             }
             Spacer(minLength: 8)
             if let percent = summary.deltaPercent {
-                EnergyDeltaBadge(percent: percent, isComparable: summary.isComparable)
+                EnergyDeltaBadge(percent: percent, isComparable: summary.isComparable, time: services.environment.time)
             }
         }
         Text(detailLine(summary, now: now, format: format))
@@ -121,9 +121,10 @@ struct EnergyDeltaBadge: View {
     @Environment(\.theme) private var theme
     let percent: Double
     var isComparable = true
+    let time: TimeContext
 
     var body: some View {
-        let format = EnergyFormat(time: .paris)
+        let format = EnergyFormat(time: time)
         let tint = !isComparable ? theme.colors.textMuted : (percent > 0.5 ? theme.colors.warning : theme.colors.positive)
         HStack(spacing: 4) {
             Image(systemName: percent > 0.5 ? "arrow.up.right" : (percent < -0.5 ? "arrow.down.right" : "equal"))
