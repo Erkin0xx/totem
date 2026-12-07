@@ -318,9 +318,8 @@ struct EnergyFetchPlannerTests {
             == .wait(until: iso("2026-12-07T08:17:00+01:00"), reason: .notYetPublished))
     }
 
-    @Test func firstLaunchAtNightFetchesOnceWithoutCountingAnAttempt() {
-        #expect(decide("2026-12-07T02:00:00+01:00", EnergyCache(), ledger()) == .fetch([window, referenceRequest], countsAsAttempt: false))
-        #expect(decide("2026-12-07T02:05:00+01:00", EnergyCache(), ledger(requests: 2))
+    @Test func firstLaunchAtNightWaitsForPublicationToo() {
+        #expect(decide("2026-12-07T02:00:00+01:00", EnergyCache(), ledger())
             == .wait(until: iso("2026-12-07T08:17:00+01:00"), reason: .notYetPublished))
     }
 
@@ -360,12 +359,41 @@ struct EnergyFetchPlannerTests {
     }
 
     @Test func onlyTheReferenceIsAskedOnce() {
-        #expect(decide("2026-12-07T09:00:00+01:00", cache([yesterday]), ledger(requests: 1))
+        let dayAfterReference = iso("2026-11-30T00:00:00+01:00")
+        #expect(decide("2026-12-07T09:00:00+01:00", cache([dayAfterReference, yesterday]), ledger(requests: 1))
             == .fetch([referenceRequest], countsAsAttempt: false))
         var tried = ledger(requests: 2)
         tried.referenceTried = true
-        #expect(decide("2026-12-07T09:00:00+01:00", cache([yesterday]), tried)
+        #expect(decide("2026-12-07T09:00:00+01:00", cache([dayAfterReference, yesterday]), tried)
             == .wait(until: iso("2026-12-08T08:17:00+01:00"), reason: .upToDate))
+    }
+
+    /// Le jour suivant la comparaison est inconnu : la comparaison précède la première donnée.
+    @Test func referenceBeforeTheFirstKnownDayIsNotAsked() {
+        #expect(decide("2026-12-07T09:00:00+01:00", cache([yesterday]), ledger(requests: 1))
+            == .wait(until: iso("2026-12-08T08:17:00+01:00"), reason: .upToDate))
+    }
+
+    @Test func withoutAnyDataOneDailyProbePerMorning() {
+        var empty = EnergyCache(prm: "12345678901234")
+        empty.noDataSince = iso("2026-12-06T09:00:00+01:00")
+        let probe = EnergyFetchRequest(route: .daily, start: reference, end: today)
+        #expect(decide("2026-12-07T07:00:00+01:00", empty, ledger())
+            == .wait(until: iso("2026-12-07T08:17:00+01:00"), reason: .noData))
+        #expect(decide("2026-12-07T09:00:00+01:00", empty, ledger()) == .fetch([probe], countsAsAttempt: true))
+        #expect(decide("2026-12-07T15:00:00+01:00", empty, ledger(requests: 1, attempts: 1))
+            == .wait(until: iso("2026-12-08T08:17:00+01:00"), reason: .noData))
+    }
+
+    @Test func blockedAddressWaitsSevenDaysOrANewConfiguration() {
+        var blocked = ledger(requests: 1)
+        let until = iso("2026-12-14T09:00:00+01:00")
+        blocked.blockedUntil = until
+        #expect(decide("2026-12-07T09:30:00+01:00", cache([]), blocked) == .wait(until: until, reason: .blocked(until: until)))
+        blocked.roll(today: iso("2026-12-08T00:00:00+01:00"), fingerprint: "abc")
+        #expect(blocked.blockedUntil == until)
+        blocked.roll(today: iso("2026-12-08T00:00:00+01:00"), fingerprint: "nouveau")
+        #expect(blocked.blockedUntil == nil)
     }
 
     @Test func dailyCapAndHaltStopEverything() {

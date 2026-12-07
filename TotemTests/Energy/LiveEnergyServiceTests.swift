@@ -138,13 +138,6 @@ struct LiveEnergyServiceTests {
         #expect(service.health == .ok)
     }
 
-    @Test func blockedAddressIsReported() async {
-        let transport = ConsoStubTransport { _ in .init(status: 403, body: ConsoFixtures.blockedPage) }
-        let (service, _) = makeService(transport)
-        await service.refresh()
-        #expect(service.health == .unavailable("Adresse IP bloquée par Conso API pour excès de requêtes (code 403)."))
-    }
-
     @Test func serverErrorKeepsTheLastValue() async {
         let transport = Self.publishing()
         let (service, _) = makeService(transport)
@@ -194,10 +187,15 @@ struct LiveEnergyServiceTests {
         let (service, _) = makeService(transport)
         let outcome = await service.testConnection()
         #expect(outcome == EnergyTestOutcome(success: true, message: "Connexion réussie. Dernière journée reçue : dimanche 6 décembre, 28,8\u{00A0}kWh."))
-        #expect(transport.recorded.count == 1)
+        #expect(transport.recorded.count == 2)
         await service.refresh()
         #expect(transport.recorded.count == 2)
         #expect(service.status == .loaded)
+
+        let again = await service.testConnection()
+        #expect(again.success)
+        #expect(again.message.hasPrefix("Connexion déjà vérifiée aujourd'hui, pas de nouvel appel."))
+        #expect(transport.recorded.count == 2)
     }
 
     @Test func testConnectionWithoutConfiguration() async {
@@ -216,7 +214,9 @@ struct LiveEnergyServiceTests {
         transport.setConsoHandler { _ in throw HTTPError.offline }
         await service.refresh()
         #expect(service.summary == nil)
-        #expect(service.status == .failed("Connexion impossible. Nouvel essai vers 13:10."))
+        // Plafond atteint (2 appels pour l'ancien PRM, 1 pour le nouveau) : reprise le lendemain.
+        #expect(service.status == .failed("Connexion impossible. Nouvel essai demain vers 8:10."))
+        #expect(transport.recorded.count == EnergyFetchPolicy.dailyRequestCap)
     }
 
     @Test func factoryServesLiveAndDemo() {
@@ -226,6 +226,135 @@ struct LiveEnergyServiceTests {
         #expect(EnergyServiceFactory.make(mode: .live, environment: env, settings: settings) is LiveEnergyService)
         #expect(EnergyServiceFactory.make(mode: .demo, environment: env, settings: settings) is DemoEnergyService)
     }
+
+    // MARK: Non-régression sur le nombre d'appels
+
+    /// Nouveau consentement : rien de publié deux jours de suite. Au plus 2 appels le premier jour
+    /// (courbe, puis total journalier une fois), 1 sonde ensuite.
+    @Test func noDataPublishedForTwoDays() async {
+        let transport = ConsoStubTransport { request in
+            request.consoRoute == EnergyRoute.loadCurve.rawValue
+                ? .init(status: 200, body: ConsoFixtures.emptyCurve)
+                : .init(status: 200, body: ConsoFixtures.daily([]))
+        }
+        let (service, _) = makeService(transport)
+        for hour in ["09:30", "13:30", "16:45", "20:10"] {
+            clock.set(iso("2026-12-07T\(hour):00+01:00"))
+            await service.refresh()
+        }
+        #expect(transport.recorded.map(\.consoRoute) == [EnergyRoute.loadCurve.rawValue, EnergyRoute.daily.rawValue])
+        #expect(service.status == .failed("Aucune donnée pour ce PRM pour l'instant : les premières arrivent le lendemain du consentement. Nouvel essai demain vers 8:10."))
+
+        for hour in ["07:00", "09:30", "13:30", "18:00"] {
+            clock.set(iso("2026-12-08T\(hour):00+01:00"))
+            await service.refresh()
+        }
+        #expect(transport.recorded.count == 3)
+        #expect(transport.recorded[2].consoRoute == EnergyRoute.daily.rawValue)
+
+        transport.setConsoHandler(Self.publishing().consoHandler)
+        clock.set(iso("2026-12-09T09:30:00+01:00"))
+        await service.refresh()
+        #expect(transport.recorded.count == 4)
+        #expect(service.summary?.day.date == iso("2026-12-08T00:00:00+01:00"))
+        #expect(service.summary?.day.hasCurve == false)
+    }
+
+    /// Régime normal : la veille au matin, puis Tester à 8 h 30 avant publication. Le test vaut
+    /// la tentative du matin ; le refresh qui suit n'appelle pas ; une seule reprise l'après-midi.
+    @Test func testerAtHalfPastEightBeforePublication() async {
+        let transport = Self.publishing()
+        let (service, _) = makeService(transport)
+        clock.set(iso("2026-12-06T09:30:00+01:00"))
+        await service.refresh()
+        #expect(transport.recorded.count == 2)
+
+        transport.setConsoHandler(Self.publishing(except: ["2026-12-06"]).consoHandler)
+        clock.set(iso("2026-12-07T08:30:00+01:00"))
+        let outcome = await service.testConnection()
+        #expect(outcome.success)
+        #expect(outcome.message.hasSuffix("La veille n'est pas encore publiée."))
+        #expect(transport.recorded.count == 3)
+
+        await service.refresh()
+        clock.set(iso("2026-12-07T10:00:00+01:00"))
+        await service.refresh()
+        #expect(transport.recorded.count == 3)
+        #expect(service.status == .stale("Données de la veille pas encore publiées. Nouvel essai vers 13:10."))
+
+        transport.setConsoHandler(Self.publishing().consoHandler)
+        clock.set(iso("2026-12-07T13:15:00+01:00"))
+        await service.refresh()
+        #expect(transport.recorded.count == 4)
+        #expect(service.status == .loaded)
+        clock.set(iso("2026-12-07T18:00:00+01:00"))
+        await service.refresh()
+        #expect(await service.testConnection().message.hasPrefix("Connexion déjà vérifiée"))
+        #expect(transport.recorded.count == 4)
+    }
+
+    @Test func blockedAddressPausesSevenDays() async {
+        let transport = ConsoStubTransport { _ in .init(status: 403, body: ConsoFixtures.blockedPage) }
+        let (service, _) = makeService(transport)
+        await service.refresh()
+        #expect(transport.recorded.count == 1)
+        #expect(service.blockedUntil == iso("2026-12-14T09:30:00+01:00"))
+        #expect(service.health.message?.hasPrefix("Conso API a bloqué l'adresse IP de la maison") == true)
+
+        clock.set(iso("2026-12-10T09:30:00+01:00"))
+        await service.refresh()
+        #expect(await service.testConnection().success == false)
+        #expect(transport.recorded.count == 1)
+
+        try? secrets.set("autre.jeton.factice", for: .consoToken)
+        transport.setConsoHandler(Self.publishing().consoHandler)
+        await service.refresh()
+        #expect(transport.recorded.count > 1)
+        #expect(service.blockedUntil == nil)
+    }
+
+    @Test func twoInstancesShareOneBudget() async {
+        let transport = ConsoStubTransport { _ in .init(status: 500, body: "") }
+        let (first, _) = makeService(transport)
+        let (second, _) = makeService(transport)
+        _ = await first.testConnection()
+        _ = await second.testConnection()
+        _ = await first.testConnection()
+        _ = await second.testConnection()
+        clock.set(iso("2026-12-07T16:00:00+01:00"))
+        await first.refresh()
+        await second.refresh()
+        #expect(transport.recorded.count == EnergyFetchPolicy.dailyRequestCap)
+    }
+
+    @Test func unwritableCounterMeansNoCall() async {
+        let transport = Self.publishing()
+        let settings = SettingsStore(store: store)
+        settings.value.energy.prm = testPRM
+        let env = ServiceEnvironment(clock: clock, time: .paris, secrets: secrets,
+                                     store: ConsoReadOnlyLedgerStore(base: store), http: transport, defaultMode: .live)
+        let service = LiveEnergyService(environment: env, settings: settings, schedules: false, jitterMinutes: 10)
+        await service.refresh()
+        #expect(transport.recorded.isEmpty)
+        #expect(service.status == .failed("Compteur d'appels impossible à enregistrer : appels à Conso API suspendus."))
+        #expect(await service.testConnection().success == false)
+        #expect(transport.recorded.isEmpty)
+    }
+}
+
+/// Stockage dont le compteur d'appels ne peut pas s'enregistrer.
+private struct ConsoReadOnlyLedgerStore: LocalStore {
+    struct Refused: Error {}
+    let base: InMemoryLocalStore
+
+    func load<Value: Decodable>(_ type: Value.Type, key: String) -> Value? { base.load(type, key: key) }
+
+    func save<Value: Encodable>(_ value: Value, key: String) throws {
+        if key == LiveEnergyService.ledgerKey { throw Refused() }
+        try base.save(value, key: key)
+    }
+
+    func remove(key: String) { base.remove(key: key) }
 }
 
 extension ConsoStubTransport {

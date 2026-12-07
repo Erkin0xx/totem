@@ -7,6 +7,9 @@ struct EnergyCache: Codable, Equatable, Sendable {
     var days: [EnergyDay] = []
     /// Courbe de charge vide alors que le total journalier existe : collecte horaire non activée.
     var curveUnavailableSince: Date?
+    /// Courbe et total journalier vides sur une semaine : aucune donnée pour ce PRM (consentement
+    /// tout récent). On ne sonde plus alors qu'une fois par jour.
+    var noDataSince: Date?
     var updatedAt: Date?
 
     static let retentionDays = 21
@@ -20,6 +23,7 @@ struct EnergyCache: Codable, Equatable, Sendable {
         prm = c.value(.prm, default: "")
         days = c.value(.days, default: [])
         curveUnavailableSince = c.value(.curveUnavailableSince, default: nil)
+        noDataSince = c.value(.noDataSince, default: nil)
         updatedAt = c.value(.updatedAt, default: nil)
     }
 
@@ -30,6 +34,7 @@ struct EnergyCache: Codable, Equatable, Sendable {
     /// Une journée reçue remplace l'ancienne si elle donne un total au moins aussi sûr :
     /// courbe complète, puis total journalier, puis courbe partielle (la moins trouée).
     mutating func merge(_ incoming: [EnergyDay], now: Date, time: TimeContext) {
+        guard !incoming.isEmpty else { return }
         for day in incoming {
             if let index = days.firstIndex(where: { $0.date == day.date }) {
                 let current = days[index]
@@ -42,6 +47,7 @@ struct EnergyCache: Codable, Equatable, Sendable {
         }
         let cutoff = time.startOfDay(now, offsetDays: -Self.retentionDays)
         days = days.filter { $0.date >= cutoff }.sorted { $0.date < $1.date }
+        noDataSince = nil
         updatedAt = now
     }
 
@@ -57,20 +63,33 @@ struct EnergyCache: Codable, Equatable, Sendable {
         guard let since = curveUnavailableSince else { return false }
         return now.timeIntervalSince(since) < EnergyFetchPolicy.curveRecheckInterval
     }
+
+    /// Le jour de comparaison ne se demande que si le jour suivant est connu : sinon il précède
+    /// très probablement la première donnée (courbe activée depuis peu).
+    func allowsReference(_ reference: Date, now: Date, time: TimeContext) -> Bool {
+        usesDailyFallback(now: now) || day(time.startOfDay(reference, offsetDays: 1)) != nil
+    }
 }
 
-/// Appels du jour, gardés sur l'iPad pour qu'un redémarrage ne relance pas tout.
+/// Appels du jour, relus dans le stockage avant chaque appel : deux instances du service
+/// partagent le même budget, et un redémarrage ne relance pas tout.
 struct EnergyRequestLedger: Codable, Equatable, Sendable {
     /// Minuit du jour compté, à Paris.
     var day: Date?
     var requests = 0
-    /// Tentatives automatiques pour la veille faites après l'heure de publication.
+    /// Tentatives pour la veille, automatiques ou par le bouton Tester.
     var attempts = 0
     var referenceTried = false
     var lastAttemptAt: Date?
-    /// Erreur qui ne se règle pas en réessayant (jeton refusé, IP bloquée) : plus d'appel ce jour-là.
+    /// Repli sur le total journalier déjà tenté ce jour-là.
+    var dailyFallbackTried = false
+    /// Une réponse 200 reçue ce jour-là : le bouton Tester répond alors avec le cache.
+    var succeededToday = false
+    /// Erreur qui ne se règle pas en réessayant (jeton refusé) : plus d'appel ce jour-là.
     var halted: String?
-    /// Empreinte du jeton et du PRM : les changer lève l'arrêt.
+    /// IP bloquée par Conso API : plus d'appel avant cette date, d'un jour sur l'autre.
+    var blockedUntil: Date?
+    /// Empreinte du jeton et du PRM : les changer lève l'arrêt et le blocage.
     var configFingerprint: String?
 
     init() {}
@@ -82,7 +101,10 @@ struct EnergyRequestLedger: Codable, Equatable, Sendable {
         attempts = c.value(.attempts, default: 0)
         referenceTried = c.value(.referenceTried, default: false)
         lastAttemptAt = c.value(.lastAttemptAt, default: nil)
+        dailyFallbackTried = c.value(.dailyFallbackTried, default: false)
+        succeededToday = c.value(.succeededToday, default: false)
         halted = c.value(.halted, default: nil)
+        blockedUntil = c.value(.blockedUntil, default: nil)
         configFingerprint = c.value(.configFingerprint, default: nil)
     }
 
@@ -92,31 +114,37 @@ struct EnergyRequestLedger: Codable, Equatable, Sendable {
         if day.map({ today > $0 }) ?? true {
             day = today
             requests = 0
-            attempts = 0
-            referenceTried = false
-            lastAttemptAt = nil
-            halted = nil
+            resetAttempts()
         }
         if configFingerprint != fingerprint {
             configFingerprint = fingerprint
-            attempts = 0
-            referenceTried = false
-            halted = nil
+            resetAttempts()
+            blockedUntil = nil
         }
+    }
+
+    private mutating func resetAttempts() {
+        attempts = 0
+        referenceTried = false
+        lastAttemptAt = nil
+        dailyFallbackTried = false
+        succeededToday = false
+        halted = nil
     }
 }
 
 /// Règles d'appel fixées par Conso API : une requête par jour et par PRM suffit, deux ou trois
 /// au plus en comptant les nouvelles tentatives ; données publiées vers 8 h, parfois 10 h ;
 /// rien à 10 h, réessayer l'après-midi puis attendre le lendemain ; éviter les heures rondes.
+/// Un abus fait bloquer l'adresse IP de la maison, sans recours.
 enum EnergyFetchPolicy {
-    /// Plafond strict, tests de connexion compris. Usuel : 1 par jour, 2 le premier jour.
-    static let dailyRequestCap = 4
+    /// Plafond strict, bouton Tester compris. Usuel : 1 par jour, 2 au plus.
+    static let dailyRequestCap = 3
     static let morning = WallClock(hour: 8, minute: 0)
     static let afternoon = WallClock(hour: 13, minute: 0)
     /// Au-delà, la seconde tentative attend le lendemain.
     static let lastRetry = WallClock(hour: 20, minute: 0)
-    /// Écart minimal entre deux tentatives automatiques.
+    /// Écart minimal entre deux tentatives.
     static let retryGap: TimeInterval = 3 * 3600
     /// Décalage aléatoire ajouté aux heures d'appel, en minutes.
     static let jitterRange = 7..<53
@@ -124,6 +152,8 @@ enum EnergyFetchPolicy {
     static let loadCurveDays = 7
     /// Sans courbe de charge, on vérifie chaque semaine si elle a été activée.
     static let curveRecheckInterval: TimeInterval = 7 * 86_400
+    /// Après un blocage de l'IP par Conso API.
+    static let blockPause: TimeInterval = 7 * 86_400
 }
 
 enum EnergyRoute: String, Sendable, Codable {
@@ -144,8 +174,10 @@ struct EnergyFetchRequest: Equatable, Sendable {
 enum EnergyWaitReason: Equatable, Sendable {
     case upToDate
     case notYetPublished
+    case noData
     case dailyLimit
     case halted(String)
+    case blocked(until: Date)
 }
 
 enum EnergyFetchDecision: Equatable, Sendable {
@@ -164,38 +196,46 @@ enum EnergyFetchPlanner {
         let today = time.startOfDay(now)
         let yesterday = time.startOfDay(now, offsetDays: -1)
         let reference = time.startOfDay(yesterday, offsetDays: -7)
+        let jitter = Double(jitterMinutes) * 60
         let tomorrowMorning = time.date(on: time.startOfDay(now, offsetDays: 1), at: EnergyFetchPolicy.morning)
-            .addingTimeInterval(Double(jitterMinutes) * 60)
+            .addingTimeInterval(jitter)
+        let morning = time.date(on: today, at: EnergyFetchPolicy.morning).addingTimeInterval(jitter)
 
+        if let until = ledger.blockedUntil, now < until {
+            return .wait(until: until, reason: .blocked(until: until))
+        }
         if let halted = ledger.halted {
             return .wait(until: tomorrowMorning, reason: .halted(halted))
         }
 
+        if cache.noDataSince != nil {
+            // Rien pour ce PRM : une seule sonde par jour, sur le total journalier, qui existe
+            // avec ou sans courbe de charge.
+            guard ledger.attempts == 0 else { return .wait(until: tomorrowMorning, reason: .noData) }
+            guard ledger.requests < EnergyFetchPolicy.dailyRequestCap else {
+                return .wait(until: tomorrowMorning, reason: .dailyLimit)
+            }
+            guard now >= morning else { return .wait(until: morning, reason: .noData) }
+            return .fetch([probeRequest(today: today, reference: reference)], countsAsAttempt: true)
+        }
+
         let needsYesterday = !(cache.day(yesterday)?.isComplete ?? false)
         let needsReference = cache.day(reference) == nil && !ledger.referenceTried
-        guard needsYesterday || needsReference else {
+        let referenceOnly = needsReference && cache.allowsReference(reference, now: now, time: time)
+        guard needsYesterday || referenceOnly else {
             return .wait(until: tomorrowMorning, reason: .upToDate)
         }
         guard ledger.requests < EnergyFetchPolicy.dailyRequestCap else {
             return .wait(until: tomorrowMorning, reason: .dailyLimit)
         }
-
         guard needsYesterday else {
             return .fetch([referenceRequest(reference, cache: cache, now: now, time: time)], countsAsAttempt: false)
         }
 
         let requests = windowRequests(today: today, reference: reference, needsReference: needsReference,
                                       cache: cache, now: now, time: time)
-        let morning = time.date(on: today, at: EnergyFetchPolicy.morning).addingTimeInterval(Double(jitterMinutes) * 60)
-        let afternoon = time.date(on: today, at: EnergyFetchPolicy.afternoon).addingTimeInterval(Double(jitterMinutes) * 60)
-
-        if now < morning {
-            // Premier lancement de nuit : un appel tout de suite remplit les jours précédents.
-            if cache.days.isEmpty && ledger.requests == 0 {
-                return .fetch(requests, countsAsAttempt: false)
-            }
-            return .wait(until: morning, reason: .notYetPublished)
-        }
+        let afternoon = time.date(on: today, at: EnergyFetchPolicy.afternoon).addingTimeInterval(jitter)
+        guard now >= morning else { return .wait(until: morning, reason: .notYetPublished) }
         switch ledger.attempts {
         case 0:
             return .fetch(requests, countsAsAttempt: true)
@@ -212,10 +252,14 @@ enum EnergyFetchPlanner {
     }
 
     /// Une semaine de courbe de charge (veille comprise) ; le jour de comparaison, une semaine
-    /// avant la veille, tombe juste en dehors et ne se demande qu'une fois s'il manque.
+    /// avant la veille, tombe juste en dehors et ne se demande qu'une fois s'il manque, après la
+    /// semaine et seulement si celle-ci l'autorise (voir `EnergyCache.allowsReference`).
     /// Sans courbe de charge, un seul appel journalier couvre les deux.
     static func windowRequests(today: Date, reference: Date, needsReference: Bool,
                                cache: EnergyCache, now: Date, time: TimeContext) -> [EnergyFetchRequest] {
+        if cache.noDataSince != nil {
+            return [probeRequest(today: today, reference: reference)]
+        }
         if cache.usesDailyFallback(now: now) {
             return [EnergyFetchRequest(route: .daily, start: reference, end: today)]
         }
@@ -228,6 +272,10 @@ enum EnergyFetchPlanner {
             requests.append(referenceRequest(reference, cache: cache, now: now, time: time))
         }
         return requests
+    }
+
+    static func probeRequest(today: Date, reference: Date) -> EnergyFetchRequest {
+        EnergyFetchRequest(route: .daily, start: reference, end: today)
     }
 
     static func referenceRequest(_ reference: Date, cache: EnergyCache, now: Date, time: TimeContext) -> EnergyFetchRequest {
