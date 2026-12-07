@@ -37,17 +37,22 @@ enum WeatherCode {
         }
     }
 
-    /// Symbole SF provisoire ; le lot Météo affine les variantes.
+    /// Symbole SF, avec une variante de nuit quand le ciel se voit (dégagé, nuageux, averses).
     static func symbol(_ code: Int, isDay: Bool) -> String {
         switch code {
         case 0: isDay ? "sun.max.fill" : "moon.stars.fill"
         case 1, 2: isDay ? "cloud.sun.fill" : "cloud.moon.fill"
         case 3: "cloud.fill"
         case 45, 48: "cloud.fog.fill"
-        case 51...57: "cloud.drizzle.fill"
-        case 61...67, 80...82: "cloud.rain.fill"
-        case 71...77, 85, 86: "cloud.snow.fill"
-        case 95...99: "cloud.bolt.rain.fill"
+        case 51, 53, 55: "cloud.drizzle.fill"
+        case 56, 57, 66, 67: "cloud.sleet.fill"
+        case 61, 63: "cloud.rain.fill"
+        case 65: "cloud.heavyrain.fill"
+        case 80, 81: isDay ? "cloud.sun.rain.fill" : "cloud.moon.rain.fill"
+        case 82: "cloud.heavyrain.fill"
+        case 71, 73, 75, 77, 85, 86: "cloud.snow.fill"
+        case 95, 97: "cloud.bolt.rain.fill"
+        case 96, 99: "cloud.hail.fill"
         default: "questionmark"
         }
     }

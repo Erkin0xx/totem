@@ -14,6 +14,8 @@ struct HourForecast: Identifiable, Hashable, Sendable, Codable {
     var temperatureC: Double
     var precipitationProbability: Int?
     var weatherCode: Int
+    /// `is_day` d'Open-Meteo pour l'heure ; nil dans les anciennes données.
+    var isDay: Bool?
 
     var id: Date { time }
 }
@@ -57,18 +59,30 @@ struct PollenLevel: Hashable, Sendable, Codable {
     var kind: PollenKind
     /// Grains par m³.
     var value: Double
+
+    var risk: PollenRisk { PollenRisk.level(kind, value: value) }
 }
 
 struct AirQuality: Hashable, Sendable, Codable {
     var europeanAqi: Int?
     var pollens: [PollenLevel]
     var fetchedAt: Date
+
+    var level: AirQualityLevel? { europeanAqi.flatMap { AirQualityLevel.level(Double($0)) } }
+
+    /// Pollens présents, du plus gênant au moins gênant.
+    var notablePollens: [PollenLevel] {
+        pollens.filter { $0.risk > .none }.sorted { ($0.risk, $0.value) > ($1.risk, $1.value) }
+    }
 }
 
-/// Précipitations par quart d'heure (`minutely_15`).
+/// Précipitations par quart d'heure (`minutely_15`). Le quart d'heure couvre `[start, start + 15 min[`.
 struct RainSlot: Hashable, Sendable, Codable {
     var start: Date
     var precipitationMm: Double
+
+    var end: Date { start.addingTimeInterval(RainSlot.duration) }
+    static let duration: TimeInterval = 15 * 60
 }
 
 struct RainNowcast: Hashable, Sendable, Codable {
@@ -82,4 +96,15 @@ struct Coordinates: Hashable, Sendable, Codable {
 
     /// Quartier Hippodrome, Toulouse.
     static let defaultHome = Coordinates(latitude: 43.5975, longitude: 1.4122)
+}
+
+/// Prévisions brutes gardées en cache : toutes les heures et tous les jours reçus.
+/// Les fenêtres affichées (12 heures, 7 jours) sont recalculées à chaque lecture par rapport à maintenant.
+struct ForecastData: Hashable, Sendable, Codable {
+    var current: CurrentWeather
+    var hours: [HourForecast]
+    var days: [DayForecast]
+    var rain: [RainSlot]
+    var coordinates: Coordinates
+    var fetchedAt: Date
 }

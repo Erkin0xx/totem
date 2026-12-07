@@ -6,6 +6,8 @@ protocol WeatherService: TotemService {
     var airQuality: AirQuality? { get }
     var nowcast: RainNowcast? { get }
     var status: FetchStatus { get }
+    /// Après un échec, heure à partir de laquelle un nouvel appel partira ; nil hors attente.
+    var retryAt: Date? { get }
 
     func start() async
     func stop()
@@ -16,5 +18,6 @@ protocol WeatherService: TotemService {
 }
 
 extension WeatherService {
+    var retryAt: Date? { nil }
     var today: DayForecast? { snapshot?.daily.first }
 }

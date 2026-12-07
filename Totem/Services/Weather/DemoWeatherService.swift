@@ -20,8 +20,25 @@ final class DemoWeatherService: WeatherService {
         build()
     }
 
-    func start() async {}
-    func stop() {}
+    @ObservationIgnored private var loop: Task<Void, Never>?
+
+    /// Recalcule chaque minute pour que la démo reste cohérente avec l'heure (pluie toujours dans 20 min).
+    func start() async {
+        guard loop == nil else { return }
+        let clock = self.clock
+        loop = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await clock.sleep(for: .seconds(60)) } catch { return }
+                guard let self else { return }
+                self.build()
+            }
+        }
+    }
+
+    func stop() {
+        loop?.cancel()
+        loop = nil
+    }
 
     func refresh(force: Bool) async { build() }
     func refreshNowcast() async { build() }
@@ -36,9 +53,10 @@ final class DemoWeatherService: WeatherService {
             let start = hourStart.addingTimeInterval(Double(index) * 3600)
             let wallHour = Double(time.calendar.component(.hour, from: start))
             let temperature = 8 + jsRound(3 * sin((wallHour - 9) / 24 * 2 * .pi))
+            let isDay = (8..<18).contains(Int(wallHour))
             return HourForecast(time: start, temperatureC: temperature,
                                 precipitationProbability: index < 8 ? 10 : 40,
-                                weatherCode: index < 8 ? 2 : 61)
+                                weatherCode: index < 8 ? 2 : 61, isDay: isDay)
         }
         let table: [(Double, Double, Int, Int?)] = [
             (5, 11, 2, 10), (6, 12, 61, 70), (4, 10, 3, 30), (2, 9, 0, 0), (3, 10, 1, 5), (4, 13, 80, 45), (6, 14, 2, 15),
@@ -52,13 +70,20 @@ final class DemoWeatherService: WeatherService {
         }
         snapshot = WeatherSnapshot(current: current, hourly: hourly, daily: daily, fetchedAt: now)
         airQuality = AirQuality(europeanAqi: 32, pollens: [
-            PollenLevel(kind: .grass, value: 4), PollenLevel(kind: .birch, value: 0), PollenLevel(kind: .alder, value: 12),
+            PollenLevel(kind: .alder, value: 22), PollenLevel(kind: .grass, value: 3), PollenLevel(kind: .birch, value: 0),
+            PollenLevel(kind: .olive, value: 0), PollenLevel(kind: .mugwort, value: 0), PollenLevel(kind: .ragweed, value: 0),
         ], fetchedAt: now)
-        let quarterStart = time.calendar.dateInterval(of: .hour, for: now)?.start ?? now
-        let slots = (0..<8).map { index -> RainSlot in
-            let start = quarterStart.addingTimeInterval(Double(index) * 900)
-            let minutesAhead = start.timeIntervalSince(now) / 60
-            return RainSlot(start: start, precipitationMm: (15...45).contains(minutesAhead) ? 0.6 : 0)
+        // Quarts d'heure décalés sur la minute courante : le premier pluvieux commence dans 20 minutes.
+        let minute = time.calendar.dateInterval(of: .minute, for: now)?.start ?? now
+        let slots = (0..<9).map { index -> RainSlot in
+            let start = minute.addingTimeInterval(Double(index) * RainSlot.duration - 600)
+            let millimeters: Double = switch index {
+            case 2: 0.4
+            case 3: 1.2
+            case 4: 0.6
+            default: 0
+            }
+            return RainSlot(start: start, precipitationMm: millimeters)
         }
         nowcast = RainNowcast(slots: slots, fetchedAt: now)
         status = .loaded

@@ -6,7 +6,7 @@ protocol HolidayService: TotemService {
     func holidays(year: Int) async -> [Holiday]
 }
 
-/// Démo : dates fixes seulement. Le lot Météo et agenda ajoute l'API et le calcul de Pâques.
+/// Démo : le calcul local complet (dates fixes et fêtes mobiles), sans réseau.
 @MainActor
 @Observable
 final class DemoHolidayService: HolidayService {
@@ -25,21 +25,21 @@ final class DemoHolidayService: HolidayService {
     }
 
     func holidays(year: Int) async -> [Holiday] {
-        let fixed: [(Int, Int, String)] = [
-            (1, 1, "Jour de l'an"), (5, 1, "Fête du Travail"), (5, 8, "Victoire 1945"), (7, 14, "Fête nationale"),
-            (8, 15, "Assomption"), (11, 1, "Toussaint"), (11, 11, "Armistice 1918"), (12, 25, "Noël"),
-        ]
-        return fixed.compactMap { month, day, name in
-            time.calendar.date(from: DateComponents(year: year, month: month, day: day)).map { Holiday(date: $0, name: name) }
-        }
+        HolidayRules.computed(year: year, time: time)
     }
 }
 
 @MainActor
 enum HolidayServiceFactory {
-    static let isLiveAvailable = false
+    static let isLiveAvailable = true
 
     static func make(mode: ServiceMode, environment: ServiceEnvironment, settings: SettingsStore) -> any HolidayService {
-        DemoHolidayService(time: environment.time)
+        switch mode {
+        case .demo:
+            DemoHolidayService(time: environment.time)
+        case .live:
+            LiveHolidayService(transport: environment.http, clock: environment.clock, time: environment.time,
+                               store: environment.store)
+        }
     }
 }

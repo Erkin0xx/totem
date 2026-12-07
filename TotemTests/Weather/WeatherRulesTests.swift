@@ -1,0 +1,277 @@
+import Foundation
+import Testing
+@testable import Totem
+
+struct OpenMeteoParserTests {
+    let paris = TimeContext.paris
+
+    func parsed() throws -> ForecastData {
+        try OpenMeteoParser.forecast(Data(WeatherFixtures.forecast().utf8), coordinates: WeatherFixtures.toulouse,
+                                     fetchedAt: WeatherFixtures.now, time: paris)
+    }
+
+    @Test func current() throws {
+        let current = try parsed().current
+        #expect(current == CurrentWeather(temperatureC: 9.3, apparentC: 7.1, weatherCode: 2, isDay: true,
+                                          windKmh: 12.6, humidity: 78))
+        #expect(WeatherCode.label(current.weatherCode) == "Nuageux")
+    }
+
+    @Test func twelveHoursFromTheCurrentHour() throws {
+        let hours = WeatherWindow.hours(try parsed().hours, now: WeatherFixtures.now)
+        #expect(hours.count == 12)
+        #expect(paris.iso8601(hours[0].time) == "2026-12-07T14:00:00+01:00")
+        #expect(hours[0].temperatureC == 8.5)
+        #expect(hours[0].precipitationProbability == 14)
+        #expect(hours[0].weatherCode == 61)
+        #expect(hours[1].precipitationProbability == nil)
+        #expect(!hours.contains { paris.iso8601($0.time) == "2026-12-07T16:00:00+01:00" })
+        #expect(paris.iso8601(hours[11].time) == "2026-12-08T02:00:00+01:00")
+    }
+
+    @Test func daysFromTodayInParis() throws {
+        let days = WeatherWindow.days(try parsed().days, now: WeatherFixtures.now, time: paris, count: 5)
+        #expect(days.map { paris.iso8601($0.date) } == [
+            "2026-12-07T00:00:00+01:00", "2026-12-08T00:00:00+01:00", "2026-12-09T00:00:00+01:00",
+            "2026-12-10T00:00:00+01:00", "2026-12-11T00:00:00+01:00",
+        ])
+        #expect(days[0].minC == 5.1)
+        #expect(days[0].maxC == 11.2)
+        #expect(days[0].weatherCode == 2)
+        #expect(days[0].precipitationProbabilityMax == 10)
+        #expect(WeatherCode.label(days[1].weatherCode) == "Pluie faible")
+        #expect(WeatherCode.label(days[4].weatherCode) == "Orage")
+        #expect(days[4].precipitationProbabilityMax == nil)
+        #expect(paris.iso8601(days[0].sunrise!) == "2026-12-07T08:14:00+01:00")
+        #expect(paris.iso8601(days[0].sunset!) == "2026-12-07T17:21:00+01:00")
+    }
+
+    @Test func sunOfTomorrowOnceTheSunHasSet() throws {
+        let days = WeatherWindow.days(try parsed().days, now: WeatherFixtures.now, time: paris)
+        let afternoon = iso("2026-12-07T16:00:00+01:00")
+        #expect(WeatherWindow.displayedSun(now: afternoon, today: days[0], tomorrow: days[1])?.date == days[0].date)
+        let evening = iso("2026-12-07T17:21:00+01:00")
+        let shown = WeatherWindow.displayedSun(now: evening, today: days[0], tomorrow: days[1])
+        #expect(shown.map { paris.iso8601($0.sunrise!) } == "2026-12-08T08:14:00+01:00")
+        #expect(shown.map { paris.iso8601($0.sunset!) } == "2026-12-08T17:21:00+01:00")
+        #expect(WeatherWindow.displayedSun(now: evening, today: days[0], tomorrow: nil)?.date == days[0].date)
+    }
+
+    @Test func sevenDaysAtMostAndOnlyWhatIsAvailable() throws {
+        let days = WeatherWindow.days(try parsed().days, now: WeatherFixtures.now, time: paris)
+        #expect(days.count == 6)
+    }
+
+    @Test func windowsMoveWithTimeEvenFromCache() throws {
+        let data = try parsed()
+        let later = WeatherFixtures.now.addingTimeInterval(24 * 3600)
+        let snapshot = WeatherWindow.snapshot(data, now: later, time: paris)
+        #expect(snapshot.daily.map { paris.calendar.component(.day, from: $0.date) } == [8, 9, 10, 11, 12])
+        #expect(paris.iso8601(snapshot.hourly[0].time) == "2026-12-08T14:00:00+01:00")
+        #expect(snapshot.fetchedAt == WeatherFixtures.now)
+    }
+
+    @Test func dayDatesFollowTheCalendarAcrossDaylightSaving() throws {
+        // 29 mars 2026 : minuit à Paris passe de UTC+1 à UTC+2 le lendemain. Un décalage figé tomberait à 23:00.
+        let first = iso("2026-03-28T23:00:00Z").timeIntervalSince1970
+        let second = iso("2026-03-29T22:00:00Z").timeIntervalSince1970
+        let json = """
+        {"current":{"temperature_2m":10,"weather_code":0},
+        "daily":{"time":[\(Int(first)),\(Int(second))],"weather_code":[0,1],"temperature_2m_max":[15,16],"temperature_2m_min":[5,6]}}
+        """
+        let data = try OpenMeteoParser.forecast(Data(json.utf8), coordinates: .defaultHome, fetchedAt: .now, time: paris)
+        #expect(data.days.map { paris.iso8601($0.date) } == ["2026-03-29T00:00:00+01:00", "2026-03-30T00:00:00+02:00"])
+    }
+
+    @Test func incompleteResponsesAreRejected() {
+        #expect(throws: WeatherParseError.incomplete) {
+            try OpenMeteoParser.forecast(Data(#"{"hourly":{"time":[]}}"#.utf8), coordinates: .defaultHome,
+                                         fetchedAt: .now, time: paris)
+        }
+        #expect(throws: WeatherParseError.invalid) {
+            try OpenMeteoParser.forecast(Data("pas du json".utf8), coordinates: .defaultHome, fetchedAt: .now, time: paris)
+        }
+    }
+
+    @Test func rainQuartersStartFifteenMinutesBeforeTheirTimestamp() throws {
+        let slots = try OpenMeteoParser.rain(Data(WeatherFixtures.nowcast.utf8))
+        #expect(slots.map(\.start) == [iso("2026-12-07T13:15:00Z"), iso("2026-12-07T13:30:00Z"), iso("2026-12-07T13:45:00Z")])
+        #expect(slots[2].precipitationMm == 0.7)
+    }
+
+    @Test func airQualityAndPollens() throws {
+        let air = try OpenMeteoParser.airQuality(Data(WeatherFixtures.airQuality.utf8), fetchedAt: WeatherFixtures.now)
+        #expect(air.europeanAqi == 32)
+        #expect(air.level?.label == "Moyen")
+        #expect(air.pollens.map(\.kind) == [.alder, .birch, .grass, .olive])
+        #expect(air.notablePollens.map(\.kind) == [.alder, .grass])
+        #expect(air.notablePollens.map(\.risk) == [.moderate, .low])
+    }
+}
+
+struct OpenMeteoRequestTests {
+    @Test func forecastURL() {
+        let url = OpenMeteo.forecastURL(WeatherFixtures.toulouse).absoluteString
+        #expect(url.hasPrefix("https://api.open-meteo.com/v1/forecast?"))
+        #expect(url.contains("latitude=43.6045"))
+        #expect(url.contains("longitude=1.444"))
+        #expect(url.contains("timezone=Europe/Paris"))
+        #expect(url.contains("timeformat=unixtime"))
+        #expect(url.contains("wind_speed_unit=kmh"))
+        #expect(url.contains("forecast_days=8"))
+        #expect(url.contains("minutely_15=precipitation"))
+        let current = query(url, "current")
+        #expect(current.contains("apparent_temperature"))
+        #expect(current.contains("is_day"))
+        let daily = query(url, "daily")
+        #expect(daily.contains("precipitation_probability_max"))
+        #expect(daily.contains("sunrise"))
+        #expect(daily.contains("sunset"))
+    }
+
+    @Test func airQualityURL() {
+        let url = OpenMeteo.airQualityURL(WeatherFixtures.toulouse).absoluteString
+        #expect(url.hasPrefix("https://air-quality-api.open-meteo.com/v1/air-quality?"))
+        let current = query(url, "current").split(separator: ",").map(String.init)
+        #expect(current.first == "european_aqi")
+        #expect(Set(current).isSuperset(of: ["alder_pollen", "birch_pollen", "grass_pollen", "mugwort_pollen",
+                                            "olive_pollen", "ragweed_pollen"]))
+        #expect(url.contains("timeformat=unixtime"))
+    }
+
+    @Test func nowcastURLIsLight() {
+        let url = OpenMeteo.nowcastURL(WeatherFixtures.toulouse).absoluteString
+        #expect(url.contains("minutely_15=precipitation"))
+        #expect(!url.contains("hourly="))
+        #expect(!url.contains("daily="))
+    }
+
+    private func query(_ url: String, _ name: String) -> String {
+        URLComponents(string: url)?.queryItems?.first { $0.name == name }?.value ?? ""
+    }
+}
+
+struct WeatherLabelTests {
+    @Test func wmoLabels() {
+        let expected: [Int: String] = [
+            0: "Dégagé", 2: "Nuageux", 3: "Couvert", 45: "Brouillard", 61: "Pluie faible", 75: "Neige forte",
+            82: "Averses violentes", 95: "Orage", 42: "Indéterminé",
+        ]
+        for (code, label) in expected {
+            #expect(WeatherCode.label(code) == label)
+        }
+    }
+
+    @Test func nightVariantsOnlyWhenTheSkyShows() {
+        #expect(WeatherCode.symbol(0, isDay: true) == "sun.max.fill")
+        #expect(WeatherCode.symbol(0, isDay: false) == "moon.stars.fill")
+        #expect(WeatherCode.symbol(2, isDay: false) == "cloud.moon.fill")
+        #expect(WeatherCode.symbol(80, isDay: false) == "cloud.moon.rain.fill")
+        #expect(WeatherCode.symbol(3, isDay: true) == WeatherCode.symbol(3, isDay: false))
+        #expect(WeatherCode.symbol(42, isDay: true) == "questionmark")
+    }
+
+    @Test func airQualityClasses() {
+        let expected: [(Double?, String?)] = [
+            (0, "Bon"), (19, "Bon"), (20, "Moyen"), (55, "Dégradé"), (79, "Mauvais"), (99, "Très mauvais"),
+            (140, "Extrêmement mauvais"), (nil, nil), (-1, nil), (.nan, nil), (.infinity, nil),
+        ]
+        for (value, label) in expected {
+            #expect(AirQualityLevel.level(value)?.label == label)
+        }
+    }
+
+    @Test func pollenThresholds() {
+        #expect(PollenRisk.level(.birch, value: 0) == .none)
+        #expect(PollenRisk.level(.birch, value: 0.9) == .none)
+        #expect(PollenRisk.level(.birch, value: 1) == .low)
+        #expect(PollenRisk.level(.birch, value: 14.9) == .low)
+        #expect(PollenRisk.level(.alder, value: 15) == .moderate)
+        #expect(PollenRisk.level(.olive, value: 90) == .high)
+        #expect(PollenRisk.level(.grass, value: 4) == .low)
+        #expect(PollenRisk.level(.grass, value: 5) == .moderate)
+        #expect(PollenRisk.level(.grass, value: 20) == .high)
+        #expect(PollenRisk.level(.ragweed, value: 9) == .low)
+        #expect(PollenRisk.level(.mugwort, value: 10) == .moderate)
+        #expect(PollenRisk.level(.ragweed, value: 50) == .high)
+        #expect(PollenRisk.level(.grass, value: .nan) == .none)
+        #expect(PollenRisk.high.label == "Élevé")
+    }
+}
+
+struct RainOutlookTests {
+    let now = iso("2026-12-07T14:10:00+01:00")
+
+    func nowcast(_ values: [Double], from start: String = "2026-12-07T14:00:00+01:00", fetchedAt: Date? = nil) -> RainNowcast {
+        let first = iso(start)
+        let slots = values.enumerated().map { index, value in
+            RainSlot(start: first.addingTimeInterval(Double(index) * 900), precipitationMm: value)
+        }
+        return RainNowcast(slots: slots, fetchedAt: fetchedAt ?? now)
+    }
+
+    @Test func rainInTwentyMinutes() {
+        let outlook = RainOutlook.evaluate(nowcast([0, 0, 0.3, 1.2]), now: now)
+        #expect(outlook == .startsIn(minutes: 20))
+        #expect(outlook?.text == "Pluie dans 20 min")
+        #expect(outlook?.shortText == "20 min")
+    }
+
+    @Test func minutesAreRoundedToFiveAndNeverBelowFive() {
+        #expect(RainOutlook.evaluate(nowcast([0, 0.2]), now: iso("2026-12-07T14:13:00+01:00")) == .startsIn(minutes: 5))
+        #expect(RainOutlook.evaluate(nowcast([0, 0, 0.2]), now: iso("2026-12-07T14:07:00+01:00")) == .startsIn(minutes: 25))
+    }
+
+    @Test func rainOngoing() {
+        let outlook = RainOutlook.evaluate(nowcast([0.4, 0]), now: now)
+        #expect(outlook == .ongoing)
+        #expect(outlook?.text == "Pluie en cours")
+    }
+
+    @Test func nothingBelowTheThresholdOrBeyondTheHour() {
+        #expect(RainOutlook.evaluate(nowcast([0, 0.05, 0.09, 0]), now: now) == nil)
+        // Premier quart d'heure pluvieux à 15:15, soit 65 minutes plus tard.
+        #expect(RainOutlook.evaluate(nowcast([0, 0, 0, 0, 0, 0.5]), now: now) == nil)
+        #expect(RainOutlook.evaluate(nil, now: now) == nil)
+    }
+
+    @Test func staleDataSaysNothing() {
+        let old = nowcast([0, 0, 0.3], fetchedAt: now.addingTimeInterval(-31 * 60))
+        #expect(RainOutlook.evaluate(old, now: now) == nil)
+    }
+}
+
+struct WeatherFreshnessTests {
+    @Test func retryTextAnnouncesTheWait() {
+        let now = WeatherFixtures.now
+        #expect(WeatherFreshness.retryText(retryAt: now.addingTimeInterval(41.2), now: now) == "Nouvel essai dans 42 s")
+        #expect(WeatherFreshness.retryText(retryAt: now, now: now) == "Nouvel essai en cours")
+        #expect(WeatherFreshness.retryText(retryAt: nil, now: now) == "Nouvel essai en cours")
+    }
+
+    let format = FrenchFormat.paris
+    let fetchedAt = iso("2026-12-07T14:05:00+01:00")
+
+    @Test func upToDate() {
+        let text = WeatherFreshness.text(status: .loaded, fetchedAt: fetchedAt, now: fetchedAt.addingTimeInterval(600), format: format)
+        #expect(text == "Mis à jour à 14:05")
+    }
+
+    @Test func offlineAfterAFailureOrWhenTooOld() {
+        #expect(WeatherFreshness.text(status: .stale("Connexion impossible."), fetchedAt: fetchedAt,
+                                      now: fetchedAt.addingTimeInterval(600), format: format) == "Hors ligne, données de 14:05")
+        #expect(WeatherFreshness.isOffline(status: .loaded, fetchedAt: fetchedAt, now: fetchedAt.addingTimeInterval(36 * 60)))
+        #expect(WeatherFreshness.text(status: .loaded, fetchedAt: fetchedAt, now: iso("2026-12-08T08:00:00+01:00"),
+                                      format: format) == "Hors ligne, données d'hier 14:05")
+        #expect(WeatherFreshness.text(status: .loaded, fetchedAt: fetchedAt, now: iso("2026-12-10T08:00:00+01:00"),
+                                      format: format) == "Hors ligne, données du 7 décembre 14:05")
+    }
+
+    @Test func daylightFromSunriseAndSunset() {
+        let day = DayForecast(date: iso("2026-12-07T00:00:00+01:00"), minC: 2, maxC: 9, weatherCode: 0,
+                              sunrise: iso("2026-12-07T08:14:00+01:00"), sunset: iso("2026-12-07T17:21:00+01:00"))
+        #expect(WeatherFreshness.isDaylight(at: iso("2026-12-07T12:00:00+01:00"), days: [day], time: .paris))
+        #expect(!WeatherFreshness.isDaylight(at: iso("2026-12-07T17:30:00+01:00"), days: [day], time: .paris))
+        #expect(!WeatherFreshness.isDaylight(at: iso("2026-12-07T08:00:00+01:00"), days: [day], time: .paris))
+    }
+}
