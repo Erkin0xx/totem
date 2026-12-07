@@ -296,4 +296,18 @@ struct DayStatusTests {
         let statuses = await demo.dayStatuses(in: month)
         #expect(statuses.contains { $0.kind == .rtt && $0.isOwnedByTotem })
     }
+
+    @Test func demoAgendaFollowsTheNewDay() async throws {
+        let clock = TestClock(now)
+        let demo = DemoCalendarService(clock: clock, time: paris)
+        try await demo.setStatus(.cp, days: paris.dayInterval(containing: now.addingTimeInterval(3 * 86_400)))
+        clock.advance(by: 86_400)
+        await demo.refresh()
+        let today = paris.dayInterval(containing: clock.now)
+        #expect(demo.events.contains { $0.title == "Télétravail" && $0.start == today.start })
+        #expect(demo.events.filter { $0.title == "Point projet" }.count == 1)
+        let statuses = await demo.dayStatuses(in: DateInterval(start: today.start, duration: 30 * 86_400))
+        #expect(statuses.filter { $0.kind == .rtt }.count == 1)
+        #expect(statuses.contains { $0.kind == .cp })
+    }
 }

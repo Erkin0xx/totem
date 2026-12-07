@@ -5,14 +5,35 @@ import Foundation
 @MainActor
 final class DemoCalendarService: LiveCalendarService {
     static let partnerCalendarId = "demo-copine"
+    static let seedPrefix = "demo-"
+
+    private let memory: InMemoryEventStore
+    private let seedTime: TimeContext
+    private var seededDay: Date
 
     init(clock: any AppClock, time: TimeContext, settings: (@MainActor () -> CalendarSettings)? = nil) {
-        let store = InMemoryEventStore(calendars: Self.calendars, events: Self.seed(now: clock.now, time: time))
+        let now = clock.now
+        let store = InMemoryEventStore(calendars: Self.calendars, events: Self.seed(now: now, time: time))
+        memory = store
+        seedTime = time
+        seededDay = time.startOfDay(now)
         super.init(store: store, mode: .demo, clock: clock, time: time) {
             var value = settings?() ?? CalendarSettings()
             value.partnerCalendarId = Self.effectivePartner(value.partnerCalendarId)
             return value
         }
+    }
+
+    /// La borne tourne des semaines : l'agenda de démo est reconstruit autour du nouveau jour, les statuts
+    /// posés depuis la feuille sont gardés.
+    override func willRead(now: Date) {
+        let today = seedTime.startOfDay(now)
+        guard today != seededDay else { return }
+        seededDay = today
+        for event in memory.storedEvents where event.identifier.hasPrefix(Self.seedPrefix) {
+            try? memory.removeEvent(identifier: event.identifier)
+        }
+        Self.seed(now: now, time: seedTime).forEach(memory.add)
     }
 
     /// Un calendrier réel enregistré dans les Réglages n'existe pas en démo : Léa le remplace.

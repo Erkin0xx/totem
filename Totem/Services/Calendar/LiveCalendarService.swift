@@ -74,8 +74,12 @@ class LiveCalendarService: CalendarService {
     /// Lecture élargie d'un jour en arrière : une journée entière mal bornée par sa source (fin égale au début)
     /// est rattrapée, puis la fenêtre exacte est appliquée après normalisation.
     private func storedEvents(around interval: DateInterval) -> [StoredEvent] {
-        store.events(in: DateInterval(start: interval.start.addingTimeInterval(-86_400), end: interval.end))
+        willRead(now: clock.now)
+        return store.events(in: DateInterval(start: interval.start.addingTimeInterval(-86_400), end: interval.end))
     }
+
+    /// Point d'accroche avant chaque lecture du magasin ; la démo y suit le changement de jour.
+    func willRead(now: Date) {}
 
     func refresh() async {
         authorization = store.authorization
