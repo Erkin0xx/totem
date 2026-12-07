@@ -152,12 +152,16 @@ jobs:
           git log -1 --format=%B "$GITHUB_SHA" > "$RUNNER_TEMP/notes.txt"
           cp Totem/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png dist/icon.png
 
-          # Historique : la source de la dernière release, s'il y en a une.
+          # Historique : la source de la dernière release. On ne repart du modèle que s'il
+          # n'existe aucune release ; toute autre erreur (accès, réseau) arrête le job.
+          latest="$(gh release list --repo "$RELEASE_REPO" --exclude-drafts --exclude-pre-releases \
+            --limit 1 --json tagName --jq '.[0].tagName // ""')"
           previous=()
-          if gh release download --repo "$RELEASE_REPO" --pattern source.json --dir "$RUNNER_TEMP/previous"; then
+          if [[ -n "$latest" ]]; then
+            gh release download "$latest" --repo "$RELEASE_REPO" --pattern source.json --dir "$RUNNER_TEMP/previous"
             previous=(--previous "$RUNNER_TEMP/previous/source.json")
           else
-            echo "Pas de source publiée : départ du modèle."
+            echo "Aucune release publiée : départ du modèle."
           fi
 
           python3 scripts/update-source.py \
