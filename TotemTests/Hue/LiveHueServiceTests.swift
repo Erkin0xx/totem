@@ -286,6 +286,35 @@ struct LiveHueServiceTests {
         #expect(service.light(F.colorLightId)?.isOn == true)
     }
 
+    @Test func restoreBringsBackTheEffect() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.playEffect(.candle, on: F.colorLightId)
+        let snapshot = service.snapshot([F.colorLightId])
+        #expect(snapshot.states.first?.activeEffect == .candle)
+        let stop = Task { try await service.stopEffect(on: F.colorLightId) }
+        await advance(0.2)
+        try await stop.value
+        #expect(service.light(F.colorLightId)?.activeEffect == nil)
+        let restore = Task { try await service.restore(snapshot) }
+        await advance(0.5)
+        try await restore.value
+        #expect(transport.puts.last?.body == ["effects": ["effect": "candle"]])
+        #expect(service.light(F.colorLightId)?.activeEffect == .candle)
+    }
+
+    @Test func restoreStopsAnEffectStartedSince() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        let snapshot = service.snapshot([F.colorLightId])
+        try await service.playEffect(.fire, on: F.colorLightId)
+        let restore = Task { try await service.restore(snapshot) }
+        await advance(0.5)
+        try await restore.value
+        #expect(transport.puts.last?.body == ["effects": ["effect": "no_effect"]])
+        #expect(service.light(F.colorLightId)?.activeEffect == nil)
+    }
+
     @Test func unreachableBridgeShowsABannerThenRecovers() async throws {
         transport.setOffline(true)
         let service = makeService()
@@ -427,6 +456,23 @@ struct DemoHueServiceTests {
         #expect(demo.light("demo-lampe-bureau")?.isOn == true)
         #expect(demo.light("demo-prise-chargeur")?.isOn == false)
         #expect(!demo.hasLightsToTurnOff)
+    }
+
+    @Test func restoreBringsBackTheEffect() async throws {
+        let demo = DemoHueService()
+        try await demo.playEffect(.candle, on: "demo-lampadaire")
+        let snapshot = demo.snapshot(["demo-lampadaire"])
+        try await demo.stopEffect(on: "demo-lampadaire")
+        try await demo.restore(snapshot)
+        #expect(demo.light("demo-lampadaire")?.activeEffect == .candle)
+    }
+
+    @Test func oldSnapshotsStillDecode() throws {
+        let old = #"{"lightId":"a","isOn":true,"brightness":40,"mirek":300}"#
+        let state = try JSONDecoder().decode(LightState.self, from: Data(old.utf8))
+        #expect(state == LightState(lightId: "a", isOn: true, brightness: 40, colorHex: nil, mirek: 300))
+        let unknown = #"{"lightId":"a","isOn":true,"brightness":40,"activeEffect":"disco"}"#
+        #expect(try JSONDecoder().decode(LightState.self, from: Data(unknown.utf8)).activeEffect == nil)
     }
 
     @Test func twoInstancesAreIsolated() async throws {

@@ -424,7 +424,8 @@ final class LiveHueService: HueService {
 
     func snapshot(_ lightIds: [Light.ID]) -> LightSnapshot {
         let states = lights.filter { lightIds.contains($0.id) }.map {
-            LightState(lightId: $0.id, isOn: $0.isOn, brightness: $0.brightness, colorHex: $0.colorHex, mirek: $0.mirek)
+            LightState(lightId: $0.id, isOn: $0.isOn, brightness: $0.brightness, colorHex: $0.colorHex, mirek: $0.mirek,
+                       activeEffect: $0.activeEffect)
         }
         return LightSnapshot(takenAt: clock.now, states: states)
     }
@@ -442,11 +443,29 @@ final class LiveHueService: HueService {
                     patch.colorHex = hex
                 }
             }
-            tasks.append(Task { await Self.succeeds { try await self.setLight(light.id, patch) } })
+            tasks.append(Task {
+                await Self.succeeds {
+                    try await self.setLight(light.id, patch)
+                    guard state.isOn else { return }
+                    try await self.restoreEffect(state.activeEffect, on: light.id)
+                }
+            })
         }
         var failed = false
         for task in tasks where await !task.value { failed = true }
         if failed { throw HueError.lightsDidNotRespond }
+    }
+
+    private func restoreEffect(_ snapshotEffect: LightEffect?, on lightId: Light.ID) async throws {
+        let current = baseLights.first { $0.id == lightId }?.activeEffect
+        guard current != snapshotEffect else { return }
+        let wanted = HueMapping.restorableEffect(snapshotEffect)
+        guard current != wanted else { return }
+        if let wanted {
+            try await playEffect(wanted, on: lightId)
+        } else {
+            try await stopEffect(on: lightId)
+        }
     }
 
     // MARK: Appairage

@@ -88,6 +88,20 @@ struct LightState: Hashable, Sendable, Codable {
     var brightness: Int
     var colorHex: String?
     var mirek: Int?
+    /// Effet en cours au moment de l'instantané (bougie, feu...).
+    var activeEffect: LightEffect? = nil
+}
+
+extension LightState {
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        lightId = try c.decode(String.self, forKey: .lightId)
+        isOn = c.value(.isOn, default: false)
+        brightness = c.value(.brightness, default: 0)
+        colorHex = c.value(.colorHex, default: nil)
+        mirek = c.value(.mirek, default: nil)
+        activeEffect = c.value(.activeEffect, default: nil)
+    }
 }
 
 /// État de plusieurs lampes, pris avant un mode (cinéma, Bonne nuit) pour le restaurer ensuite.

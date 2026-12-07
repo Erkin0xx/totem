@@ -149,7 +149,8 @@ final class DemoHueService: HueService {
 
     func snapshot(_ lightIds: [Light.ID]) -> LightSnapshot {
         let states = lights.filter { lightIds.contains($0.id) }.map {
-            LightState(lightId: $0.id, isOn: $0.isOn, brightness: $0.brightness, colorHex: $0.colorHex, mirek: $0.mirek)
+            LightState(lightId: $0.id, isOn: $0.isOn, brightness: $0.brightness, colorHex: $0.colorHex, mirek: $0.mirek,
+                       activeEffect: $0.activeEffect)
         }
         return LightSnapshot(takenAt: Date(), states: states)
     }
@@ -161,6 +162,11 @@ final class DemoHueService: HueService {
                 lights[index].brightness = state.brightness
                 lights[index].colorHex = state.colorHex
                 lights[index].mirek = state.mirek
+                if !state.isOn {
+                    lights[index].activeEffect = nil
+                } else if lights[index].activeEffect != state.activeEffect {
+                    lights[index].activeEffect = HueMapping.restorableEffect(state.activeEffect)
+                }
             }
         }
     }

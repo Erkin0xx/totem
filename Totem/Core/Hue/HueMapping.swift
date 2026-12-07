@@ -199,6 +199,13 @@ enum HueMapping {
         return ["effects": ["effect": .string(effect.rawValue)]]
     }
 
+    /// Effet à rétablir après un mode. Un lever ou coucher de soleil n'est pas relancé : il repartirait
+    /// de zéro pour trente minutes, ce qui n'est plus l'ambiance de l'instantané.
+    static func restorableEffect(_ effect: LightEffect?) -> LightEffect? {
+        guard let effect, !effect.isTimed else { return nil }
+        return effect
+    }
+
     static func stopEffectBody(timed: Bool) -> HueJSON {
         timed ? ["timed_effects": ["effect": "no_effect"]] : ["effects": ["effect": "no_effect"]]
     }
