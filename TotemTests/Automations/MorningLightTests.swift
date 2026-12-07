@@ -262,13 +262,13 @@ struct MorningLightRuleTests {
         let text = AutomationStatusText.nextMorningAction(now: iso("2026-12-11T10:00:00+01:00"), settings: settings,
                                                           outlook: days, state: MorningLightState(), roomName: names,
                                                           format: format)
-        #expect(text == "Chambre allumée lundi 14 à 8:40")
+        #expect(text == "Chambre : lumière allumée lundi 14 à 8:40")
 
         var state = MorningLightState()
         _ = run("2026-12-14T08:40:00+01:00", state: &state)
         let lit = AutomationStatusText.nextMorningAction(now: iso("2026-12-14T08:50:00+01:00"), settings: settings,
                                                          outlook: days, state: state, roomName: names, format: format)
-        #expect(lit == "Chambre éteinte aujourd'hui à 9:10")
+        #expect(lit == "Chambre : lumière éteinte aujourd'hui à 9:10")
 
         let noCalendar = outlook(from: "2026-12-11T00:00:00+01:00", Array(repeating: .calendarUnavailable, count: 8))
         let denied = AutomationStatusText.nextMorningAction(now: iso("2026-12-11T10:00:00+01:00"), settings: settings,

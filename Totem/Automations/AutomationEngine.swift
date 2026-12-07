@@ -261,29 +261,29 @@ final class AutomationEngine {
             let name = roomName(roomId)
             do {
                 try await hue.setRoom(roomId, LightPatch(on: true))
-                log(.morningLight, "\(name) allumée")
+                log(.morningLight, "\(name) : lumière allumée")
             } catch {
-                log(.morningLight, "\(name) non allumée : \(error.localizedDescription)", failure: true)
+                log(.morningLight, "\(name) : lumière non allumée, \(error.localizedDescription)", failure: true)
             }
         case .turnOff(let roomId):
             let name = roomName(roomId)
             do {
                 try await hue.setRoom(roomId, LightPatch(on: false))
-                log(.morningLight, "\(name) éteinte")
+                log(.morningLight, "\(name) : lumière éteinte")
             } catch {
-                log(.morningLight, "\(name) non éteinte : \(error.localizedDescription)", failure: true)
+                log(.morningLight, "\(name) : lumière non éteinte, \(error.localizedDescription)", failure: true)
             }
         case .skipped(let verdict):
             log(.morningLight, "Pas d'allumage aujourd'hui : \(verdict.label)")
         case .skippedAbsent:
             log(.morningLight, "Pas d'allumage : personne à la maison")
         case .offMissed(let roomId):
-            log(.morningLight, "Extinction de \(roomName(roomId)) non rattrapée (Totem était en veille)", failure: true)
+            log(.morningLight, "\(roomName(roomId)) : extinction non rattrapée (Totem était en veille)", failure: true)
         }
     }
 
     private func roomName(_ id: Room.ID) -> String {
-        host.hue.room(id)?.name ?? "La pièce"
+        host.hue.room(id)?.name ?? "Pièce"
     }
 
     // MARK: Écran
@@ -519,7 +519,7 @@ final class AutomationEngine {
             do { try await hue.setRoom(roomId, LightPatch(on: true)) } catch { failed = true }
         }
         let names = rooms.map(\.name).joined(separator: " et ")
-        log(.arrival, failed ? "\(names) : certaines lampes n'ont pas répondu" : "\(names) allumés, soleil couché",
+        log(.arrival, failed ? "\(names) : certaines lampes n'ont pas répondu" : "\(names) : lumières allumées, soleil couché",
             failure: failed)
     }
 

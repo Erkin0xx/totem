@@ -2,15 +2,15 @@ import Foundation
 
 /// Textes d'état des Réglages, en règles pures.
 enum AutomationStatusText {
-    /// « Chambre allumée demain à 8:40 », « Chambre éteinte aujourd'hui à 9:10 ».
+    /// « Chambre : lumière allumée demain à 8:40 », « Chambre : lumière éteinte aujourd'hui à 9:10 ».
     static func nextMorningAction(now: Date, settings: AutomationSettings, outlook: DayOutlook?, state: MorningLightState,
                                   roomName: (Room.ID) -> String?, format: FrenchFormat) -> String {
         let time = format.time
         if let off = MorningLightRule.pendingOff(now: now, settings: settings, state: state, time: time) {
-            let litRoom = state.litRoomId.flatMap(roomName) ?? "La pièce"
-            return "\(litRoom) éteinte \(when(off, now: now, format: format))"
+            let litRoom = state.litRoomId.flatMap(roomName) ?? "Pièce"
+            return "\(litRoom) : lumière éteinte \(when(off, now: now, format: format))"
         }
-        let room = settings.morningRoomId.flatMap(roomName) ?? "La pièce"
+        let room = settings.morningRoomId.flatMap(roomName) ?? "Pièce"
         guard settings.morningLightEnabled else { return "Lumière du matin désactivée" }
         guard settings.morningRoomId != nil else { return "Choisir la pièce de la lumière du matin" }
         guard MorningLightRule.window(on: now, settings: settings, time: time) != nil else {
@@ -23,8 +23,8 @@ enum AutomationStatusText {
         guard let next = MorningLightRule.nextOn(now: now, settings: settings, outlook: outlook, state: state, time: time) else {
             return "Pas de jour au bureau dans les \(DayOutlook.horizonDays) prochains jours"
         }
-        if next <= now { return "\(room) allumée dès que possible" }
-        return "\(room) allumée \(when(next, now: now, format: format))"
+        if next <= now { return "\(room) : lumière allumée dès que possible" }
+        return "\(room) : lumière allumée \(when(next, now: now, format: format))"
     }
 
     /// « aujourd'hui à 8:40 », « demain à 8:40 », « lundi 14 à 8:40 ».
@@ -42,7 +42,7 @@ enum AutomationStatusText {
         switch status {
         case .notConfigured: "Aucune prise choisie"
         case .unavailable(let reason): reason
-        case .ready(let isOn): "\(name ?? "Prise") \(isOn ? "allumée" : "éteinte")"
+        case .ready(let isOn): "\(name ?? "Prise") : \(isOn ? "sous tension" : "hors tension")"
         }
     }
 

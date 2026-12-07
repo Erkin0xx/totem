@@ -23,11 +23,11 @@ struct AutomationEngineTests {
         await engine.tick()
         #expect(chambreIsOn(host))
         await engine.tick()
-        #expect(journalTexts(engine).filter { $0 == "Chambre allumée" }.count == 1)
+        #expect(journalTexts(engine).filter { $0 == "Chambre : lumière allumée" }.count == 1)
         clock.set(iso("2026-12-07T09:10:00+01:00"))
         await engine.tick()
         #expect(!chambreIsOn(host))
-        #expect(journalTexts(engine).first == "Chambre éteinte")
+        #expect(journalTexts(engine).first == "Chambre : lumière éteinte")
     }
 
     @Test func restartInTheWindowDoesNotReplay() async throws {
@@ -47,7 +47,7 @@ struct AutomationEngineTests {
         clock.set(iso("2026-12-07T09:10:00+01:00"))
         await second.tick()
         #expect(!chambreIsOn(host))
-        #expect(second.journal.entries.first?.text == "Chambre éteinte")
+        #expect(second.journal.entries.first?.text == "Chambre : lumière éteinte")
     }
 
     @Test func wakingUpAfterTheWindowDoesNotTurnOnTheRoom() async {
