@@ -137,11 +137,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Historique complet pour lister les commits du push dans les notes de version.
+          fetch-depth: 0
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Totem-ipa
           path: dist
+
+      - name: Notes de version
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          notes="$RUNNER_TEMP/notes.txt"
+          : > "$notes"
+          if [[ -n "$BEFORE" && "$BEFORE" != 0000000000000000000000000000000000000000 ]] \
+            && git cat-file -e "${BEFORE}^{commit}" 2> /dev/null; then
+            git log --format='- %s' "${BEFORE}..${GITHUB_SHA}" > "$notes"
+          fi
+          if [[ ! -s "$notes" ]]; then
+            git log -1 --format='- %s' "$GITHUB_SHA" > "$notes"
+          fi
+          cat "$notes"
 
       - name: Préparer la source
         env:
@@ -149,7 +166,6 @@ jobs:
         run: |
           base_url="${BASE_URL_OVERRIDE:-https://github.com/${RELEASE_REPO}/releases/download}"
           source_url="${SOURCE_URL_OVERRIDE:-https://github.com/${RELEASE_REPO}/releases/latest/download/source.json}"
-          git log -1 --format=%B "$GITHUB_SHA" > "$RUNNER_TEMP/notes.txt"
           cp Totem/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png dist/icon.png
 
           # Historique : la source de la dernière release. On ne repart du modèle que s'il
