@@ -170,6 +170,41 @@ struct LiveHueServiceTests {
         #expect(service.light(F.colorLightId)?.isOn == false)
     }
 
+    @Test func roomOffSparesTheChargerPlug() async throws {
+        settings.value.hue.chargerPlugId = F.whiteLightId
+        let service = try await startConnected()
+        defer { service.stop() }
+        let event = #"[{"type":"update","data":[{"id":"\#(F.whiteLightId)","type":"light","on":{"on":true}}]}]"#
+        transport.emit("data: " + event + "\n\n")
+        try #require(await waitUntil { service.light(F.whiteLightId)?.isOn == true })
+        #expect(service.isRoomOn(F.roomId))
+        try await service.setRoom(F.roomId, LightPatch(on: false))
+        #expect(transport.puts.map(\.path) == ["/clip/v2/resource/light/\(F.colorLightId)"])
+        #expect(service.light(F.whiteLightId)?.isOn == true)
+        #expect(service.light(F.colorLightId)?.isOn == false)
+        #expect(!service.isRoomOn(F.roomId))
+    }
+
+    @Test func roomOnStillUsesTheGroupWithTheCharger() async throws {
+        settings.value.hue.chargerPlugId = F.colorLightId
+        let service = try await startConnected()
+        defer { service.stop() }
+        #expect(!service.isRoomOn(F.roomId))
+        try await service.setRoom(F.roomId, LightPatch(on: true))
+        #expect(transport.puts.map(\.path) == ["/clip/v2/resource/grouped_light/\(F.roomGroupId)"])
+        #expect(service.isRoomOn(F.roomId))
+    }
+
+    @Test func chargerAloneLeavesNothingToTurnOff() async throws {
+        settings.value.hue.chargerPlugId = F.orphanLightId
+        let service = try await startConnected()
+        defer { service.stop() }
+        #expect(service.hasLightsToTurnOff)
+        try await service.setRoom(F.roomId, LightPatch(on: false))
+        #expect(!service.hasLightsToTurnOff)
+        #expect(service.light(F.orphanLightId)?.isOn == true)
+    }
+
     @Test func allOffFailureRestoresTheDisplay() async throws {
         let service = try await startConnected()
         defer { service.stop() }
@@ -347,6 +382,24 @@ struct DemoHueServiceTests {
         #expect(demo.light("demo-prise-chargeur")?.colorHex == nil)
         #expect(demo.light("demo-prise-chargeur")?.brightness == 100)
         #expect(demo.light("demo-lampe-bureau")?.colorHex == "#5AA9FF")
+    }
+
+    @Test func roomOffSparesTheChargerChosenInSettings() async throws {
+        let settings = SettingsStore(store: InMemoryLocalStore())
+        let demo = DemoHueService(settings: settings)
+        #expect(demo.chargerPlugId == "demo-prise-chargeur")
+        try await demo.setRoom("demo-bureau-piece", LightPatch(on: true))
+        try await demo.setRoom("demo-bureau-piece", LightPatch(on: false))
+        #expect(demo.light("demo-prise-chargeur")?.isOn == true)
+        #expect(demo.light("demo-lampe-bureau")?.isOn == false)
+        #expect(!demo.isRoomOn("demo-bureau-piece"))
+
+        settings.value.hue.chargerPlugId = "demo-lampe-bureau"
+        try await demo.setRoom("demo-bureau-piece", LightPatch(on: true))
+        try await demo.allOff()
+        #expect(demo.light("demo-lampe-bureau")?.isOn == true)
+        #expect(demo.light("demo-prise-chargeur")?.isOn == false)
+        #expect(!demo.hasLightsToTurnOff)
     }
 
     @Test func twoInstancesAreIsolated() async throws {

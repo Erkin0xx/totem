@@ -113,7 +113,7 @@ struct HomeLightsSection: View {
                 Task { try? await services.hue.allOff() }
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(!hue.lights.contains { $0.isOn })
+            .disabled(!hue.hasLightsToTurnOff)
             .accessibilityHint("Éteint toutes les lampes, sauf la prise du chargeur")
         }
         .frame(height: 56)

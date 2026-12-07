@@ -18,8 +18,16 @@ final class DemoHueService: HueService {
     private(set) var lastError: String?
 
     private let scenePresets: [HueScene.ID: [Light.ID: LightPatch]]
+    @ObservationIgnored private let settings: SettingsStore?
 
-    init() {
+    static let defaultChargerPlugId: Light.ID = "demo-prise-chargeur"
+
+    var chargerPlugId: Light.ID? {
+        settings?.value.hue.chargerPlugId ?? Self.defaultChargerPlugId
+    }
+
+    init(settings: SettingsStore? = nil) {
+        self.settings = settings
         let rooms = [
             Room(id: "demo-salon", name: "Salon", groupedLightId: "demo-salon-groupe"),
             Room(id: "demo-chambre", name: "Chambre", groupedLightId: "demo-chambre-groupe"),
@@ -101,13 +109,15 @@ final class DemoHueService: HueService {
     func setRoom(_ id: Room.ID, _ patch: LightPatch) async throws {
         guard !patch.isEmpty else { throw HueError.nothingToChange }
         guard rooms.contains(where: { $0.id == id }) else { throw HueError.roomNotFound }
+        let sparesCharger = patch.on == false
         for index in lights.indices where lights[index].roomId == id {
+            if sparesCharger, lights[index].id == chargerPlugId { continue }
             lights[index] = HueMapping.applyLightPatch(HueMapping.restricted(patch, to: lights[index]), to: lights[index])
         }
     }
 
     func allOff() async throws {
-        for index in lights.indices where lights[index].id != "demo-prise-chargeur" {
+        for index in lights.indices where lights[index].id != chargerPlugId {
             lights[index].isOn = false
         }
     }

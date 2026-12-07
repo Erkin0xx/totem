@@ -13,6 +13,8 @@ final class LiveHueService: HueService {
     private(set) var scenes: [HueScene] = []
     private(set) var lastError: String?
 
+    var chargerPlugId: Light.ID? { settings.value.hue.chargerPlugId }
+
     @ObservationIgnored private let clock: any AppClock
     @ObservationIgnored private let secrets: any SecretStore
     @ObservationIgnored private let settings: SettingsStore
@@ -263,15 +265,36 @@ final class LiveHueService: HueService {
         guard !patch.isEmpty else { throw HueError.nothingToChange }
         try ensureConfigured()
         guard let room = rooms.first(where: { $0.id == id }) else { throw HueError.roomNotFound }
-        guard let groupId = room.groupedLightId else { return }
         let members = baseLights.filter { $0.roomId == id }
+        let charger = members.first { $0.id == chargerPlugId && $0.isOn }
+        if patch.on == false, let charger {
+            // Le groupe de la pièce couperait aussi la prise du chargeur : lampe par lampe, sans elle.
+            let others = members.filter { $0.id != charger.id && $0.isOn }
+            try await sendSingles(others, patch)
+            return
+        }
+        guard let groupId = room.groupedLightId else { return }
         try await sendGroup(groupId, patch, members: members, failure: .lightsDidNotRespond)
+    }
+
+    private func sendSingles(_ targets: [Light], _ patch: LightPatch) async throws {
+        var tasks: [Task<Bool, Never>] = []
+        for light in targets {
+            let restricted = HueMapping.restricted(patch, to: light)
+            tasks.append(Task { await Self.succeeds { try await self.sendSingle(light, restricted) } })
+        }
+        var failed = false
+        for task in tasks where await !task.value { failed = true }
+        if failed {
+            report(.lightsDidNotRespond)
+            throw HueError.lightsDidNotRespond
+        }
     }
 
     func allOff() async throws {
         try ensureConfigured()
         let off = LightPatch(on: false)
-        let chargerId = settings.value.hue.chargerPlugId
+        let chargerId = chargerPlugId
         let keepOn = baseLights.first { $0.id == chargerId && $0.isOn }
         if keepOn == nil, let homeGroupId {
             try await sendGroup(homeGroupId, off, members: baseLights, failure: .lightsDidNotRespond)

@@ -7,7 +7,7 @@ enum HueServiceFactory {
     static func make(mode: ServiceMode, environment: ServiceEnvironment, settings: SettingsStore) -> any HueService {
         switch mode {
         case .live: LiveHueService(environment: environment, settings: settings)
-        case .demo: DemoHueService()
+        case .demo: DemoHueService(settings: settings)
         }
     }
 }
