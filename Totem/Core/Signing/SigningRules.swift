@@ -2,12 +2,31 @@ import Foundation
 
 /// Règles d'affichage de l'expiration du profil (compte gratuit : 7 jours).
 enum SigningRules {
-    /// Le bandeau apparaît à J-2 et reste affiché une fois le profil expiré.
+    /// Le bandeau apparaît à J-2, à l'instant près, et reste affiché une fois le profil expiré.
     static let warningInterval: TimeInterval = 2 * 86_400
 
     static func shouldWarn(expiration: Date?, now: Date) -> Bool {
         guard let expiration else { return false }
-        return expiration.timeIntervalSince(now) < warningInterval
+        return expiration.timeIntervalSince(now) <= warningInterval
+    }
+
+    /// Instants futurs où le bandeau change : début de l'alerte, chaque minuit du fuseau tant que
+    /// l'alerte dure (« demain » devient « aujourd'hui »), puis l'expiration. Prévu pour une
+    /// `TimelineView(.explicit(...))`, à recalculer quand la date d'expiration change.
+    static func bannerRefreshDates(expiration: Date?, now: Date, time: TimeContext) -> [Date] {
+        guard let expiration, expiration > now else { return [] }
+        let start = expiration.addingTimeInterval(-warningInterval)
+        var dates: [Date] = []
+        if start > now {
+            dates.append(start)
+        }
+        var midnight = time.startOfDay(max(now, start), offsetDays: 1)
+        while midnight < expiration {
+            dates.append(midnight)
+            midnight = time.startOfDay(midnight, offsetDays: 1)
+        }
+        dates.append(expiration)
+        return dates
     }
 
     static func isExpired(_ expiration: Date, now: Date) -> Bool {

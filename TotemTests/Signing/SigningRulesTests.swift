@@ -7,8 +7,8 @@ struct SigningRulesTests {
     let expiration = ProfileFixture.expiration
 
     @Test func bannerShowsFromTwoDaysBefore() {
-        #expect(!SigningRules.shouldWarn(expiration: expiration, now: expiration.addingTimeInterval(-2 * 86_400)))
-        #expect(SigningRules.shouldWarn(expiration: expiration, now: expiration.addingTimeInterval(-2 * 86_400 + 1)))
+        #expect(!SigningRules.shouldWarn(expiration: expiration, now: expiration.addingTimeInterval(-2 * 86_400 - 1)))
+        #expect(SigningRules.shouldWarn(expiration: expiration, now: expiration.addingTimeInterval(-2 * 86_400)))
         #expect(SigningRules.shouldWarn(expiration: expiration, now: expiration.addingTimeInterval(3_600)))
         #expect(!SigningRules.shouldWarn(expiration: nil, now: expiration))
     }
@@ -23,6 +23,45 @@ struct SigningRulesTests {
             == "Le profil de Totem expire mercredi 9 à 14:32. Rafraîchir dans SideStore.")
         #expect(SigningRules.bannerMessage(expiration: expiration, now: iso("2026-12-09T15:00:00+01:00"), format: format)
             == "Le profil de Totem a expiré. Rafraîchir dans SideStore.")
+    }
+
+    @Test func bannerRefreshDatesBeforeTheWarning() {
+        let dates = SigningRules.bannerRefreshDates(expiration: expiration, now: iso("2026-12-06T10:00:00+01:00"), time: .paris)
+        #expect(dates == [
+            iso("2026-12-07T14:32:00+01:00"),
+            iso("2026-12-08T00:00:00+01:00"),
+            iso("2026-12-09T00:00:00+01:00"),
+            expiration,
+        ])
+    }
+
+    @Test func bannerRefreshDatesDuringTheWarning() {
+        let dates = SigningRules.bannerRefreshDates(expiration: expiration, now: iso("2026-12-08T10:00:00+01:00"), time: .paris)
+        #expect(dates == [iso("2026-12-09T00:00:00+01:00"), expiration])
+        let lastDay = SigningRules.bannerRefreshDates(expiration: expiration, now: iso("2026-12-09T08:00:00+01:00"), time: .paris)
+        #expect(lastDay == [expiration])
+    }
+
+    @Test func bannerRefreshDatesAtMidnightExpiration() {
+        let midnight = iso("2026-12-09T00:00:00+01:00")
+        let dates = SigningRules.bannerRefreshDates(expiration: midnight, now: iso("2026-12-06T10:00:00+01:00"), time: .paris)
+        #expect(dates == [iso("2026-12-07T00:00:00+01:00"), iso("2026-12-08T00:00:00+01:00"), midnight])
+    }
+
+    @Test func bannerRefreshDatesFollowParisMidnightsAcrossDST() {
+        let dates = SigningRules.bannerRefreshDates(expiration: iso("2027-03-29T12:00:00+02:00"),
+                                                    now: iso("2027-03-27T13:00:00+01:00"), time: .paris)
+        #expect(dates == [
+            iso("2027-03-28T00:00:00+01:00"),
+            iso("2027-03-29T00:00:00+02:00"),
+            iso("2027-03-29T12:00:00+02:00"),
+        ])
+    }
+
+    @Test func noRefreshDatesWithoutExpirationOrOnceExpired() {
+        #expect(SigningRules.bannerRefreshDates(expiration: nil, now: expiration, time: .paris).isEmpty)
+        #expect(SigningRules.bannerRefreshDates(expiration: expiration, now: expiration, time: .paris).isEmpty)
+        #expect(SigningRules.bannerRefreshDates(expiration: expiration, now: expiration.addingTimeInterval(60), time: .paris).isEmpty)
     }
 
     @Test func expirationText() {
