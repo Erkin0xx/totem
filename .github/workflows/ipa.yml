@@ -21,9 +21,8 @@ on:
 permissions:
   contents: read
 
-# Une publication à la fois : chacune repart de la source publiée par la précédente.
 concurrency:
-  group: ipa-sidestore
+  group: ipa-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -123,6 +122,10 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+    # Une publication à la fois : chacune repart de la source publiée par la précédente.
+    concurrency:
+      group: sidestore-publish
+      cancel-in-progress: false
     env:
       GH_TOKEN: ${{ secrets.SIDESTORE_RELEASE_TOKEN || github.token }}
       RELEASE_REPO: ${{ vars.SIDESTORE_RELEASE_REPO || github.repository }}
