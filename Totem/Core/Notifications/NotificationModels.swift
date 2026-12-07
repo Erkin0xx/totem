@@ -4,12 +4,11 @@ enum NtfyPriority: Int, Codable, Sendable {
     case min = 1, low, normal, high, urgent
 }
 
-/// Bouton d'action d'une notification ntfy. Volontairement sans en-têtes ni corps : tout ce
-/// qu'un bouton transporte passe en clair par ntfy.sh, aucun secret ne doit pouvoir s'y glisser.
+/// Bouton d'action d'une notification ntfy, toujours de type « view » : il ouvre une URL sur
+/// l'iPhone et ntfy n'envoie rien lui-même. Volontairement sans type « http », sans en-têtes ni
+/// corps : tout ce qu'un bouton transporte passe en clair par ntfy.sh, aucun secret ne doit
+/// pouvoir s'y glisser.
 struct NtfyAction: Hashable, Sendable {
-    enum Kind: String, Sendable { case view, http }
-
-    var kind: Kind
     var label: String
     var url: URL
     var clear: Bool = true

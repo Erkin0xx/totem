@@ -43,7 +43,7 @@ enum NotificationMessages {
             priority: .high,
             tags: ["bulb"],
             click: shortcut,
-            actions: shortcut.map { [NtfyAction(kind: .view, label: "Éteindre", url: $0)] } ?? []
+            actions: shortcut.map { [NtfyAction(label: "Éteindre", url: $0)] } ?? []
         )
     }
 
@@ -56,7 +56,7 @@ enum NotificationMessages {
             priority: .high,
             tags: ["car"],
             click: url,
-            actions: [NtfyAction(kind: .view, label: "Ouvrir Waze", url: url)]
+            actions: [NtfyAction(label: "Ouvrir Waze", url: url)]
         )
     }
 

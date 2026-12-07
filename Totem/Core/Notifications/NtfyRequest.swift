@@ -79,7 +79,7 @@ enum NtfyRequestBuilder {
             click: message.click?.absoluteString,
             // ntfy n'affiche que trois boutons.
             actions: message.actions.isEmpty ? nil : message.actions.prefix(3).map {
-                Payload.Action(action: $0.kind.rawValue, label: $0.label, url: $0.url.absoluteString, clear: $0.clear)
+                Payload.Action(action: "view", label: $0.label, url: $0.url.absoluteString, clear: $0.clear)
             }
         )
     }

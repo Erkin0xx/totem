@@ -51,7 +51,7 @@ struct NtfyRequestTests {
     @Test func publishesJSONOnTheServerRoot() throws {
         let message = NtfyMessage(title: "Lampes oubliées", body: "Salon, cuisine ; entrée", priority: .high,
                                   tags: ["bulb", "warning"], click: URL(string: "https://example.com/a?b=1&c=2"),
-                                  actions: [NtfyAction(kind: .view, label: "Éteindre, vite ; maintenant", url: URL(string: "shortcuts://run-shortcut?name=Totem%20%C3%89teindre")!)])
+                                  actions: [NtfyAction(label: "Éteindre, vite ; maintenant", url: URL(string: "shortcuts://run-shortcut?name=Totem%20%C3%89teindre")!)])
         let request = try NtfyRequestBuilder.request(for: message, topic: " totem-sujet-de-test ")
         #expect(request.httpMethod == "POST")
         #expect(request.url?.absoluteString == "https://ntfy.sh/")
@@ -88,7 +88,7 @@ struct NtfyRequestTests {
 
     @Test func atMostThreeActions() throws {
         let url = URL(string: "https://example.com")!
-        let message = NtfyMessage(title: "T", body: "B", actions: (1...5).map { NtfyAction(kind: .view, label: "\($0)", url: url) })
+        let message = NtfyMessage(title: "T", body: "B", actions: (1...5).map { NtfyAction(label: "\($0)", url: url) })
         let actions = try json(try NtfyRequestBuilder.request(for: message, topic: "totem-x"))["actions"] as? [[String: Any]]
         #expect(actions?.count == 3)
     }
@@ -169,13 +169,13 @@ struct NotificationMessagesTests {
         #expect(message.priority == .high)
         let url = "shortcuts://run-shortcut?name=Totem%20%C3%89teindre"
         #expect(message.click?.absoluteString == url)
-        #expect(message.actions == [NtfyAction(kind: .view, label: "Éteindre", url: URL(string: url)!)])
+        #expect(message.actions == [NtfyAction(label: "Éteindre", url: URL(string: url)!)])
     }
 
     @Test func forgottenLightsNeverCarriesASecret() throws {
         let message = try #require(NotificationMessages.forgottenLights([lamp("1", "Lampe", room: nil)], shortcutName: "Totem Éteindre"))
         #expect(message.body.hasSuffix("Sans pièce : Lampe"))
-        #expect(message.actions.allSatisfy { $0.kind == .view && $0.url.scheme == "shortcuts" })
+        #expect(message.actions.allSatisfy { $0.url.scheme == "shortcuts" })
         let request = try NtfyRequestBuilder.request(for: message, topic: "totem-x")
         let text = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
         #expect(!text.contains("apikey"))
