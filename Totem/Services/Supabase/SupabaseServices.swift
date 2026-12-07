@@ -1,0 +1,75 @@
+import Foundation
+
+@MainActor
+protocol SupabaseAuthService: TotemService {
+    var state: AuthState { get }
+
+    func start() async
+    func signIn(email: String, password: String) async
+    func signOut() async
+}
+
+@MainActor
+protocol RecipesService: TotemService {
+    /// Du plus récent au plus ancien.
+    var recipes: [Recipe] { get }
+    /// Dans l'ordre d'ajout.
+    var shoppingItems: [ShoppingItem] { get }
+
+    func start() async
+    func stop()
+    func refresh() async
+    func generateShoppingList(from recipe: Recipe) async throws
+    func addShoppingItem(label: String, quantity: String?) async throws
+    func setChecked(_ id: ShoppingItem.ID, _ checked: Bool) async throws
+    func deleteShoppingItem(_ id: ShoppingItem.ID) async throws
+    func clearCheckedItems() async throws
+}
+
+@MainActor
+protocol MessagesService: TotemService {
+    /// Messages visibles à l'instant présent, du plus récent au plus ancien.
+    var visibleMessages: [Message] { get }
+
+    func start() async
+    func stop()
+    func refresh() async
+}
+
+@MainActor
+protocol CommandsService: TotemService {
+    /// Commandes récentes, pour l'écran d'état.
+    var recentCommands: [RemoteCommand] { get }
+
+    func start() async
+    func stop()
+    /// Commandes `pending` reçues (au démarrage, à la reconnexion, puis en temps réel).
+    func pendingCommands() -> AsyncStream<RemoteCommand>
+    func complete(_ id: RemoteCommand.ID, status: CommandStatus, result: String?) async throws
+}
+
+@MainActor
+protocol PresenceService: TotemService {
+    var state: PresenceState { get }
+    var lastEvent: PresenceEvent? { get }
+
+    func start() async
+    func stop()
+    func transitions() -> AsyncStream<PresenceTransition>
+}
+
+/// Seule la démo sait simuler une arrivée ou un départ (bouton dans les Réglages).
+@MainActor
+protocol PresenceSimulating {
+    func simulate(_ kind: PresenceKind) async
+}
+
+/// Les services adossés à Supabase partagent un client : ils sont fabriqués ensemble.
+@MainActor
+struct SupabaseServices {
+    var auth: any SupabaseAuthService
+    var recipes: any RecipesService
+    var messages: any MessagesService
+    var commands: any CommandsService
+    var presence: any PresenceService
+}

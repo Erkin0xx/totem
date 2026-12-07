@@ -50,13 +50,15 @@ Config/                        Base.xcconfig, Signing.example.xcconfig (Signing.
 Totem/
   App/                         TotemApp, ServiceContainer, AppRouter, cycle de vie, Info.plist, Assets
   Core/
-    Clock/                     Clock, SystemClock, TestClock (dans les tests)
+    Clock/                     AppClock (nom choisi pour ne pas masquer Swift.Clock), SystemClock ; TestClock dans les tests
     Logging/                   Logger par catégorie
     Storage/                   KeychainStore, LocalStore (JSON), SettingsStore
     Format/                    formats FR (date, heure, durée, température, pourcentage), arrondi façon JS
     Time/                      ZonedTime (Europe/Paris, changements d'heure)
-    Models/                    modèles partagés (voir section 4)
-    Hue/  Weather/  Calendar/  Commands/  Kitchen/  Energy/  Signing/   règles pures par domaine
+    Models/                    types transverses (ServiceDomain, ServiceMode, HouseMode, RGBColor, Broadcast)
+    Networking/                HTTPTransport injectable
+    Hue/ Music/ Weather/ Calendar/ Kitchen/ Commands/ Presence/ Supabase/ Energy/ Notifications/
+                               modèles, réglages et règles pures de chaque domaine (docs/decisions/002)
   Services/
     Hue/  Music/  AirPlay/  Weather/  Calendar/  Contacts/  Holidays/
     Supabase/  Energy/  Notifications/  Device/  Signing/
@@ -105,11 +107,13 @@ Tous `@MainActor`, implémentés par une classe `@Observable` Live et une Démo.
 
 ## 4. Modèles principaux (`Core/Models`)
 
-`Light`, `Room`, `Zone`, `HueScene`, `LightPatch`, `LightEffect`, `LightSnapshot`, `LampPosition` · `NowPlaying`, `Playlist` · `WeatherSnapshot`, `HourForecast`, `DayForecast`, `AirQuality`, `RainNowcast` · `CalendarEvent`, `DayStatus` (rtt, cp, jtt, limoges), `Birthday`, `BinReminder` · `Recipe`, `Ingredient`, `RecipeStep`, `ShoppingItem`, `Message`, `RemoteCommand`, `CommandStatus`, `PresenceEvent`, `PresenceState` · `EnergyDay`, `EnergyPoint` · `KitchenTimer` · `HouseMode` (cinema, bonneNuit, invite) · `TotemSettings` (une struct `Codable` par section des Réglages).
+Rangés par domaine dans `Core/<Domaine>/` (décision 002). `Light`, `Room`, `Zone`, `HueScene`, `LightPatch`, `LightEffect`, `LightSnapshot`, `LampPosition` · `NowPlaying`, `Playlist` · `WeatherSnapshot`, `HourForecast`, `DayForecast`, `AirQuality`, `RainNowcast` · `CalendarEvent`, `DayStatus` (rtt, cp, jtt, limoges), `Birthday`, `BinReminder` · `Recipe`, `Ingredient`, `RecipeStep`, `ShoppingItem`, `Message`, `RemoteCommand`, `CommandStatus`, `PresenceEvent`, `PresenceState` · `EnergyDay`, `EnergyPoint` · `KitchenTimer` · `HouseMode` (cinema, bonneNuit, invite) · `TotemSettings` (une struct `Codable` par section des Réglages).
 
 Champs, bornes et défauts : ceux des résumés `docs/spec/`, adaptés (accents rétablis, `Date` au lieu de chaînes ISO).
 
 ## 5. Lots
+
+Règles de périmètre : `docs/decisions/002-socle-et-perimetres.md` (changements additifs, réglages tolérants, `isLiveAvailable`, cartes d'accueil et vues de Réglages dans le dossier du lot).
 
 Chaque lot : branche `lot/<nom>` depuis `dev`, worktree `../totem-worktrees/<nom>`, simulateur cloné `Totem-<nom>` et `-derivedDataPath` propre, pour que les builds parallèles ne se gênent pas. Le sous-agent ne modifie que son périmètre. S'il lui faut changer un fichier du socle hors de son domaine (protocole d'un autre domaine, `ServiceContainer`, `project.yml`), il s'arrête et me le signale : je fais la modification sur `dev`, il rebase.
 
@@ -119,13 +123,13 @@ Critère de fin commun à tous les lots : build sans avertissement, tests verts 
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Socle | moi | 0 | | tout ce qui n'est pas listé ailleurs, plus les squelettes (protocole, Démo, Live vide, carte d'accueil provisoire, section de Réglages provisoire) de chaque domaine | app lancée en démo sur le simulateur, 6 pages balayables, Réglages complets en squelette, thème Maison, trousseau, horloge, formats FR et ZonedTime testés |
 | 2 | Hue | sous-agent Hue | 1 | 1 | `Services/Hue/`, `Core/Hue/`, `Features/Lights/`, `Features/Plan/`, `TotemTests/Hue/` | découverte Bonjour et IP manuelle, appairage, épinglage du certificat, CLIP v2, flux d'événements (parseur SSE testé, reconnexion avec backoff), files 100 ms et 1 s avec fusion, mapping et couleurs testés avec les valeurs de `docs/spec/hue.md`, accueil (pièces, scènes, tout éteindre), page Plan et mode « Placer les lampes » |
-| 3 | Son | sous-agent Son | 1 | 1 | `Services/Music/`, `Services/AirPlay/`, `Features/Music/`, `TotemTests/Music/` | volume `MPVolumeView` (contournement isolé dans un fichier), `AVRoutePickerView` habillé, pastille Geneva par Bonjour, lecture, playlists en affiches, mode cinéma (snapshot et restauration via `HueService`), visuel de repli, démo complète dans le simulateur |
+| 3 | Son | sous-agent Son | 1 | 1 | `Services/Music/`, `Services/AirPlay/`, `Core/Music/`, `Features/Music/` (dont `CinemaModeHandler`), `TotemTests/Music/` | volume `MPVolumeView` (contournement isolé dans un fichier), `AVRoutePickerView` habillé, pastille Geneva par Bonjour, lecture, playlists en affiches, mode cinéma (snapshot et restauration via `HueService`), visuel de repli, démo complète dans le simulateur |
 | 4 | Météo et agenda | sous-agent Météo-Agenda | 1 | 1 | `Services/Weather/`, `Services/Calendar/`, `Services/Contacts/`, `Services/Holidays/`, `Core/Weather/`, `Core/Calendar/`, `Features/Weather/`, `Features/Agenda/`, `TotemTests/Weather/`, `TotemTests/Agenda/` | Open-Meteo (forecast, `minutely_15`, air-quality avec pollens), cache hors ligne avec heure, pluie dans l'heure, page Météo avec mention Open-Meteo, EventKit (agenda du jour, calendrier de sa copine en couleur, statut du jour dans le calendrier « Totem »), jours fériés, anniversaires, poubelles, tests des règles (fenêtres, fériés, changement d'heure) |
-| 6 | Supabase et cuisine | sous-agent Supabase-Cuisine | 1 | 1 | `Services/Supabase/`, `Core/Commands/`, `Core/Kitchen/`, `Features/Recipes/`, `Features/Kitchen/`, `TotemTests/Supabase/`, `TotemTests/Kitchen/`, `supabase/migrations/`, `docs/commandes-claude.md` | migration écrite (sans projet créé), connexion e-mail et mot de passe, Realtime sur les 5 tables, recettes, mode cuisine, minuteurs parallèles (son, clignotement, notification locale, ntfy via protocole), courses, commandes de Claude (liste blanche, expiration 10 min, statut et résultat) exécutées via `HouseActions`, présence tenue à jour |
+| 6 | Supabase et cuisine | sous-agent Supabase-Cuisine | 1 | 1 | `Services/Supabase/` (dont `CommandRunner`), `Core/{Commands,Kitchen,Presence,Supabase}/`, `Features/{Recipes,Kitchen,Supabase}/`, `TotemTests/Supabase/`, `TotemTests/Kitchen/`, `supabase/migrations/`, `docs/commandes-claude.md` | migration écrite (sans projet créé), connexion e-mail et mot de passe, Realtime sur les 5 tables, recettes, mode cuisine, minuteurs parallèles (son, clignotement, notification locale, ntfy via protocole), courses, commandes de Claude (liste blanche, expiration 10 min, statut et résultat) exécutées via `HouseActions`, présence tenue à jour |
 | 8 | Énergie | sous-agent Énergie | 2 | 1 | `Services/Energy/`, `Core/Energy/`, `Features/Energy/`, `TotemTests/Energy/` | routes Conso API vérifiées dans sa documentation, courbe demi-heure, kWh, coût, Pmax, comparaison J-7, mention « données de la veille », carte d'accueil et écran plein écran |
 | 9 | Signature et CI | sous-agent Signature-CI | 2 | 1 | `Services/Signing/`, `Core/Signing/`, `Features/Signing/`, `.github/workflows/`, `scripts/`, `sidestore/` | lecture de `embedded.mobileprovision` testée, date dans les Réglages, bandeau à J-2, workflow GitHub Actions (`.ipa` non signé sur push `main`) et source SideStore JSON, rien de poussé |
-| 5 | Automatisations | sous-agent Automatisations | 2 | 2, 4, 6 fusionnés | `Automations/`, `Services/Device/`, `TotemTests/Automations/` | moteur à la minute sur horloge injectée, lumière du matin, luminosité selon le soleil, écran noir en absence, batterie et prise Hue (alerte si injoignable), écran toujours allumé, réactions d'arrivée et de départ, lampes oubliées, pense-bête ; tests jours fériés, statuts, week-end, changement d'heure |
-| 7 | Notifications et écrans dédiés | sous-agent Écrans | 2 | 3, 6 fusionnés | `Services/Notifications/`, `Features/Standby/`, `Features/GoodNight/`, `Features/Guest/`, `Features/WifiQR/`, `Features/Waze/`, `TotemTests/Notifications/`, `docs/raccourcis.md` | ntfy (Title, Priority, Tags, Click, Actions), notifications locales, Veille après N min, Bonne nuit en étapes, Invité avec sortie par code, QR du Wi-Fi par Core Image, boutons Waze, recette des raccourcis iPhone |
+| 5 | Automatisations | sous-agent Automatisations | 2 | 2, 4, 6 fusionnés | `Automations/`, `Services/Device/`, `Features/Automations/`, `TotemTests/Automations/` | moteur à la minute sur horloge injectée, lumière du matin, luminosité selon le soleil, écran noir en absence, batterie et prise Hue (alerte si injoignable), écran toujours allumé, réactions d'arrivée et de départ, lampes oubliées, pense-bête ; tests jours fériés, statuts, week-end, changement d'heure |
+| 7 | Notifications et écrans dédiés | sous-agent Écrans | 2 | 3, 6 fusionnés | `Services/Notifications/`, `Core/Notifications/`, `Features/{Standby,GoodNight,Guest,WifiQR,Waze,Notifications}/`, `TotemTests/Notifications/`, `docs/raccourcis.md` | ntfy (Title, Priority, Tags, Click, Actions), notifications locales, Veille après N min, Bonne nuit en étapes, Invité avec sortie par code, QR du Wi-Fi par Core Image, boutons Waze, recette des raccourcis iPhone |
 
 Vague 1 : 4 lots en parallèle (2, 3, 4, 6). Vague 2 : 8 et 9 tout de suite, 5 et 7 dès que leurs dépendances sont fusionnées. Je limite à 4 builds simultanés pour ne pas saturer le Mac. Après chaque lot : un sous-agent de revue distinct (lecture au regard du CDC et de `CLAUDE.md`, build et tests relancés, liste d'écarts), correction par le sous-agent du lot, fusion par moi.
 
@@ -135,7 +139,7 @@ Le mode Bonne nuit et le mode Invité (lot 7) et le mode cinéma (lot 3) s'enreg
 
 | Lot | Sous-agent | État | Branche | Fusionnée dans `dev` |
 | --- | --- | --- | --- | --- |
-| 1 Socle | moi | à faire | `dev` | sans objet |
+| 1 Socle | moi | fait (build sans avertissement, 34 tests verts) | `dev` | sans objet |
 | 2 Hue | Hue | à faire | `lot/hue` | non |
 | 3 Son | Son | à faire | `lot/son` | non |
 | 4 Météo et agenda | Météo-Agenda | à faire | `lot/meteo-agenda` | non |

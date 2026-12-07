@@ -1,0 +1,100 @@
+name: Totem
+options:
+  bundleIdPrefix: fr.piegelin
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  developmentLanguage: fr
+  groupSortPosition: top
+
+packages:
+  Supabase:
+    url: https://github.com/supabase/supabase-swift
+    exactVersion: 2.55.8
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: "NO"
+    GCC_TREAT_WARNINGS_AS_ERRORS: "NO"
+    TARGETED_DEVICE_FAMILY: "2"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: "YES"
+    DEAD_CODE_STRIPPING: "YES"
+    LOCALIZATION_PREFERS_STRING_CATALOGS: "YES"
+
+targets:
+  Totem:
+    type: application
+    platform: iOS
+    sources:
+      - path: Totem
+        excludes:
+          - "**/*.md"
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    settings:
+      base:
+        PRODUCT_NAME: Totem
+        INFOPLIST_FILE: Totem/App/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SUPPORTS_MACCATALYST: "NO"
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: "NO"
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: "NO"
+    info:
+      path: Totem/App/Info.plist
+      properties:
+        CFBundleDisplayName: Totem
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: fr
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UIApplicationSupportsIndirectInputEvents: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSLocalNetworkUsageDescription: "Totem cherche le pont Hue et le Mac relié à l'enceinte sur le réseau de la maison."
+        NSBonjourServices:
+          - _hue._tcp
+          - _airplay._tcp
+          - _raop._tcp
+        NSAppleMusicUsageDescription: "Totem pilote la lecture de l'app Musique et affiche vos playlists."
+        NSCalendarsFullAccessUsageDescription: "Totem affiche votre agenda et pose vos statuts du jour (RTT, CP, JTT, Limoges)."
+        NSContactsUsageDescription: "Totem affiche les prochains anniversaires de vos contacts."
+    dependencies:
+      - package: Supabase
+        product: Supabase
+
+  TotemTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: TotemTests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Totem.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Totem
+        BUNDLE_LOADER: $(TEST_HOST)
+    dependencies:
+      - target: Totem
+
+schemes:
+  Totem:
+    build:
+      targets:
+        Totem: all
+        TotemTests: [test]
+    test:
+      targets:
+        - TotemTests
+      gatherCoverageData: false
+    run:
+      config: Debug

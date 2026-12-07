@@ -1,0 +1,88 @@
+import Foundation
+
+enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case home, plan, music, recipes, weather, sport
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .home: "Accueil"
+        case .plan: "Plan"
+        case .music: "Musique"
+        case .recipes: "Recettes"
+        case .weather: "Météo"
+        case .sport: "Sport"
+        }
+    }
+}
+
+/// Écrans dédiés, ouverts en plein écran par-dessus les pages.
+enum Screen: Identifiable, Hashable, Sendable {
+    case settings
+    case standby
+    case goodNight
+    case guest
+    case cooking(Recipe.ID)
+    case wifiQR
+    case energy
+
+    var id: String {
+        switch self {
+        case .settings: "settings"
+        case .standby: "standby"
+        case .goodNight: "goodNight"
+        case .guest: "guest"
+        case .cooking(let id): "cooking-\(id.uuidString)"
+        case .wifiQR: "wifiQR"
+        case .energy: "energy"
+        }
+    }
+
+    /// Écran noir d'absence > Bonne nuit > Invité > Veille > écrans ouverts à la main.
+    var priority: Int {
+        switch self {
+        case .goodNight: 4
+        case .guest: 3
+        case .standby: 2
+        case .settings, .cooking, .wifiQR, .energy: 1
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class AppRouter {
+    var page: Page? = .home
+    private(set) var screen: Screen?
+    /// Écran noir quand la maison est vide ; passe au-dessus de tout, levé à l'arrivée ou au toucher.
+    var isBlackout = false
+    private(set) var lastInteraction: Date
+
+    init(now: Date = Date()) {
+        lastInteraction = now
+    }
+
+    /// Ouvre un écran sauf si un écran plus prioritaire est déjà affiché.
+    @discardableResult
+    func present(_ target: Screen) -> Bool {
+        if let screen, screen.priority > target.priority { return false }
+        screen = target
+        return true
+    }
+
+    func dismiss(_ target: Screen? = nil) {
+        guard let current = screen else { return }
+        if let target, target != current { return }
+        screen = nil
+    }
+
+    func show(_ page: Page) {
+        screen = nil
+        self.page = page
+    }
+
+    func noteInteraction(at date: Date) {
+        lastInteraction = date
+    }
+}

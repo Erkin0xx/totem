@@ -1,0 +1,201 @@
+import Foundation
+
+/// Conteneur des services. Un domaine se reconstruit quand on bascule entre Réel et Démo.
+@MainActor
+@Observable
+final class AppServices {
+    let environment: ServiceEnvironment
+    let settings: SettingsStore
+    let router: AppRouter
+    let modes = ModeController()
+
+    private(set) var hue: any HueService
+    private(set) var music: any MusicService
+    private(set) var airplay: any AirPlayMonitor
+    private(set) var weather: any WeatherService
+    private(set) var calendar: any CalendarService
+    private(set) var contacts: any ContactsService
+    private(set) var holidays: any HolidayService
+    private(set) var supabase: SupabaseServices
+    private(set) var energy: any EnergyService
+    private(set) var notifier: any NotifierService
+    private(set) var localNotifications: any LocalNotificationService
+    private(set) var device: any DeviceService
+    private(set) var signing: any SigningService
+
+    @ObservationIgnored private(set) var house: HouseController!
+    @ObservationIgnored private var commandRunner: CommandRunner?
+    @ObservationIgnored private var automations: AutomationEngine?
+    @ObservationIgnored private var isStarted = false
+
+    var theme: Theme { Theme.resolve(settings.value.style.themeId) }
+
+    init(environment: ServiceEnvironment) {
+        self.environment = environment
+        let settings = SettingsStore(store: environment.store)
+        self.settings = settings
+        router = AppRouter(now: environment.clock.now)
+
+        func mode(_ domain: ServiceDomain) -> ServiceMode {
+            Self.effectiveMode(domain, settings: settings, environment: environment)
+        }
+        hue = HueServiceFactory.make(mode: mode(.hue), environment: environment, settings: settings)
+        music = MusicServiceFactory.make(mode: mode(.music), environment: environment, settings: settings)
+        airplay = AirPlayMonitorFactory.make(mode: mode(.airplay), environment: environment, settings: settings)
+        weather = WeatherServiceFactory.make(mode: mode(.weather), environment: environment, settings: settings)
+        calendar = CalendarServiceFactory.make(mode: mode(.calendar), environment: environment, settings: settings)
+        contacts = ContactsServiceFactory.make(mode: mode(.contacts), environment: environment, settings: settings)
+        holidays = HolidayServiceFactory.make(mode: mode(.holidays), environment: environment, settings: settings)
+        supabase = SupabaseServicesFactory.make(mode: mode(.supabase), environment: environment, settings: settings)
+        energy = EnergyServiceFactory.make(mode: mode(.energy), environment: environment, settings: settings)
+        notifier = NotificationServicesFactory.makeNotifier(mode: mode(.notifications), environment: environment, settings: settings)
+        localNotifications = NotificationServicesFactory.makeLocal(mode: mode(.notifications), environment: environment, settings: settings)
+        device = DeviceServiceFactory.make(mode: mode(.device), environment: environment, settings: settings)
+        signing = SigningServiceFactory.make(mode: mode(.signing), environment: environment, settings: settings)
+
+        house = HouseController(services: self)
+        modes.register(CinemaModeHandler(services: self))
+        modes.register(GoodNightModeHandler(services: self))
+        modes.register(GuestModeHandler(services: self))
+    }
+
+    // MARK: Modes Réel et Démo
+
+    static func isLiveAvailable(_ domain: ServiceDomain) -> Bool {
+        switch domain {
+        case .hue: HueServiceFactory.isLiveAvailable
+        case .music: MusicServiceFactory.isLiveAvailable
+        case .airplay: AirPlayMonitorFactory.isLiveAvailable
+        case .weather: WeatherServiceFactory.isLiveAvailable
+        case .calendar: CalendarServiceFactory.isLiveAvailable
+        case .contacts: ContactsServiceFactory.isLiveAvailable
+        case .holidays: HolidayServiceFactory.isLiveAvailable
+        case .supabase: SupabaseServicesFactory.isLiveAvailable
+        case .energy: EnergyServiceFactory.isLiveAvailable
+        case .notifications: NotificationServicesFactory.isLiveAvailable
+        case .device: DeviceServiceFactory.isLiveAvailable
+        case .signing: SigningServiceFactory.isLiveAvailable
+        }
+    }
+
+    private static func effectiveMode(_ domain: ServiceDomain, settings: SettingsStore, environment: ServiceEnvironment) -> ServiceMode {
+        guard isLiveAvailable(domain) else { return .demo }
+        return settings.value.demo.mode(for: domain, default: environment.defaultMode)
+    }
+
+    func requestedMode(for domain: ServiceDomain) -> ServiceMode {
+        settings.value.demo.mode(for: domain, default: environment.defaultMode)
+    }
+
+    func effectiveMode(for domain: ServiceDomain) -> ServiceMode {
+        Self.effectiveMode(domain, settings: settings, environment: environment)
+    }
+
+    func setMode(_ mode: ServiceMode, for domain: ServiceDomain) async {
+        let before = effectiveMode(for: domain)
+        settings.value.demo.modes[domain.rawValue] = mode
+        guard effectiveMode(for: domain) != before else { return }
+        await rebuild(domain)
+    }
+
+    /// Reconstruit un domaine, par exemple après un changement de mode ou de configuration.
+    func rebuild(_ domain: ServiceDomain) async {
+        let mode = effectiveMode(for: domain)
+        Log.app.info("Reconstruction du domaine \(domain.rawValue, privacy: .public) en mode \(mode.rawValue, privacy: .public)")
+        switch domain {
+        case .hue:
+            hue.stop()
+            hue = HueServiceFactory.make(mode: mode, environment: environment, settings: settings)
+            if isStarted { await hue.start() }
+        case .music:
+            music.stop()
+            music = MusicServiceFactory.make(mode: mode, environment: environment, settings: settings)
+            if isStarted { await music.start() }
+        case .airplay:
+            airplay.stop()
+            airplay = AirPlayMonitorFactory.make(mode: mode, environment: environment, settings: settings)
+            if isStarted { airplay.start(receiverName: settings.value.music.airplayReceiverName) }
+        case .weather:
+            weather.stop()
+            weather = WeatherServiceFactory.make(mode: mode, environment: environment, settings: settings)
+            if isStarted { await weather.start() }
+        case .calendar:
+            calendar.stop()
+            calendar = CalendarServiceFactory.make(mode: mode, environment: environment, settings: settings)
+            if isStarted { await calendar.start() }
+        case .contacts:
+            contacts = ContactsServiceFactory.make(mode: mode, environment: environment, settings: settings)
+            if isStarted { await contacts.refresh() }
+        case .holidays:
+            holidays = HolidayServiceFactory.make(mode: mode, environment: environment, settings: settings)
+        case .supabase:
+            commandRunner?.stop()
+            stopSupabase()
+            supabase = SupabaseServicesFactory.make(mode: mode, environment: environment, settings: settings)
+            if isStarted { await startSupabase() }
+        case .energy:
+            energy = EnergyServiceFactory.make(mode: mode, environment: environment, settings: settings)
+            if isStarted { await energy.refresh() }
+        case .notifications:
+            notifier = NotificationServicesFactory.makeNotifier(mode: mode, environment: environment, settings: settings)
+            localNotifications = NotificationServicesFactory.makeLocal(mode: mode, environment: environment, settings: settings)
+        case .device:
+            device.stop()
+            device = DeviceServiceFactory.make(mode: mode, environment: environment, settings: settings)
+            if isStarted { device.start() }
+        case .signing:
+            signing = SigningServiceFactory.make(mode: mode, environment: environment, settings: settings)
+        }
+    }
+
+    // MARK: Cycle de vie
+
+    func start() async {
+        guard !isStarted else { return }
+        isStarted = true
+        device.start()
+        device.setIdleTimerDisabled(true)
+        airplay.start(receiverName: settings.value.music.airplayReceiverName)
+        // Chaque `start()` rend la main vite et lance lui-même ses tâches longues (flux, reconnexions).
+        await hue.start()
+        await music.start()
+        await weather.start()
+        await calendar.start()
+        await contacts.refresh()
+        await energy.refresh()
+        await startSupabase()
+        let automations = AutomationEngine(services: self)
+        self.automations = automations
+        automations.start()
+    }
+
+    /// Retour au premier plan : relance des flux et rafraîchissement.
+    func didBecomeActive() async {
+        guard isStarted else { return }
+        device.setIdleTimerDisabled(true)
+        signing.refresh()
+        await hue.start()
+        await weather.refresh(force: false)
+        await calendar.refresh()
+        await supabase.recipes.refresh()
+        await supabase.messages.refresh()
+    }
+
+    private func startSupabase() async {
+        await supabase.auth.start()
+        await supabase.recipes.start()
+        await supabase.messages.start()
+        await supabase.commands.start()
+        await supabase.presence.start()
+        let runner = CommandRunner(commands: supabase.commands, house: house, clock: environment.clock)
+        commandRunner = runner
+        runner.start()
+    }
+
+    private func stopSupabase() {
+        supabase.recipes.stop()
+        supabase.messages.stop()
+        supabase.commands.stop()
+        supabase.presence.stop()
+    }
+}

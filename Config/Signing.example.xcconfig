@@ -1,0 +1,5 @@
+// Copier en Config/Signing.local.xcconfig (ignoré par git) et remplir.
+// L'identifiant d'équipe se lit dans Xcode > Settings > Accounts.
+DEVELOPMENT_TEAM = ABCDE12345
+// Avec un compte gratuit, un identifiant propre au compte évite les collisions.
+TOTEM_BUNDLE_ID = fr.piegelin.totem

@@ -1,0 +1,127 @@
+import SwiftUI
+
+/// Six pages balayées à l'horizontale, façon CarPlay.
+struct PagerView: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        @Bindable var router = services.router
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(Page.allCases) { page in
+                    pageView(page)
+                        .containerRelativeFrame([.horizontal, .vertical])
+                        .id(page)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $router.page)
+        .scrollIndicators(.hidden)
+        .ignoresSafeArea()
+        .overlay(alignment: .topTrailing) {
+            PageChrome()
+                .padding(.top, 16)
+                .padding(.trailing, 16)
+        }
+        .overlay(alignment: .bottom) {
+            PageIndicator(current: router.page ?? .home) { router.page = $0 }
+                .padding(.bottom, 6)
+        }
+    }
+
+    @ViewBuilder
+    private func pageView(_ page: Page) -> some View {
+        switch page {
+        case .home: HomePage()
+        case .plan: PlanPage()
+        case .music: MusicPage()
+        case .recipes: RecipesPage()
+        case .weather: WeatherPage()
+        case .sport: SportPage()
+        }
+    }
+}
+
+/// Engrenage (Réglages) et accès au profil (QR du Wi-Fi), visibles sur chaque page.
+struct PageChrome: View {
+    @Environment(AppServices.self) private var services
+
+    var body: some View {
+        HStack(spacing: 0) {
+            RoundIconButton(systemImage: "qrcode", label: "QR code du Wi-Fi") {
+                services.router.present(.wifiQR)
+            }
+            RoundIconButton(systemImage: "gearshape.fill", label: "Réglages") {
+                services.router.present(.settings)
+            }
+        }
+    }
+}
+
+private struct PageIndicator: View {
+    @Environment(\.theme) private var theme
+    let current: Page
+    let select: (Page) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Page.allCases) { page in
+                Button {
+                    select(page)
+                } label: {
+                    Capsule()
+                        .fill(page == current ? theme.colors.text : theme.colors.surface3)
+                        .frame(width: page == current ? 18 : 7, height: 7)
+                        .frame(width: 30, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(page.title)
+                .accessibilityAddTraits(page == current ? .isSelected : [])
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: current)
+    }
+}
+
+/// Mise en page commune des pages autres que l'accueil : titre à gauche, place pour l'engrenage à droite.
+struct PageScaffold<Trailing: View, Content: View>: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    var mode: ServiceMode?
+    @ViewBuilder var trailing: Trailing
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.space.section) {
+            HStack(alignment: .center, spacing: 12) {
+                Text(title)
+                    .font(TotemFont.pageTitle)
+                    .foregroundStyle(theme.colors.text)
+                    .accessibilityAddTraits(.isHeader)
+                if let mode { DemoBadgeIfNeeded(mode: mode) }
+                Spacer()
+                trailing
+                Color.clear.frame(width: 120, height: 1)
+            }
+            .frame(height: 60)
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .padding(.horizontal, theme.space.screen)
+        .padding(.top, 16)
+        .padding(.bottom, 36)
+    }
+}
+
+extension PageScaffold where Trailing == EmptyView {
+    init(title: String, mode: ServiceMode? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.mode = mode
+        trailing = EmptyView()
+        self.content = content()
+    }
+}
