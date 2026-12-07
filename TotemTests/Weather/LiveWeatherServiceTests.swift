@@ -160,6 +160,25 @@ struct LiveWeatherServiceTests {
         #expect(transport.requests.last?.url?.absoluteString.contains("latitude=45.83") == true)
     }
 
+    @Test func newPlaceNeverShowsTheOldPlaceAfterAFailure() async {
+        let place = Place()
+        let transport = StubTransport(WeatherFixtures.handler())
+        let service = makeService(transport) { place.coordinates }
+        await service.refresh(force: false)
+        #expect(service.snapshot != nil)
+
+        place.coordinates = Coordinates(latitude: 45.83, longitude: 1.26)
+        transport.respond { _ in throw HTTPError.offline }
+        await service.refresh(force: true)
+        #expect(service.snapshot == nil)
+        #expect(service.airQuality == nil)
+        #expect(service.nowcast == nil)
+        #expect(service.status == .failed(HTTPError.offline.localizedDescription))
+
+        let restarted = makeService(StubTransport { _ in throw HTTPError.offline }) { place.coordinates }
+        #expect(restarted.snapshot == nil)
+    }
+
     @Test func rainInTheHourRefreshesEveryFiveMinutes() async {
         let transport = StubTransport(WeatherFixtures.handler())
         let service = makeService(transport)

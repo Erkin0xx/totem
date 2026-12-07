@@ -73,8 +73,11 @@ final class LiveWeatherService: WeatherService {
             return
         }
         let now = clock.now
-        republish(now: now)
         let coordinates = coordinates()
+        if let forecast, forecast.coordinates != coordinates {
+            forgetPlace()
+        }
+        republish(now: now)
         if !force, let forecast, forecast.coordinates == coordinates,
            now.timeIntervalSince(forecast.fetchedAt) < Self.forecastTTL {
             return
@@ -187,6 +190,18 @@ final class LiveWeatherService: WeatherService {
     }
 
     // MARK: Publication et cache
+
+    /// Nouveau lieu : rien de l'ancien ne doit s'afficher sous son nom, même si le premier appel échoue.
+    private func forgetPlace() {
+        Log.weather.info("Lieu changé, données de l'ancien lieu oubliées")
+        forecast = nil
+        lastAirQuality = nil
+        nowcast = nil
+        lastForecastFailure = nil
+        lastNowcastFailure = nil
+        status = .idle
+        health = .loading
+    }
 
     private func republish(now: Date) {
         snapshot = forecast.map { WeatherWindow.snapshot($0, now: now, time: time) }
