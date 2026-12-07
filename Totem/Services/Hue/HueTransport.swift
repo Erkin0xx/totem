@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Security
 
 /// Accès réseau au pont, injectable pour tester sans réseau.
@@ -13,30 +14,33 @@ protocol HueTransport: Sendable {
 }
 
 /// Transport réel : `URLSession` avec épinglage du certificat (voir `HuePinning`).
-final class PinnedHueTransport: HueTransport, @unchecked Sendable {
-    private let lock = NSLock()
-    private var session: URLSession
-    private var delegate: HueTrustDelegate
+final class PinnedHueTransport: HueTransport, Sendable {
+    private struct Current: Sendable {
+        var session: URLSession
+        var delegate: HueTrustDelegate
+    }
+
+    private let current: OSAllocatedUnfairLock<Current>
 
     init() {
         let delegate = HueTrustDelegate(mode: .pinned(nil))
-        self.delegate = delegate
-        session = Self.makeSession(delegate: delegate)
+        current = OSAllocatedUnfairLock(initialState: Current(session: Self.makeSession(delegate: delegate), delegate: delegate))
     }
 
     func pin(_ fingerprint: String?) {
-        let old: URLSession = lock.withLock {
-            let old = session
-            // Nouvelle session : une connexion gardée ouverte ne doit pas survivre à un changement d'empreinte.
-            delegate = HueTrustDelegate(mode: .pinned(fingerprint))
-            session = Self.makeSession(delegate: delegate)
+        // Nouvelle session : une connexion gardée ouverte ne doit pas survivre à un changement d'empreinte.
+        let delegate = HueTrustDelegate(mode: .pinned(fingerprint))
+        let fresh = Current(session: Self.makeSession(delegate: delegate), delegate: delegate)
+        let old = current.withLock { state in
+            let old = state.session
+            state = fresh
             return old
         }
         old.finishTasksAndInvalidate()
     }
 
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (session, delegate) = lock.withLock { (self.session, self.delegate) }
+        let (session, delegate) = current.withLock { ($0.session, $0.delegate) }
         do {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else { throw HTTPError.notHTTP }
@@ -47,7 +51,7 @@ final class PinnedHueTransport: HueTransport, @unchecked Sendable {
     }
 
     func events(for request: URLRequest) -> AsyncThrowingStream<Data, any Error> {
-        let (session, delegate) = lock.withLock { (self.session, self.delegate) }
+        let (session, delegate) = current.withLock { ($0.session, $0.delegate) }
         return AsyncThrowingStream { continuation in
             let task = Task.detached {
                 do {
@@ -112,23 +116,26 @@ final class PinnedHueTransport: HueTransport, @unchecked Sendable {
 }
 
 /// Décide de la confiance accordée au certificat du pont.
-final class HueTrustDelegate: NSObject, URLSessionDelegate, @unchecked Sendable {
-    enum Mode {
+final class HueTrustDelegate: NSObject, URLSessionDelegate, Sendable {
+    enum Mode: Sendable {
         case pinned(String?)
         case capture
     }
 
+    private struct Outcome: Sendable {
+        var captured: String?
+        var rejected = false
+    }
+
     private let mode: Mode
-    private let lock = NSLock()
-    private var captured: String?
-    private var rejected = false
+    private let outcome = OSAllocatedUnfairLock(initialState: Outcome())
 
     init(mode: Mode) {
         self.mode = mode
     }
 
-    var capturedFingerprint: String? { lock.withLock { captured } }
-    var didRejectCertificate: Bool { lock.withLock { rejected } }
+    var capturedFingerprint: String? { outcome.withLock { $0.captured } }
+    var didRejectCertificate: Bool { outcome.withLock { $0.rejected } }
 
     func urlSession(
         _ session: URLSession,
@@ -147,14 +154,14 @@ final class HueTrustDelegate: NSObject, URLSessionDelegate, @unchecked Sendable 
                 completionHandler(.cancelAuthenticationChallenge, nil)
                 return
             }
-            lock.withLock { captured = presented }
+            outcome.withLock { $0.captured = presented }
             completionHandler(.useCredential, URLCredential(trust: trust))
         case .pinned(let pinned):
             switch HuePinning.decide(presented: presented, pinned: pinned) {
             case .accept:
                 completionHandler(.useCredential, URLCredential(trust: trust))
             case .reject:
-                lock.withLock { rejected = true }
+                outcome.withLock { $0.rejected = true }
                 Log.hue.error("Certificat du pont refusé : empreinte différente de celle de l'appairage")
                 completionHandler(.cancelAuthenticationChallenge, nil)
             }
