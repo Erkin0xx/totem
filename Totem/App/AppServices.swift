@@ -26,7 +26,7 @@ final class AppServices {
     @ObservationIgnored private(set) var house: HouseController!
     @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
     @ObservationIgnored private var commandRunner: CommandRunner?
-    @ObservationIgnored private var automations: AutomationEngine?
+    private(set) var automations: AutomationEngine?
     @ObservationIgnored private var standby: StandbyMonitor?
     @ObservationIgnored private var isStarted = false
 
@@ -182,6 +182,7 @@ final class AppServices {
     func didBecomeActive() async {
         guard isStarted else { return }
         device.setIdleTimerDisabled(true)
+        automations?.wake()
         signing.refresh()
         await hue.start()
         await weather.refresh(force: false)

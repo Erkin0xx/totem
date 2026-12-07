@@ -21,8 +21,6 @@ final class AutomationEngine {
     private(set) var lastTick: Date?
     private(set) var isRunning = false
 
-    /// Moteur démarré, lu par les Réglages (voir `AppServices.automationEngine`).
-    private(set) static weak var running: AutomationEngine?
 
     static let stateKey = "automations-state"
     static let journalKey = "automations-journal"
@@ -76,7 +74,6 @@ final class AutomationEngine {
     func start() {
         guard !isRunning else { return }
         isRunning = true
-        Self.running = self
         let (stream, continuation) = AsyncStream<Job>.makeStream(bufferingPolicy: .unbounded)
         jobs = continuation
         tasks.append(Task { [weak self] in
@@ -116,7 +113,6 @@ final class AutomationEngine {
         observationGeneration += 1
         jobs?.finish()
         jobs = nil
-        if Self.running === self { Self.running = nil }
         Log.automations.info("Moteur arrêté")
     }
 
@@ -476,10 +472,11 @@ final class AutomationEngine {
             log(.forgottenLights, "Lampes non vérifiées : pont Hue non relié", failure: true)
             return
         }
-        let names = ArrivalDepartureRules.forgottenLights(hue.lights, chargerId: hue.chargerPlugId).map(\.name)
-        guard !names.isEmpty else { return }
-        await send(AutomationMessages.forgottenLights(names), rule: .forgottenLights)
-        log(.forgottenLights, "Notification envoyée, encore allumées : \(names.joined(separator: ", "))")
+        let forgotten = ArrivalDepartureRules.forgottenLights(hue.lights, chargerId: hue.chargerPlugId)
+        guard let message = NotificationMessages.forgottenLights(
+            forgotten, shortcutName: host.settings.value.screens.allOffShortcutName) else { return }
+        await send(message, rule: .forgottenLights)
+        log(.forgottenLights, "Notification envoyée, encore allumées : \(forgotten.map(\.name).joined(separator: ", "))")
     }
 
     private func arrival(_ event: PresenceEvent, now: Date) async {

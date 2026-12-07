@@ -178,7 +178,9 @@ struct AutomationEngineTests {
         clock.set(iso("2026-12-07T19:02:00+01:00"))
         await engine.tick()
         #expect(host.sentTitles == ["Lampes oubliées"])
-        #expect(host.demoNotifier.recentMessages.first?.body == "Applique est encore allumée.")
+        let message = try #require(host.demoNotifier.recentMessages.first)
+        #expect(message.body.contains("Applique"))
+        #expect(message.actions.first?.url.absoluteString == "shortcuts://run-shortcut?name=Totem%20%C3%89teindre")
         clock.set(iso("2026-12-07T19:10:00+01:00"))
         await engine.tick()
         #expect(host.sentTitles == ["Lampes oubliées"])
@@ -315,7 +317,7 @@ struct AutomationEngineTests {
         #expect(!host.router.isBlackout)
     }
 
-    @Test func blackoutClosesTheStandbyScreen() async {
+    @Test func blackoutClosesStandbyAndHandOpenedScreens() async {
         let (engine, host, clock) = makeEngine(at: "2026-12-07T12:00:00+01:00")
         host.router.present(.standby)
         await host.demoPresence.simulate(.leave)
@@ -327,7 +329,13 @@ struct AutomationEngineTests {
         otherHost.router.present(.settings)
         await otherHost.demoPresence.simulate(.leave)
         await other.handle(.make(.present, .absent, at: otherClock.now))
-        #expect(otherHost.router.screen == .settings)
+        #expect(otherHost.router.screen == nil)
+
+        let (guest, guestHost, guestClock) = makeEngine(at: "2026-12-07T12:00:00+01:00")
+        guestHost.router.present(.guest)
+        await guestHost.demoPresence.simulate(.leave)
+        await guest.handle(.make(.present, .absent, at: guestClock.now))
+        #expect(guestHost.router.screen == .guest)
     }
 
     @Test func touchLiftsTheBlackoutThenItComesBack() async {
@@ -430,12 +438,7 @@ struct AutomationEngineTests {
         #expect(host.hue.isRoomOn("demo-entree") || plugId == "demo-applique")
         note()
 
-        // Le DemoHueService de dev allume encore toute la pièce, prise comprise, sur `setRoom(on: true)`.
-        // L'orchestrateur corrige `setRoom` côté Hue : retirer `withKnownIssue` après la fusion de ce correctif
-        // (sinon Swift Testing signale que le problème connu ne se produit plus).
-        withKnownIssue("setRoom(on: true) allume la prise du chargeur : correctif Hue attendu sur dev") {
-            #expect(!plugStates.contains(true))
-        }
+        #expect(!plugStates.contains(true))
     }
 
     @Test func batteryManagementOffNeverTouchesThePlug() async {
@@ -452,11 +455,9 @@ struct AutomationEngineTests {
         engine.start()
         engine.start()
         #expect(engine.isRunning)
-        #expect(AutomationEngine.running === engine)
         engine.stop()
         engine.stop()
         #expect(!engine.isRunning)
-        #expect(AutomationEngine.running == nil)
     }
 
     @Test func olderOutlookNeverReplacesANewerOne() async {

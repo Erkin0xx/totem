@@ -150,25 +150,6 @@ struct ArrivalDepartureRulesTests {
 }
 
 struct AutomationMessagesTests {
-    @Test func forgottenLightsOpensTheShortcutWithoutSecret() throws {
-        let message = AutomationMessages.forgottenLights(["Lampadaire", "Buffet"])
-        #expect(message.title == "Lampes oubliées")
-        #expect(message.body == "Encore allumées : Lampadaire, Buffet.")
-        #expect(message.priority == .high)
-        let action = try #require(message.actions.first)
-        #expect(action.kind == .view)
-        #expect(action.label == "Éteindre")
-        #expect(action.url.absoluteString == "shortcuts://run-shortcut?name=Totem%20%C3%89teindre")
-        #expect(action.url.query?.contains("token") == false)
-    }
-
-    @Test func singularAndLongLists() {
-        #expect(AutomationMessages.forgottenLights(["Chevet"]).body == "Chevet est encore allumée.")
-        let many = (1...8).map { "Lampe \($0)" }
-        #expect(AutomationMessages.forgottenLights(many).body
-            == "Encore allumées : Lampe 1, Lampe 2, Lampe 3, Lampe 4, Lampe 5 et 3 autres.")
-    }
-
     @Test func reminderAndChargeAlert() {
         let reminder = AutomationMessages.morningReminder(["Parapluie : il pleut", "Rendre le livre"])
         #expect(reminder.body == "- Parapluie : il pleut\n- Rendre le livre")

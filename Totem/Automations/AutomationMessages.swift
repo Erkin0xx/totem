@@ -1,21 +1,8 @@
 import Foundation
 
-/// Messages ntfy des automatisations. Aucun secret : le sujet ntfy est lisible de quiconque le connaît.
-///
-/// Provisoire : le lot Écrans livre la fonction commune « Lampes oubliées » ; l'orchestrateur
-/// rebranchera `forgottenLights` dessus après fusion.
+/// Messages ntfy propres aux automatisations ; « Lampes oubliées » vient de `NotificationMessages`.
+/// Aucun secret : le sujet ntfy est lisible de quiconque le connaît (décision 007).
 enum AutomationMessages {
-    /// Le bouton ouvre un raccourci iPhone qui appelle la RPC `request_all_off` avec son propre jeton.
-    static let turnOffShortcut = URL(string: "shortcuts://run-shortcut?name=Totem%20%C3%89teindre")!
-
-    static func forgottenLights(_ names: [String]) -> NtfyMessage {
-        let list = names.count > 6 ? names.prefix(5).joined(separator: ", ") + " et \(names.count - 5) autres"
-                                   : names.joined(separator: ", ")
-        let body = names.count == 1 ? "\(list) est encore allumée." : "Encore allumées : \(list)."
-        return NtfyMessage(title: "Lampes oubliées", body: body, priority: .high, tags: ["bulb"],
-                           actions: [NtfyAction(kind: .view, label: "Éteindre", url: turnOffShortcut)])
-    }
-
     static func morningReminder(_ items: [String]) -> NtfyMessage {
         NtfyMessage(title: "Pense-bête", body: items.map { "- \($0)" }.joined(separator: "\n"), tags: ["memo"])
     }

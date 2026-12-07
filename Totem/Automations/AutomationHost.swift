@@ -43,6 +43,5 @@ final class ServicesAutomationHost: AutomationHost {
 
 extension AppServices {
     /// Moteur en cours, pour les Réglages.
-    /// Provisoire : à remplacer par une propriété observable du conteneur (`automations`) quand le socle l'exposera.
-    var automationEngine: AutomationEngine? { AutomationEngine.running }
+    var automationEngine: AutomationEngine? { automations }
 }
