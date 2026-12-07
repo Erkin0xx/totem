@@ -211,12 +211,11 @@ private struct AutomationStatusSection: View {
                 }
             } else {
                 Text("Le moteur des automatisations n'est pas démarré.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.colors.textMuted)
             }
         } header: {
             Text("État")
         }
-        .frame(minHeight: 44)
     }
 
     private func screenText(engine: AutomationEngine, now: Date) -> String {
@@ -265,7 +264,7 @@ private struct AutomationJournalSection: View {
         let now = services.environment.clock.now
         Section("Dernières actions") {
             if entries.isEmpty {
-                Text("Aucune action pour l'instant.").foregroundStyle(.secondary)
+                Text("Aucune action pour l'instant.").foregroundStyle(theme.colors.textMuted)
             }
             ForEach(entries.prefix(15)) { entry in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -277,7 +276,7 @@ private struct AutomationJournalSection: View {
                         Text(entry.text)
                         Text("\(entry.rule.label) · \(format.relativeDay(entry.date, now: now)) \(format.clock(entry.date))")
                             .font(TotemFont.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.colors.textMuted)
                     }
                 }
                 .frame(minHeight: 44)
