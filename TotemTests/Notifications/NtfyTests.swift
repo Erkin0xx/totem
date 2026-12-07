@@ -106,6 +106,7 @@ struct LiveNtfyNotifierTests {
         let transport = NtfyRecordingTransport()
         let notifier = LiveNtfyNotifier(secrets: InMemorySecretStore(), http: transport)
         #expect(notifier.health == .notConfigured("Sujet ntfy à saisir dans les Réglages."))
+        #expect(!notifier.isConfigured)
         await #expect(throws: NtfyError.notConfigured) {
             try await notifier.send(NtfyMessage(title: "T", body: "B"))
         }
@@ -120,6 +121,7 @@ struct LiveNtfyNotifierTests {
         try secrets.set("totem-sujet-de-test", for: .ntfyTopic)
         notifier.reloadConfiguration()
         #expect(notifier.health == .ok)
+        #expect(notifier.isConfigured)
         try await notifier.send(NtfyMessage(title: "Minuteur terminé", body: "Riz : c'est prêt."))
         #expect(transport.requests.count == 1)
         #expect(try json(transport.requests[0])["topic"] as? String == "totem-sujet-de-test")
@@ -139,6 +141,7 @@ struct LiveNtfyNotifierTests {
     @Test func invalidTopicIsNotConfigured() {
         let notifier = LiveNtfyNotifier(secrets: InMemorySecretStore([.ntfyTopic: "sujet invalide"]), http: NtfyRecordingTransport())
         if case .notConfigured = notifier.health {} else { Issue.record("santé attendue : notConfigured") }
+        #expect(!notifier.isConfigured)
     }
 }
 

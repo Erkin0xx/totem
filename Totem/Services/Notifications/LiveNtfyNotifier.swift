@@ -22,7 +22,8 @@ final class LiveNtfyNotifier: NotifierService {
         reloadConfiguration()
     }
 
-    var isConfigured: Bool { topic != nil }
+    /// Faux aussi avec un sujet invalide : aucun envoi ne pourrait partir.
+    var isConfigured: Bool { topic.map(NtfyTopic.isValid) ?? false }
 
     func reloadConfiguration() {
         topic = secrets.string(for: .ntfyTopic)?.nonEmptyTrimmed
