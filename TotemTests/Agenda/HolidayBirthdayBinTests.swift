@@ -168,6 +168,30 @@ private struct FixedBirthdays: BirthdaySource {
     func authorization() -> ContactsAuthorization { status }
     func requestAccess() async -> Bool { status == .authorized }
     func birthdays() async throws -> [ContactBirthday] { list }
+    func changes() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+}
+
+/// Carnet modifiable de l'extérieur, qui signale ses changements comme le fait Contacts.
+private final class EditableBirthdays: BirthdaySource, @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [ContactBirthday]
+    private let stream: AsyncStream<Void>
+    private let continuation: AsyncStream<Void>.Continuation
+
+    init(_ list: [ContactBirthday]) {
+        self.list = list
+        (stream, continuation) = AsyncStream<Void>.makeStream()
+    }
+
+    func replace(with list: [ContactBirthday]) {
+        lock.withLock { self.list = list }
+        continuation.yield()
+    }
+
+    func authorization() -> ContactsAuthorization { .authorized }
+    func requestAccess() async -> Bool { true }
+    func birthdays() async throws -> [ContactBirthday] { lock.withLock { list } }
+    func changes() -> AsyncStream<Void> { stream }
 }
 
 @MainActor
@@ -187,6 +211,22 @@ struct LiveContactsServiceTests {
         let second = service.upcomingBirthdays.first
         #expect(second.map { FrenchFormat.paris.relativeDay($0.date, now: clock.now) } == "Aujourd'hui")
         #expect(second?.age == 61)
+    }
+
+    @Test func addressBookChangesAreReread() async {
+        let source = EditableBirthdays([ContactBirthday(id: "m", name: "Maman", month: 12, day: 8, year: 1965)])
+        let service = LiveContactsService(source: source, clock: clock, time: .paris)
+        await service.refresh()
+        #expect(service.upcomingBirthdays.map(\.name) == ["Maman"])
+
+        source.replace(with: [
+            ContactBirthday(id: "m", name: "Maman", month: 12, day: 8, year: 1965),
+            ContactBirthday(id: "p", name: "Papa", month: 12, day: 9, year: 1963),
+        ])
+        for _ in 0..<1000 where service.upcomingBirthdays.count < 2 {
+            await Task.yield()
+        }
+        #expect(service.upcomingBirthdays.map(\.name) == ["Maman", "Papa"])
     }
 
     @Test func deniedAccessIsReported() async {

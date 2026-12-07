@@ -10,6 +10,8 @@ protocol BirthdaySource: Sendable {
     func authorization() -> ContactsAuthorization
     func requestAccess() async -> Bool
     func birthdays() async throws -> [ContactBirthday]
+    /// Signal à chaque modification du carnet (ajout, anniversaire corrigé, synchronisation iCloud).
+    func changes() -> AsyncStream<Void>
 }
 
 struct ContactsFrameworkSource: BirthdaySource {
@@ -30,6 +32,16 @@ struct ContactsFrameworkSource: BirthdaySource {
             Log.calendar.error("Accès aux contacts refusé : \(error.localizedDescription, privacy: .public)")
             return false
         }
+    }
+
+    func changes() -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let token = NotificationCenter.default.addObserver(forName: .CNContactStoreDidChange, object: nil, queue: .main) { _ in
+            continuation.yield()
+        }
+        let observer = ObserverToken(value: token)
+        continuation.onTermination = { _ in NotificationCenter.default.removeObserver(observer.value) }
+        return stream
     }
 
     /// Parcours complet du carnet, hors du main actor.
@@ -64,6 +76,7 @@ final class LiveContactsService: ContactsService {
     private(set) var authorization: ContactsAuthorization
     private var contacts: [ContactBirthday] = []
     @ObservationIgnored private var hasAsked = false
+    @ObservationIgnored private var changesTask: Task<Void, Never>?
 
     private let source: any BirthdaySource
     private let clock: any AppClock
@@ -87,6 +100,7 @@ final class LiveContactsService: ContactsService {
     }
 
     func refresh() async {
+        observeChanges()
         authorization = source.authorization()
         switch authorization {
         case .notDetermined:
@@ -111,6 +125,17 @@ final class LiveContactsService: ContactsService {
         } catch {
             health = .unavailable("Contacts illisibles.")
             Log.calendar.error("Contacts illisibles : \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func observeChanges() {
+        guard changesTask == nil else { return }
+        let changes = source.changes()
+        changesTask = Task { [weak self] in
+            for await _ in changes {
+                guard let self else { return }
+                await self.refresh()
+            }
         }
     }
 }
