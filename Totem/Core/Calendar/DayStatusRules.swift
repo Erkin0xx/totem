@@ -49,4 +49,12 @@ enum DayStatusRules {
     static func isCovered(_ days: DateInterval, kind: DayStatusKind, by statuses: [DayStatus]) -> Bool {
         statuses.contains { $0.kind == kind && $0.interval.start <= days.start && $0.interval.end >= days.end }
     }
+
+    /// « Vendredi 11 décembre » ou « Du lundi 14 décembre au mercredi 16 décembre ».
+    static func daysText(_ interval: DateInterval, format: FrenchFormat) -> String {
+        let last = format.time.startOfDay(interval.end, offsetDays: -1)
+        guard last > interval.start else { return format.longDate(interval.start) }
+        func lower(_ text: String) -> String { text.prefix(1).lowercased() + text.dropFirst() }
+        return "Du \(lower(format.longDate(interval.start))) au \(lower(format.longDate(last)))"
+    }
 }

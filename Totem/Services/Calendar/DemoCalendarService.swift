@@ -10,9 +10,15 @@ final class DemoCalendarService: LiveCalendarService {
         let store = InMemoryEventStore(calendars: Self.calendars, events: Self.seed(now: clock.now, time: time))
         super.init(store: store, mode: .demo, clock: clock, time: time) {
             var value = settings?() ?? CalendarSettings()
-            if value.partnerCalendarId == nil { value.partnerCalendarId = Self.partnerCalendarId }
+            value.partnerCalendarId = Self.effectivePartner(value.partnerCalendarId)
             return value
         }
+    }
+
+    /// Un calendrier réel enregistré dans les Réglages n'existe pas en démo : Léa le remplace.
+    static func effectivePartner(_ id: String?) -> String {
+        guard let id, calendars.contains(where: { $0.id == id }) else { return partnerCalendarId }
+        return id
     }
 
     static let calendars = [

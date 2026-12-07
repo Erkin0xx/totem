@@ -279,6 +279,15 @@ struct DayStatusTests {
         #expect(reversed.duration == 3 * 86400)
     }
 
+    @Test func statusDaysText() {
+        let format = FrenchFormat.paris
+        let single = paris.dayInterval(containing: iso("2026-12-11T10:00:00+01:00"))
+        #expect(DayStatusRules.daysText(single, format: format) == "Vendredi 11 décembre")
+        let period = DayStatusRules.days(from: iso("2026-12-14T10:00:00+01:00"), through: iso("2026-12-16T10:00:00+01:00"),
+                                         time: paris)
+        #expect(DayStatusRules.daysText(period, format: format) == "Du lundi 14 décembre au mercredi 16 décembre")
+    }
+
     @Test func demoHasThePartnerAndAStatus() async {
         let demo = DemoCalendarService(clock: TestClock(now), time: paris)
         await demo.refresh()
