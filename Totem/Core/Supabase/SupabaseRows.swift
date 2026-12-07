@@ -23,7 +23,7 @@ struct RecipeRow: Codable, Hashable, Sendable {
             if let text = try? c.decodeIfPresent(String.self, forKey: .quantity) {
                 quantity = text
             } else if let number = try? c.decodeIfPresent(Double.self, forKey: .quantity) {
-                quantity = number.rounded() == number ? String(Int(number)) : String(number)
+                quantity = Int(exactly: number).map(String.init) ?? String(number)
             } else {
                 quantity = nil
             }
@@ -53,8 +53,16 @@ struct RecipeRow: Codable, Hashable, Sendable {
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             text = try c.decode(String.self, forKey: .text)
-            let seconds = try? c.decodeIfPresent(FlexibleDouble.self, forKey: .durationSec)
-            durationSec = seconds.flatMap { Contract.stepDurationRange.contains(Int($0.value)) ? Int($0.value) : nil }
+            // Absente ou null : pas de minuteur. Hors bornes ou illisible : la ligne est refusée,
+            // comme le refuserait le check SQL.
+            if let seconds = try c.decodeIfPresent(FlexibleDouble.self, forKey: .durationSec) {
+                guard let value = Int(exactly: seconds.value.rounded()), Contract.stepDurationRange.contains(value) else {
+                    throw DecodingError.dataCorruptedError(forKey: .durationSec, in: c, debugDescription: "Durée hors bornes")
+                }
+                durationSec = value
+            } else {
+                durationSec = nil
+            }
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -89,7 +97,11 @@ struct RecipeRow: Codable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         title = try c.decode(String.self, forKey: .title)
-        servings = Int(try c.decodeIfPresent(FlexibleDouble.self, forKey: .servings)?.value ?? 2)
+        let servingsValue = try c.decodeIfPresent(FlexibleDouble.self, forKey: .servings)?.value ?? 2
+        guard let servings = Int(exactly: servingsValue.rounded()) else {
+            throw DecodingError.dataCorruptedError(forKey: .servings, in: c, debugDescription: "Portions illisibles")
+        }
+        self.servings = servings
         ingredients = try c.decodeIfPresent([IngredientJSON].self, forKey: .ingredients) ?? []
         steps = try c.decode([StepJSON].self, forKey: .steps)
         createdAt = try c.decode(Date.self, forKey: .createdAt)

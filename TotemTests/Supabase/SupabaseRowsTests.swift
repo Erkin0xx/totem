@@ -79,13 +79,35 @@ struct SupabaseRowsTests {
         #expect(rows.map(\.id) == [UUID(uuidString: "6f1c2a10-0000-4000-8000-000000000001")!])
     }
 
-    @Test func numericQuantityAndOutOfRangeDurationAreTolerated() throws {
-        let json = Self.gratinJSON
-            .replacingOccurrences(of: #""quantity": "1 kg""#, with: #""quantity": 2"#)
-            .replacingOccurrences(of: #""durationSec": 3600"#, with: #""durationSec": 0"#)
-        let recipe = try SupabaseRowDecoding.decode(RecipeRow.self, from: Data(json.utf8)).model
-        #expect(recipe.ingredients.first?.quantity == "2")
-        #expect(recipe.steps.first?.durationSec == nil)
+    func gratin(replacing old: String, with new: String) -> Data {
+        Data(Self.gratinJSON.replacingOccurrences(of: old, with: new).utf8)
+    }
+
+    @Test func numericQuantityIsReadAsText() throws {
+        let two = try SupabaseRowDecoding.decode(RecipeRow.self, from: gratin(replacing: #""quantity": "1 kg""#, with: #""quantity": 2"#))
+        #expect(two.model.ingredients.first?.quantity == "2")
+        let huge = try SupabaseRowDecoding.decode(RecipeRow.self, from: gratin(replacing: #""quantity": "1 kg""#, with: #""quantity": 1e20"#))
+        #expect(huge.model.ingredients.first?.quantity == "1e+20")
+    }
+
+    @Test func nullDurationMeansNoTimer() throws {
+        let row = try SupabaseRowDecoding.decode(RecipeRow.self, from: gratin(replacing: #""durationSec": 3600"#, with: #""durationSec": null"#))
+        #expect(row.model.steps.first?.durationSec == nil)
+    }
+
+    @Test(arguments: [#""durationSec": 0"#, #""durationSec": 86401"#, #""durationSec": 1e20"#, #""durationSec": -1e20"#, #""durationSec": "vite""#])
+    func outOfRangeDurationRefusesTheRowWithoutCrashing(_ duration: String) throws {
+        #expect(throws: (any Error).self) {
+            try SupabaseRowDecoding.decode(RecipeRow.self, from: gratin(replacing: #""durationSec": 3600"#, with: duration))
+        }
+        let list = "[\(String(decoding: gratin(replacing: #""durationSec": 3600"#, with: duration), as: UTF8.self))]"
+        #expect(try SupabaseRowDecoding.decodeList(RecipeRow.self, from: Data(list.utf8), table: "recipes").isEmpty)
+    }
+
+    @Test func hugeServingsRefusesTheRowWithoutCrashing() {
+        #expect(throws: (any Error).self) {
+            try SupabaseRowDecoding.decode(RecipeRow.self, from: gratin(replacing: #""servings": 4"#, with: #""servings": 1e20"#))
+        }
     }
 
     @Test func shoppingItemRow() throws {

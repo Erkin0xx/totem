@@ -40,7 +40,7 @@ create table if not exists public.members (
 -- une RPC publique.
 create schema if not exists private;
 revoke all on schema private from public;
-grant usage on schema private to authenticated;
+grant usage on schema private to authenticated, service_role;
 
 create or replace function private.is_member()
 returns boolean
@@ -75,6 +75,61 @@ revoke execute on function private.set_updated_at() from public, anon, authentic
 -- ingredients : [{"name": "Pommes de terre", "quantity": "1 kg"}], quantity facultative.
 -- steps : [{"text": "Cuire au four.", "durationSec": 3600}], durationSec facultative.
 -- Les clés du JSON sont en camelCase, les colonnes en snake_case.
+--
+-- La forme du JSON est vérifiée par deux fonctions : jsonpath ne sait pas mesurer une chaîne,
+-- et les regex Postgres plafonnent la répétition à 255. Les case garantissent l'ordre des tests
+-- (jsonb_array_length et le cast numeric échoueraient sur un autre type).
+create or replace function private.recipe_ingredients_valid(p_ingredients jsonb)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when jsonb_typeof(p_ingredients) is distinct from 'array' then false
+    when jsonb_array_length(p_ingredients) > 100 then false
+    else not exists (
+      select 1
+      from jsonb_array_elements(p_ingredients) as i(item)
+      where case
+        when jsonb_typeof(i.item) <> 'object' then true
+        when jsonb_typeof(i.item -> 'name') is distinct from 'string' then true
+        else char_length(i.item ->> 'name') not between 1 and 160
+      end
+    )
+  end;
+$$;
+
+create or replace function private.recipe_steps_valid(p_steps jsonb)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when jsonb_typeof(p_steps) is distinct from 'array' then false
+    when jsonb_array_length(p_steps) not between 1 and 60 then false
+    else not exists (
+      select 1
+      from jsonb_array_elements(p_steps) as s(step)
+      where case
+        when jsonb_typeof(s.step) <> 'object' then true
+        when jsonb_typeof(s.step -> 'text') is distinct from 'string' then true
+        when char_length(s.step ->> 'text') not between 1 and 2000 then true
+        when coalesce(jsonb_typeof(s.step -> 'durationSec'), 'null') = 'null' then false
+        when jsonb_typeof(s.step -> 'durationSec') <> 'number' then true
+        else (s.step -> 'durationSec')::numeric not between 1 and 86400
+      end
+    )
+  end;
+$$;
+
+-- Les checks s'évaluent avec les droits de l'auteur de l'écriture.
+revoke execute on function private.recipe_ingredients_valid(jsonb), private.recipe_steps_valid(jsonb)
+  from public, anon, authenticated;
+grant execute on function private.recipe_ingredients_valid(jsonb), private.recipe_steps_valid(jsonb)
+  to authenticated, service_role;
+
 create table if not exists public.recipes (
   id uuid primary key default gen_random_uuid(),
   title text not null
@@ -82,17 +137,9 @@ create table if not exists public.recipes (
   servings integer not null default 2
     check (servings between 1 and 50),
   ingredients jsonb not null default '[]'::jsonb
-    check (
-      jsonb_typeof(ingredients) = 'array'
-      and jsonb_array_length(ingredients) <= 100
-      and not jsonb_path_exists(ingredients, '$[*] ? (!(exists(@.name)) || @.name.type() != "string")')
-    ),
+    check (private.recipe_ingredients_valid(ingredients)),
   steps jsonb not null default '[]'::jsonb
-    check (
-      jsonb_typeof(steps) = 'array'
-      and jsonb_array_length(steps) between 1 and 60
-      and not jsonb_path_exists(steps, '$[*] ? (!(exists(@.text)) || @.text.type() != "string")')
-    ),
+    check (private.recipe_steps_valid(steps)),
   created_at timestamptz not null default now()
 );
 
@@ -346,7 +393,7 @@ end;
 $$;
 
 revoke execute on function public.record_presence(text, text, text) from public, anon, authenticated;
-grant execute on function public.record_presence(text, text, text) to anon, authenticated;
+grant execute on function public.record_presence(text, text, text) to anon;
 
 -- Bouton « Éteindre » de la notification « Lampes oubliées », via un raccourci iPhone :
 -- aucun secret ne transite par ntfy. Renvoie l'id de la commande (la même si une demande
@@ -383,7 +430,7 @@ end;
 $$;
 
 revoke execute on function public.request_all_off(text) from public, anon, authenticated;
-grant execute on function public.request_all_off(text) to anon, authenticated;
+grant execute on function public.request_all_off(text) to anon;
 
 -- ---------------------------------------------------------------------------------------------
 -- Realtime : Totem écoute ces tables. La RLS s'applique à chaque abonné connecté.

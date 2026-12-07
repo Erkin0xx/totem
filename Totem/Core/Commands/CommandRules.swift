@@ -52,7 +52,7 @@ enum CommandRules {
         }
         let age = now.timeIntervalSince(command.createdAt)
         guard age <= maxAge + clockTolerance else {
-            return .expire("Commande expirée : reçue \(Int(age / 60)) min après sa création, limite 10 min.")
+            return .expire("Commande expirée : reçue \(Int(exactly: (age / 60).rounded(.down)) ?? 0) min après sa création, limite 10 min.")
         }
         return .execute(parsed)
     }

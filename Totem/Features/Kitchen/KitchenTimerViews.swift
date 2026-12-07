@@ -158,7 +158,7 @@ struct TimerPresetsEditor: View {
                             TextField("Nom", text: $preset.name)
                                 .font(TotemFont.body)
                             Stepper(value: Binding(
-                                get: { max(1, Int((preset.duration / 60).rounded())) },
+                                get: { min(240, max(1, Int(exactly: (preset.duration / 60).rounded()) ?? 1)) },
                                 set: { preset.duration = TimeInterval($0 * 60) }
                             ), in: 1...240) {
                                 Text(KitchenFormat.duration(preset.duration))
