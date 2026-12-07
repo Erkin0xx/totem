@@ -173,6 +173,7 @@ private struct CommandsSection: View {
 
 private struct RecentCommandRow: View {
     @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
     let command: RemoteCommand
 
     var body: some View {
@@ -204,10 +205,10 @@ private struct RecentCommandRow: View {
 
     private var color: Color {
         switch command.status {
-        case .pending: .gray
-        case .done: .green
-        case .rejected, .expired: .orange
-        case .failed: .red
+        case .pending: theme.colors.textMuted
+        case .done: theme.colors.positive
+        case .rejected, .expired: theme.colors.warning
+        case .failed: theme.colors.danger
         }
     }
 
@@ -216,7 +217,7 @@ private struct RecentCommandRow: View {
             let value = command.params[key]
             let text: String = switch value {
             case .string(let string)?: "\"\(string)\""
-            case .number(let number)?: number.rounded() == number ? String(Int(number)) : String(number)
+            case .number(let number)?: Int(exactly: number).map(String.init) ?? String(number)
             case .bool(let flag)?: flag ? "true" : "false"
             default: "..."
             }

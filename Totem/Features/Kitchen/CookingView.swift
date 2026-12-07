@@ -42,7 +42,7 @@ struct CookingView: View {
                     .foregroundStyle(theme.colors.text)
                     .lineLimit(1)
                 if let recipe {
-                    Text("\(recipe.servings) personnes")
+                    Text(KitchenFormat.count(recipe.servings, "personne"))
                         .font(TotemFont.status)
                         .foregroundStyle(theme.colors.textMuted)
                 }

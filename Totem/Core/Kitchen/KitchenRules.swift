@@ -164,9 +164,14 @@ enum KitchenFormat {
         FrenchFormat.paris.trackTime(remaining.rounded(.up))
     }
 
+    /// « 1 personne », « 4 personnes ». Le pluriel français commence à 2.
+    static func count(_ value: Int, _ singular: String, _ plural: String? = nil) -> String {
+        "\(value) \(abs(value) >= 2 ? (plural ?? singular + "s") : singular)"
+    }
+
     /// « 45 s », « 11 min », « 1 h », « 1 h 30 ».
     static func duration(_ seconds: TimeInterval) -> String {
-        let total = Int(seconds.rounded())
+        let total = Int(exactly: seconds.rounded()) ?? 0
         if total < 60 { return "\(total) s" }
         let hours = total / 3600
         let minutes = (total % 3600) / 60

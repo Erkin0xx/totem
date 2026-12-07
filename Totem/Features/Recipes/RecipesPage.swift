@@ -56,7 +56,7 @@ private struct RecipeList: View {
                                 .foregroundStyle(theme.colors.text)
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
-                            Text("\(format.relativeDay(recipe.createdAt, now: now)), \(recipe.servings) pers., \(recipe.steps.count) étapes")
+                            Text("\(format.relativeDay(recipe.createdAt, now: now)), \(recipe.servings) pers., \(KitchenFormat.count(recipe.steps.count, "étape"))")
                                 .font(TotemFont.status)
                                 .foregroundStyle(theme.colors.textMuted)
                                 .lineLimit(1)
@@ -100,7 +100,7 @@ private struct RecipeDetailCard: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
-                Text("\(recipe.servings) personnes, \(recipe.steps.count) étapes\(totalDuration)")
+                Text("\(KitchenFormat.count(recipe.servings, "personne")), \(KitchenFormat.count(recipe.steps.count, "étape"))\(totalDuration)")
                     .font(TotemFont.status)
                     .foregroundStyle(theme.colors.textMuted)
                 HStack(spacing: 10) {

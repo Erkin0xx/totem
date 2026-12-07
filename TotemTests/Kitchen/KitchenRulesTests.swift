@@ -206,5 +206,9 @@ struct KitchenTimerRulesTests {
         #expect(KitchenFormat.duration(660) == "11 min")
         #expect(KitchenFormat.duration(3600) == "1 h")
         #expect(KitchenFormat.duration(5400) == "1 h 30")
+        #expect(KitchenFormat.duration(1e20) == "0 s")
+        #expect(KitchenFormat.count(1, "personne") == "1 personne")
+        #expect(KitchenFormat.count(4, "personne") == "4 personnes")
+        #expect(KitchenFormat.count(0, "étape") == "0 étape")
     }
 }
