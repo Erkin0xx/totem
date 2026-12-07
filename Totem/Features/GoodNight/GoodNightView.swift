@@ -203,7 +203,7 @@ struct NightSummaryCard: View {
                     .font(.system(size: 20))
                     .foregroundStyle(Color(hexString: bin.colorHex) ?? theme.colors.warning)
                     .accessibilityHidden(true)
-                Text("Sortir le \(bin.label.lowercased()) ce soir")
+                Text("À sortir ce soir : \(bin.label)")
                     .font(TotemFont.bodyBold)
                     .foregroundStyle(theme.colors.text)
             }
