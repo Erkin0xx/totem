@@ -20,6 +20,12 @@ struct AirPlayNamesTests {
         #expect(!AirPlayNames.matches("A1B2C3D4E5F6@Mac Studio", receiverName: "Mac Studio Élodie"))
     }
 
+    @Test func typographicApostrophesMatchTheStraightOne() {
+        #expect(AirPlayNames.matches("A1B2C3D4E5F6@MacBook d\u{2019}Erki", receiverName: "MacBook d'Erki"))
+        #expect(AirPlayNames.matches("MacBook d'Erki", receiverName: "macbook d\u{2019}erki"))
+        #expect(AirPlayNames.receivers(from: ["MacBook d\u{2019}Erki", "A1B2C3D4E5F6@MacBook d'Erki"]).count == 1)
+    }
+
     @Test func emptyReceiverNameNeverMatches() {
         #expect(!AirPlayNames.matches("Salon", receiverName: ""))
         #expect(!AirPlayNames.isVisible("   ", among: ["Salon", "A1B2C3D4E5F6@Salon"]))

@@ -16,9 +16,18 @@ enum AirPlayNames {
 
     /// Vrai si le service annonce le Mac réglé, sans tenir compte de la casse ni des accents.
     static func matches(_ serviceName: String, receiverName: String) -> Bool {
-        let wanted = receiverName.matchKey
+        let wanted = key(receiverName)
         guard !wanted.isEmpty else { return false }
-        return displayName(serviceName).matchKey == wanted
+        return key(displayName(serviceName)) == wanted
+    }
+
+    /// Clé de comparaison : `matchKey`, apostrophes typographiques ramenées à l'apostrophe droite
+    /// (macOS nomme les Mac « MacBook d’Erki », le clavier tape souvent « d'Erki »).
+    static func key(_ name: String) -> String {
+        name.replacingOccurrences(of: "\u{2019}", with: "'")
+            .replacingOccurrences(of: "\u{2018}", with: "'")
+            .replacingOccurrences(of: "\u{02BC}", with: "'")
+            .matchKey
     }
 
     /// Noms affichés, sans doublon (un Mac s'annonce en `_airplay` et en `_raop`), triés.
@@ -27,7 +36,7 @@ enum AirPlayNames {
         var result: [String] = []
         for name in serviceNames {
             let display = displayName(name)
-            guard !display.isEmpty, seen.insert(display.matchKey).inserted else { continue }
+            guard !display.isEmpty, seen.insert(key(display)).inserted else { continue }
             result.append(display)
         }
         return result.sorted { $0.localizedStandardCompare($1) == .orderedAscending }

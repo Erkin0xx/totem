@@ -129,7 +129,7 @@ struct GenevaStatusPill: View {
             Circle()
                 .fill(visible ? theme.colors.positive : theme.colors.textMuted)
                 .frame(width: 10, height: 10)
-            Text(configured || visible ? "Geneva prête" : "Mac à régler")
+            Text(visible ? "Geneva prête" : (configured ? "Geneva absente" : "Mac à régler"))
                 .font(TotemFont.bodyBold)
                 .foregroundStyle(visible ? theme.colors.text : theme.colors.textMuted)
         }

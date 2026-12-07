@@ -46,13 +46,13 @@ struct MusicSettingsView: View {
                             Label(name, systemImage: "airplayaudio")
                                 .foregroundStyle(theme.colors.text)
                             Spacer()
-                            if name.matchKey == settings.airplayReceiverName.matchKey {
+                            if AirPlayNames.key(name) == AirPlayNames.key(settings.airplayReceiverName) {
                                 Image(systemName: "checkmark").foregroundStyle(theme.colors.accent)
                             }
                         }
                         .frame(minHeight: 44)
                     }
-                    .accessibilityAddTraits(name.matchKey == settings.airplayReceiverName.matchKey ? .isSelected : [])
+                    .accessibilityAddTraits(AirPlayNames.key(name) == AirPlayNames.key(settings.airplayReceiverName) ? .isSelected : [])
                 }
             } header: {
                 Text("Mac relié à Geneva")

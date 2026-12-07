@@ -16,7 +16,7 @@ enum VolumeRules {
         return min(1, max(0, value))
     }
 
-    /// « 42 % » sans espace insécable, pour un affichage compact.
+    /// Pourcentage entier affiché à côté du curseur (0,42 donne 42).
     static func percent(_ value: Double) -> Int {
         Int(jsRound(clamped(value) * 100))
     }
