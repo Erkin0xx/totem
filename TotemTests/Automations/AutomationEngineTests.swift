@@ -280,6 +280,18 @@ struct AutomationEngineTests {
         #expect(engine.arrivalSummary?.lines == ["Rien de neuf depuis ton départ."])
     }
 
+    @Test func arrivalSummaryStaysOutOfTheJournal() async {
+        let (engine, host, clock) = makeEngine(at: "2026-12-07T14:00:00+01:00")
+        host.stubMessages.visibleMessages = [Message(id: UUID(), text: "Code de la porte 1234", author: nil, showFrom: nil,
+                                                     expiresAt: nil, createdAt: clock.now)]
+        await host.demoPresence.simulate(.leave)
+        await engine.handle(.make(.present, .absent, at: iso("2026-12-07T13:00:00+01:00")))
+        await host.demoPresence.simulate(.arrive)
+        await engine.handle(.make(.absent, .present, at: clock.now))
+        #expect(engine.arrivalSummary?.lines.first?.contains("1234") == true)
+        #expect(!engine.journal.entries.contains { $0.text.contains("1234") })
+    }
+
     @Test func arrivalInDaylightLeavesTheLightsOff() async {
         let (engine, host, clock) = makeEngine(at: "2026-12-07T08:30:00+01:00")
         await host.demoPresence.simulate(.leave)

@@ -498,8 +498,8 @@ final class AutomationEngine {
         }
         let summary = ArrivalDepartureRules.arrivalSummary(now: now, leftAt: leftAt, messages: host.messages.visibleMessages,
                                                    events: host.calendar.events, format: FrenchFormat(time: time))
+        // Le résumé cite messages et rendez-vous : affiché dans Totem, jamais écrit dans les journaux.
         arrivalSummary = summary
-        log(.arrival, summary.lines.joined(separator: " · "))
     }
 
     private func turnOnArrivalLights(settings: AutomationSettings) async {
@@ -540,6 +540,7 @@ final class AutomationEngine {
         }
     }
 
+    /// Les textes du journal ne citent que des noms de pièces et de lampes, des heures et des pourcentages.
     private func log(_ rule: AutomationRule, _ text: String, failure: Bool = false) {
         journal.add(AutomationLogEntry(date: clock.now, rule: rule, text: text, isFailure: failure))
         if failure {
