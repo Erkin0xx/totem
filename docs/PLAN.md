@@ -142,11 +142,11 @@ Le mode Bonne nuit et le mode Invité (lot 7) et le mode cinéma (lot 3) s'enreg
 | 1 Socle | moi | fait (build sans avertissement, 34 tests verts) | `dev` | sans objet |
 | 2 Hue | Hue | livré, en relecture | `lot/hue` | non |
 | 3 Son | Son | fait, relu, 65 tests verts | `lot/son` | oui (8f44970) |
-| 4 Météo et agenda | Météo-Agenda | livré, en relecture | `lot/meteo-agenda` | non |
+| 4 Météo et agenda | Météo-Agenda | fait, relu, fusionné (226 tests verts) | `lot/meteo-agenda` | non |
 | 5 Automatisations | Automatisations | à faire | `lot/automatisations` | non |
 | 6 Supabase et cuisine | Supabase-Cuisine | fait, relu, fusionné (141 tests verts) | `lot/supabase-cuisine` | non |
 | 7 Notifications et écrans | Écrans | en cours (vague 2) | `lot/ecrans` | non |
-| 8 Énergie | Énergie | en cours (vague 2) | `lot/energie` | non |
+| 8 Énergie | Énergie | livré, en relecture | `lot/energie` | non |
 | 9 Signature et CI | Signature-CI | à faire | `lot/signature-ci` | non |
 
 Hors périmètre : V1 bis (chat), V2, backlog. Aucun push sur `main`, aucun projet Supabase créé.

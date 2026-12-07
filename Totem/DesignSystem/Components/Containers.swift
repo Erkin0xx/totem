@@ -109,7 +109,7 @@ struct ErrorNote: View {
             Spacer(minLength: 8)
             if let retry {
                 Button("Réessayer", action: retry)
-                    .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: 44))
+                    .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
             }
         }
     }
