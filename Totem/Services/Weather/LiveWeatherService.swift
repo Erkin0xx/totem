@@ -55,10 +55,14 @@ final class LiveWeatherService: WeatherService {
     func start() async {
         guard loop == nil else { return }
         let clock = self.clock
+        // La référence forte ne vit que le temps des appels, pas de l'attente : un service libéré arrête sa boucle.
         loop = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.refresh(force: false)
-                await self?.refreshNowcast()
+                do {
+                    guard let self else { return }
+                    await self.refresh(force: false)
+                    await self.refreshNowcast()
+                }
                 do { try await clock.sleep(for: Self.tick) } catch { return }
             }
         }

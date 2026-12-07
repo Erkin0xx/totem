@@ -29,7 +29,8 @@ final class DemoWeatherService: WeatherService {
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await clock.sleep(for: .seconds(60)) } catch { return }
-                self?.build()
+                guard let self else { return }
+                self.build()
             }
         }
     }

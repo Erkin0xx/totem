@@ -40,7 +40,8 @@ class LiveCalendarService: CalendarService {
             let changes = store.changes()
             changesTask = Task { [weak self] in
                 for await _ in changes {
-                    await self?.refresh()
+                    guard let self else { return }
+                    await self.refresh()
                 }
             }
         }
@@ -50,7 +51,8 @@ class LiveCalendarService: CalendarService {
             loop = Task { [weak self] in
                 while !Task.isCancelled {
                     do { try await clock.sleep(for: Self.refreshInterval) } catch { return }
-                    await self?.refresh()
+                    guard let self else { return }
+                    await self.refresh()
                 }
             }
         }
