@@ -109,9 +109,8 @@ final class DemoHueService: HueService {
     func setRoom(_ id: Room.ID, _ patch: LightPatch) async throws {
         guard !patch.isEmpty else { throw HueError.nothingToChange }
         guard rooms.contains(where: { $0.id == id }) else { throw HueError.roomNotFound }
-        let sparesCharger = patch.on == false
         for index in lights.indices where lights[index].roomId == id {
-            if sparesCharger, lights[index].id == chargerPlugId { continue }
+            if patch.on != nil, lights[index].id == chargerPlugId { continue }
             lights[index] = HueMapping.applyLightPatch(HueMapping.restricted(patch, to: lights[index]), to: lights[index])
         }
     }

@@ -14,7 +14,7 @@ Totem parle au pont Hue en CLIP v2 sur le réseau local, en HTTPS, avec le certi
    - groupes et scènes : une file globale, 300 ms entre deux groupes différents, au moins 1 s pour un même `grouped_light` ;
    - une commande en attente absorbe les suivantes du même groupe (fusion des patchs).
    C'est un écart assumé à la lettre du CDC : une file par groupe à 1 s laisserait partir plusieurs diffusions Zigbee en rafale, une file unique à 1 s rendait « Tout éteindre » lent (5 s pour 5 pièces) et ratait les 500 ms quand on touche deux pièces de suite.
-3. **La prise du chargeur n'est jamais coupée par Totem en éteignant.** `isRoomOn` l'ignore ; éteindre sa pièce passe lampe par lampe sans elle ; « Tout éteindre » choisit le plan le plus court entre pièce par pièce et lampe par lampe (`HueOffPlan`). Seule l'automatisation de charge (CDC §5.5) pilote la prise, directement.
+3. **Seule la règle de charge bascule la prise du chargeur.** `isRoomOn` l'ignore ; allumer ou éteindre sa pièce passe lampe par lampe sans elle quand le groupe la basculerait ; « Tout éteindre » choisit le plan le plus court entre pièce par pièce et lampe par lampe (`HueOffPlan`). Seule l'automatisation de charge (CDC §5.5) pilote la prise, directement.
 4. **Pas de relecture périodique.** Le flux SSE suffit ; il est relancé au retour au premier plan (relecture complète, flux ouvert avant la lecture pour ne rien perdre) et après 300 s de silence.
 
 ## Conséquences

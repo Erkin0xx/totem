@@ -272,10 +272,10 @@ final class LiveHueService: HueService {
         try ensureConfigured()
         guard let room = rooms.first(where: { $0.id == id }) else { throw HueError.roomNotFound }
         let members = baseLights.filter { $0.roomId == id }
-        let charger = members.first { $0.id == chargerPlugId && $0.isOn }
-        if patch.on == false, let charger {
-            // Le groupe de la pièce couperait aussi la prise du chargeur : lampe par lampe, sans elle.
-            let others = members.filter { $0.id != charger.id && $0.isOn }
+        if let on = patch.on, let charger = members.first(where: { $0.id == chargerPlugId }), charger.isOn != on {
+            // Le groupe de la pièce basculerait aussi la prise du chargeur, que seule la règle de charge
+            // pilote (décision 004) : lampe par lampe, sans elle.
+            let others = members.filter { $0.id != charger.id && (on || $0.isOn) }
             try await sendSingles(others, patch)
             return
         }
