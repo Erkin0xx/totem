@@ -268,7 +268,7 @@ struct LampLayoutTests {
         #expect(layout.unplaced([lamp, other]).map(\.id) == ["l", "m"])
     }
 
-    @Test func roomLabelsSitAtTheCentreOfTheirLamps() {
+    @Test func roomLabelsSitAboveTheirLamps() {
         var other = lamp
         other.id = "m"
         var layout = LampLayout()
@@ -276,7 +276,7 @@ struct LampLayoutTests {
         layout.place(other, x: 3, y: 4)
         let labels = layout.roomLabels()
         #expect(labels.count == 1)
-        #expect(labels.first?.room == "Salon" && labels.first?.x == 2 && labels.first?.y == 3)
+        #expect(labels.first == PlanRoomLabel(room: "Salon", x: 2, y: 2))
     }
 
     @Test func storageRoundTrip() throws {

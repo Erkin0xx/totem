@@ -30,6 +30,13 @@ struct LampLayout: Equatable, Sendable {
         }
     }
 
+    /// Ajoute les positions absentes, sans toucher à celles déjà enregistrées.
+    mutating func seed(_ defaults: [LampPosition]) {
+        for position in defaults where self.position(of: position.hueId) == nil {
+            positions.append(Self.normalized(position))
+        }
+    }
+
     mutating func remove(_ lightId: Light.ID) {
         positions.removeAll { $0.hueId == lightId }
     }
@@ -60,13 +67,15 @@ struct LampLayout: Equatable, Sendable {
         return center
     }
 
-    /// Centre des lampes de chaque pièce, pour écrire son nom sur le plan.
-    func roomLabels() -> [(room: String, x: Double, y: Double)] {
-        let groups = Dictionary(grouping: positions.filter { !$0.room.isEmpty }, by: \.room)
+    /// Où écrire le nom de chaque pièce : au milieu de ses lampes, à hauteur de la plus haute. Seules comptent les lampes
+    /// encore connues (`present`) : une position laissée par la démo ne s'affiche pas avec le vrai pont.
+    func roomLabels(present: Set<String>? = nil) -> [PlanRoomLabel] {
+        let shown = positions.filter { !$0.room.isEmpty && (present?.contains($0.hueId) ?? true) }
+        let groups = Dictionary(grouping: shown, by: \.room)
         return groups.map { room, members in
             let x = members.map(\.x).reduce(0, +) / Double(members.count)
-            let y = members.map(\.y).reduce(0, +) / Double(members.count)
-            return (room, x, y)
+            let y = members.map(\.y).min() ?? 0
+            return PlanRoomLabel(room: room, x: x, y: y)
         }
         .sorted { $0.room < $1.room }
     }
@@ -85,4 +94,11 @@ struct LampLayout: Equatable, Sendable {
         result.y = round2(min(bounds.upperBound, max(bounds.lowerBound, position.y.isFinite ? position.y : 0)))
         return result
     }
+}
+
+struct PlanRoomLabel: Identifiable, Hashable, Sendable {
+    var room: String
+    var x: Double
+    var y: Double
+    var id: String { room }
 }

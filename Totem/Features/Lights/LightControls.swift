@@ -1,0 +1,223 @@
+import SwiftUI
+
+/// Envoie les valeurs d'un curseur au plus toutes les 250 ms ; la dernière part au relâcher.
+@MainActor
+final class ThrottledSender {
+    var send: @MainActor (Int) -> Void = { _ in }
+    private var throttle: HueThrottle<Int>?
+
+    func call(_ value: Int, clock: any AppClock) {
+        if throttle == nil {
+            throttle = HueThrottle(interval: 0.25, clock: clock) { [weak self] value in
+                self?.send(value)
+            }
+        }
+        throttle?.call(value)
+    }
+
+    func flush() {
+        throttle?.flush()
+    }
+}
+
+/// Curseur de valeur entière relié au service par un throttle. Pendant le geste, il affiche sa propre
+/// valeur ; au relâcher il reprend celle du service (déjà à jour grâce à la réponse optimiste).
+struct ThrottledSlider: View {
+    @Environment(AppServices.self) private var services
+    let value: Int
+    let range: ClosedRange<Int>
+    var reversed = false
+    let accessibilityLabel: String
+    let send: @MainActor (Int) -> Void
+
+    @State private var draft: Double?
+    @State private var sender = ThrottledSender()
+
+    var body: some View {
+        let clock = services.environment.clock
+        sender.send = send
+        return TotemSlider(
+            value: Binding(
+                get: { draft ?? position(of: value) },
+                set: { newValue in
+                    draft = newValue
+                    sender.call(self.value(at: newValue), clock: clock)
+                }
+            ),
+            range: Double(range.lowerBound)...Double(range.upperBound),
+            accessibilityLabel: accessibilityLabel
+        ) { final in
+            sender.call(self.value(at: final), clock: clock)
+            sender.flush()
+            draft = nil
+        }
+    }
+
+    private func position(of value: Int) -> Double {
+        let clamped = min(range.upperBound, max(range.lowerBound, value))
+        return Double(reversed ? range.upperBound + range.lowerBound - clamped : clamped)
+    }
+
+    private func value(at position: Double) -> Int {
+        let rounded = Int(position.rounded())
+        return reversed ? range.upperBound + range.lowerBound - rounded : rounded
+    }
+}
+
+extension Light {
+    var statusText: String {
+        if !isReachable { return "Injoignable" }
+        guard isOn else { return "Éteinte" }
+        if let activeEffect { return activeEffect.label }
+        return supportsDimming ? "\(brightness) %" : "Allumée"
+    }
+
+    var symbolName: String {
+        if !isReachable { return "lightbulb.slash" }
+        if !supportsDimming && !supportsColor && !supportsTemperature { return isOn ? "powerplug.fill" : "powerplug" }
+        return isOn ? "lightbulb.fill" : "lightbulb"
+    }
+
+    var accessibilitySummary: String {
+        "\(name), \(statusText.lowercased())"
+    }
+}
+
+/// Réglage complet d'une lampe : allumage, luminosité, couleurs, température de blanc, effets annoncés.
+struct LampControlPanel: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
+    let lightId: Light.ID
+
+    var body: some View {
+        let hue = services.hue
+        VStack(alignment: .leading, spacing: 18) {
+            if let light = hue.light(lightId) {
+                header(light)
+                if !light.isReachable {
+                    Text("La lampe ne répond pas au pont. Vérifie qu'elle est alimentée.")
+                        .font(TotemFont.body)
+                        .foregroundStyle(theme.colors.warning)
+                }
+                if light.supportsDimming {
+                    section("Luminosité", trailing: "\(light.brightness) %") {
+                        ThrottledSlider(value: light.brightness, range: 1...100, accessibilityLabel: "Luminosité de \(light.name)") { value in
+                            send(LightPatch(on: true, brightness: value))
+                        }
+                    }
+                }
+                if light.supportsColor {
+                    section("Couleur") {
+                        HStack(spacing: 6) {
+                            ForEach(HueColor.presets) { preset in
+                                ColorSwatch(hex: preset.hex, isActive: light.isOn && light.mirek == nil && HueColor.isClose(light.colorHex, preset.hex)) {
+                                    send(LightPatch(on: true, colorHex: preset.hex))
+                                }
+                                .accessibilityLabel(preset.name)
+                            }
+                        }
+                    }
+                }
+                if light.supportsTemperature {
+                    let mirek = light.mirek ?? 370
+                    section("Blanc", trailing: light.mirek.map { "\(FrenchNumber.grouped(HueColor.kelvin(mirek: $0))) K" } ?? "") {
+                        ThrottledSlider(value: mirek, range: HueLimits.mirekMin...HueLimits.mirekMax, reversed: true,
+                                        accessibilityLabel: "Température de blanc de \(light.name)") { value in
+                            send(LightPatch(on: true, mirek: value))
+                        }
+                    }
+                }
+                if !light.effects.isEmpty {
+                    section("Effets") {
+                        effects(light)
+                    }
+                }
+                if let error = hue.lastError {
+                    Text(error)
+                        .font(TotemFont.status)
+                        .foregroundStyle(theme.colors.warning)
+                }
+            } else {
+                Text("Cette lampe n'est plus connue du pont.")
+                    .font(TotemFont.body)
+                    .foregroundStyle(theme.colors.textMuted)
+            }
+        }
+        .padding(theme.space.cardPadding)
+        .frame(width: 400, alignment: .leading)
+        .background(theme.colors.surface)
+    }
+
+    private func header(_ light: Light) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(light.name)
+                    .font(TotemFont.sectionTitle)
+                    .foregroundStyle(theme.colors.text)
+                if let room = light.roomName {
+                    Text(room)
+                        .font(TotemFont.caption)
+                        .foregroundStyle(theme.colors.textMuted)
+                }
+            }
+            Spacer(minLength: 8)
+            Toggle(isOn: Binding(get: { light.isOn }, set: { on in send(LightPatch(on: on)) })) {
+                EmptyView()
+            }
+            .toggleStyle(TotemSwitchStyle())
+            .disabled(!light.isReachable)
+            .accessibilityLabel(light.isOn ? "Éteindre \(light.name)" : "Allumer \(light.name)")
+        }
+    }
+
+    private func effects(_ light: Light) -> some View {
+        let columns = [GridItem(.adaptive(minimum: 150), spacing: 8)]
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+            ForEach(light.effects, id: \.self) { effect in
+                let active = light.activeEffect == effect
+                Button(effect.label) {
+                    Task { try? await services.hue.playEffect(effect, on: light.id) }
+                }
+                .buttonStyle(SurfaceButtonStyle(fill: active ? theme.colors.surface3 : theme.colors.surface2, minHeight: 60))
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+            if light.activeEffect != nil {
+                Button("Arrêter") {
+                    Task { try? await services.hue.stopEffect(on: light.id) }
+                }
+                .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: 60))
+            }
+        }
+    }
+
+    private func section<Content: View>(_ title: String, trailing: String = "", @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                CardLabel(title)
+                Spacer()
+                Text(trailing)
+                    .font(TotemFont.captionBold)
+                    .monospacedDigit()
+                    .foregroundStyle(theme.colors.textMuted)
+            }
+            content()
+        }
+    }
+
+    private func send(_ patch: LightPatch) {
+        let hue = services.hue
+        let id = lightId
+        Task { try? await hue.setLight(id, patch) }
+    }
+}
+
+enum FrenchNumber {
+    /// 2700 donne « 2 700 » (espace insécable fine), comme l'écrit le français.
+    static func grouped(_ value: Int) -> String {
+        value.formatted(.number.locale(Locale(identifier: "fr_FR")))
+    }
+
+    static func meters(_ value: Double) -> String {
+        "\(value.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "fr_FR")))) m"
+    }
+}

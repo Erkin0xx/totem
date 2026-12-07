@@ -162,6 +162,20 @@ final class DemoHueService: HueService {
     func pair(host: String) async throws {}
     func unpair() {}
 
+    /// Positions des lampes factices sur le plan par défaut (12 x 8 m), pour que la page Plan soit parlante en démo.
+    static let planPositions: [LampPosition] = [
+        LampPosition(hueId: "demo-applique", name: "Applique", room: "Entrée", x: 1.2, y: 1.2),
+        LampPosition(hueId: "demo-suspension", name: "Suspension", room: "Cuisine", x: 4.2, y: 1.8),
+        LampPosition(hueId: "demo-lampadaire", name: "Lampadaire", room: "Salon", x: 1.6, y: 5.2),
+        LampPosition(hueId: "demo-table", name: "Table", room: "Salon", x: 4.6, y: 4.6),
+        LampPosition(hueId: "demo-buffet", name: "Buffet", room: "Salon", x: 4.4, y: 7.0),
+        LampPosition(hueId: "demo-bureau", name: "Bureau", room: "Salon", x: 1.6, y: 7.0),
+        LampPosition(hueId: "demo-plafonnier", name: "Plafonnier", room: "Chambre", x: 9.0, y: 5.4),
+        LampPosition(hueId: "demo-chevet", name: "Chevet", room: "Chambre", x: 10.8, y: 6.9),
+        LampPosition(hueId: "demo-lampe-bureau", name: "Lampe de bureau", room: "Bureau", x: 9.4, y: 1.6),
+        LampPosition(hueId: "demo-prise-chargeur", name: "Prise chargeur", room: "Bureau", x: 11.0, y: 2.8),
+    ]
+
     /// État d'un préréglage de scène : couleur et température sont recopiées telles quelles.
     static func apply(_ patch: LightPatch, to light: Light) -> Light {
         var result = light
