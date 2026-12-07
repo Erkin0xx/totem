@@ -20,6 +20,7 @@ import re
 import sys
 import zipfile
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 APP_IN_PAYLOAD = re.compile(r"^Payload/([^/]+)\.app/Info\.plist$")
 
@@ -38,8 +39,8 @@ def read_info_plist(ipa: Path) -> dict:
             return plistlib.loads(archive.read(names[0]))
     except zipfile.BadZipFile:
         fail(f"{ipa} n'est pas une archive zip valide.")
-    except plistlib.InvalidFileException:
-        fail(f"Info.plist illisible dans {ipa}.")
+    except (plistlib.InvalidFileException, ExpatError, ValueError) as error:
+        fail(f"Info.plist illisible dans {ipa} : {error}")
     return {}
 
 
