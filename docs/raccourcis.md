@@ -3,7 +3,8 @@
 Recette pas à pas, pour quelqu'un qui n'a jamais créé d'automatisation. Elle couvre :
 
 1. l'arrivée et le départ de la maison (Wi-Fi, localisation, CarPlay), qui préviennent Totem par Supabase ;
-2. le bouton « Éteindre » de la notification « Lampes oubliées ».
+2. le bouton « Éteindre » de la notification « Lampes oubliées » ;
+3. l'Accès guidé de l'iPad, sans lequel le code du mode Invité ne protège pas grand-chose (paragraphe 9).
 
 Aucune valeur réelle dans ce document : `<projet>`, `<clé publishable>` et `<jeton>` sont à remplacer par les tiennes, sur l'iPhone seulement. Ne jamais les committer.
 
@@ -193,3 +194,26 @@ Les raccourcis sont synchronisés par iCloud : quiconque a accès à ton iPhone 
 - **Le sujet ntfy** : il permet de lire tes notifications et de t'en envoyer de fausses. Garde-le long et aléatoire (bouton « Générer un sujet aléatoire » dans Totem) ; s'il fuit, change-le dans Totem et dans l'app ntfy.
 
 En cas de doute : révoque (paragraphe 7), c'est instantané et sans effet sur le reste.
+
+## 9. Mode Invité : verrouiller vraiment l'iPad avec l'Accès guidé
+
+Le code de sortie du mode Invité (Réglages de Totem, Wi-Fi invités) ne verrouille que l'écran de Totem. Sans Accès guidé, un invité peut appuyer sur le bouton principal, ouvrir une autre app, le Centre de contrôle ou les Réglages de l'iPad. Totem rouvre bien le mode Invité s'il est relancé, mais tout ce qui est hors de Totem reste accessible. L'Accès guidé, intégré à iPadOS, enferme l'iPad dans Totem jusqu'à ce qu'on tape son propre code.
+
+Le mode Invité refuse d'ailleurs de s'ouvrir tant qu'aucun code de sortie n'est réglé.
+
+### Activer l'Accès guidé (une fois)
+
+1. Sur l'iPad : **Réglages > Accessibilité > Accès guidé**, puis active **Accès guidé**.
+2. **Réglages des codes > Définir le code d'Accès guidé** : choisis un code à six chiffres, différent du code de sortie de Totem. Laisse **Touch ID** activé si tu veux sortir avec ton doigt.
+3. Active **Raccourci d'accessibilité** : un triple-clic sur le bouton principal lancera l'Accès guidé.
+4. **Verrouillage auto** : choisis **Jamais**, sinon l'iPad se verrouille pendant le séjour et l'écran Invité disparaît derrière l'écran de verrouillage.
+
+### Avant l'arrivée des invités
+
+1. Ouvre le mode Invité dans Totem.
+2. Triple-clic sur le bouton principal, puis **Démarrer** en haut à droite. La première fois, iPadOS propose des **Options** : laisse **Toucher** activé, désactive **Boutons de volume** si tu veux garder le son de la maison sous contrôle.
+
+### Après leur départ
+
+1. Triple-clic sur le bouton principal, code d'Accès guidé (ou Touch ID), puis **Fin** en haut à gauche.
+2. Quitte le mode Invité dans Totem avec son code de sortie.
