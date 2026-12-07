@@ -4,6 +4,8 @@ enum NtfyPriority: Int, Codable, Sendable {
     case min = 1, low, normal, high, urgent
 }
 
+/// Bouton d'action d'une notification ntfy. Volontairement sans en-têtes ni corps : tout ce
+/// qu'un bouton transporte passe en clair par ntfy.sh, aucun secret ne doit pouvoir s'y glisser.
 struct NtfyAction: Hashable, Sendable {
     enum Kind: String, Sendable { case view, http }
 
@@ -35,6 +37,15 @@ struct ScreensSettings: Codable, Equatable, Sendable {
     var guestSceneIds: [String] = []
     var goodNightBedsideLightId: String?
     var wazeDestinations: [WazeDestination] = []
+    /// Nom exact du raccourci iPhone ouvert par le bouton « Éteindre » des lampes oubliées.
+    var allOffShortcutName: String = ScreensSettings.defaultAllOffShortcutName
+    /// Texte libre affiché aux invités (digicode, poubelles, numéro utile).
+    var guestInfoText: String = ""
+    /// Heure à laquelle le mode Bonne nuit se termine seul.
+    var goodNightWakeTime: WallClock = ScreensSettings.defaultWakeTime
+
+    static let defaultAllOffShortcutName = "Totem Éteindre"
+    static let defaultWakeTime = WallClock(hour: 7, minute: 0)
 
     init() {}
 
@@ -45,5 +56,8 @@ struct ScreensSettings: Codable, Equatable, Sendable {
         guestSceneIds = c.value(.guestSceneIds, default: [])
         goodNightBedsideLightId = c.value(.goodNightBedsideLightId, default: nil)
         wazeDestinations = c.value(.wazeDestinations, default: [])
+        allOffShortcutName = c.value(.allOffShortcutName, default: Self.defaultAllOffShortcutName)
+        guestInfoText = c.value(.guestInfoText, default: "")
+        goodNightWakeTime = c.value(.goodNightWakeTime, default: Self.defaultWakeTime)
     }
 }
