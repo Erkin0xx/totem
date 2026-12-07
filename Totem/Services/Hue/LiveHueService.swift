@@ -1,0 +1,567 @@
+import Foundation
+
+/// Pont Hue en local : CLIP v2, flux d'événements, cadence limitée, réponse optimiste.
+@MainActor
+@Observable
+final class LiveHueService: HueService {
+    let mode = ServiceMode.live
+    private(set) var health = ServiceHealth.loading
+    private(set) var connection = HueConnection.notConfigured
+    private(set) var lights: [Light] = []
+    private(set) var rooms: [Room] = []
+    private(set) var zones: [Zone] = []
+    private(set) var scenes: [HueScene] = []
+    private(set) var lastError: String?
+
+    @ObservationIgnored private let clock: any AppClock
+    @ObservationIgnored private let secrets: any SecretStore
+    @ObservationIgnored private let settings: SettingsStore
+    @ObservationIgnored private let transport: any HueTransport
+    @ObservationIgnored private let discovery: any HueBridgeDiscovery
+    @ObservationIgnored private let lightLane: HueCommandLane
+    @ObservationIgnored private let groupLane: HueCommandLane
+
+    @ObservationIgnored private var resources = HueResources()
+    @ObservationIgnored private var overlay = LightOverlay()
+    @ObservationIgnored private var baseLights: [Light] = []
+    @ObservationIgnored private var homeGroupId: String?
+    @ObservationIgnored private var applicationKey: String?
+    @ObservationIgnored private var loopTask: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var isWaitingToRetry = false
+    @ObservationIgnored private var errorTask: Task<Void, Never>?
+
+    static let requestTimeout: TimeInterval = 10
+    /// Le pont n'envoie rien quand rien ne bouge : au-delà de ce silence on relit tout et on rouvre le flux.
+    static let streamIdleTimeout: TimeInterval = 300
+    static let pairingWindow: TimeInterval = 30
+    static let errorDisplay: Duration = .seconds(6)
+
+    init(
+        environment: ServiceEnvironment,
+        settings: SettingsStore,
+        transport: any HueTransport = PinnedHueTransport(),
+        discovery: any HueBridgeDiscovery = BonjourBridgeDiscovery()
+    ) {
+        clock = environment.clock
+        secrets = environment.secrets
+        self.settings = settings
+        self.transport = transport
+        self.discovery = discovery
+        lightLane = HueCommandLane(minInterval: 0.1, clock: environment.clock)
+        groupLane = HueCommandLane(minInterval: 1, clock: environment.clock)
+    }
+
+    private var host: String? { settings.value.hue.bridgeHost }
+
+    // MARK: Cycle de vie
+
+    func start() async {
+        applicationKey = secrets.string(for: .hueApplicationKey)
+        guard host != nil, applicationKey != nil else {
+            connection = .notConfigured
+            health = .notConfigured("Pont Hue à relier dans les Réglages.")
+            return
+        }
+        if loopTask != nil {
+            // Retour au premier plan : on ne relance que si la boucle attend une nouvelle tentative.
+            guard isWaitingToRetry else { return }
+            loopTask?.cancel()
+        }
+        transport.pin(secrets.string(for: .hueCertificateFingerprint))
+        if connection == .notConfigured { connection = .connecting }
+        generation += 1
+        let current = generation
+        loopTask = Task { [weak self] in
+            await self?.runLoop(generation: current)
+        }
+    }
+
+    func stop() {
+        generation += 1
+        loopTask?.cancel()
+        loopTask = nil
+        isWaitingToRetry = false
+        lightLane.cancelAll()
+        groupLane.cancelAll()
+    }
+
+    private func runLoop(generation: Int) async {
+        var readFailures = 0
+        var streamFailures = 0
+        while !Task.isCancelled, generation == self.generation {
+            let delay: TimeInterval
+            do {
+                try await refreshAll(generation: generation)
+                readFailures = 0
+                setConnected()
+                let opened = clock.now
+                do {
+                    try await listen(generation: generation)
+                    Log.hue.info("Flux d'événements fermé par le pont, réouverture")
+                } catch is CancellationError {
+                    return
+                } catch {
+                    // Le flux peut tomber sans que le pont soit perdu : la relecture qui suit tranchera.
+                    Log.hue.notice("Flux d'événements interrompu : \(error.localizedDescription, privacy: .public)")
+                }
+                streamFailures = clock.now.timeIntervalSince(opened) < 5 ? streamFailures + 1 : 0
+                delay = HueBackoff.delay(afterFailures: max(1, streamFailures))
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, generation == self.generation else { return }
+                readFailures += 1
+                handleLoopError(error)
+                delay = HueBackoff.delay(afterFailures: readFailures)
+            }
+            isWaitingToRetry = true
+            do {
+                try await clock.sleep(for: .milliseconds(Int64(delay * 1000)))
+            } catch {
+                return
+            }
+            isWaitingToRetry = false
+        }
+    }
+
+    private func setConnected() {
+        if connection != .connected { Log.hue.info("Pont Hue relié") }
+        connection = .connected
+        health = .ok
+    }
+
+    private func handleLoopError(_ error: any Error) {
+        let message: String
+        switch error {
+        case HueError.certificateMismatch:
+            message = HueError.certificateMismatch.localizedDescription
+        case let error as HueRequestError where error.isUnauthorized:
+            message = HueError.keyRejected.localizedDescription
+        default:
+            message = "Pont Hue injoignable. Nouvelle tentative automatique."
+        }
+        Log.hue.error("Pont Hue indisponible : \(error.localizedDescription, privacy: .public)")
+        connection = .unreachable(message)
+        health = .unavailable(message)
+    }
+
+    // MARK: Lecture complète
+
+    private func refreshAll(generation: Int) async throws {
+        var requests: [(String, URLRequest)] = []
+        for type in HueResources.trackedTypes {
+            requests.append((type, try makeRequest("GET", "/clip/v2/resource/\(type)")))
+        }
+        let transport = self.transport
+        let results = try await withThrowingTaskGroup(of: (String, Result<[HueJSON], any Error>).self) { group in
+            for (type, request) in requests {
+                group.addTask {
+                    do {
+                        let json = try await Self.send(request, transport: transport)
+                        return (type, .success(HueEnvelope.data(json)))
+                    } catch {
+                        return (type, .failure(error))
+                    }
+                }
+            }
+            var collected: [String: Result<[HueJSON], any Error>] = [:]
+            for try await (type, result) in group { collected[type] = result }
+            return collected
+        }
+        guard generation == self.generation else { throw CancellationError() }
+        var next = HueResources()
+        for type in HueResources.trackedTypes {
+            switch results[type] {
+            case .success(let items):
+                let ignored = next.replace(type, with: items)
+                if ignored > 0 { Log.hue.warning("\(ignored) ressource(s) \(type, privacy: .public) illisible(s) ignorée(s)") }
+            case .failure(let error):
+                // Sans statut de connectivité, toutes les lampes sont considérées joignables.
+                guard type == "zigbee_connectivity" else { throw error }
+                Log.hue.warning("Connectivité des lampes illisible : \(error.localizedDescription, privacy: .public)")
+            case nil:
+                break
+            }
+        }
+        resources = next
+        publish()
+        Log.hue.info("État du pont lu : \(self.baseLights.count) lampes, \(self.rooms.count) pièces, \(self.scenes.count) scènes")
+    }
+
+    // MARK: Flux d'événements
+
+    private func listen(generation: Int) async throws {
+        var request = try makeRequest("GET", "/eventstream/clip/v2", timeout: Self.streamIdleTimeout)
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        var parser = HueSSEParser()
+        for try await chunk in transport.events(for: request) {
+            guard generation == self.generation else { throw CancellationError() }
+            var changed = false
+            for message in parser.feed(chunk) {
+                for event in HueEvent.decode(message.data) where resources.apply(event) {
+                    changed = true
+                }
+            }
+            if changed { publish() }
+        }
+    }
+
+    /// Recalcule le modèle exposé ; n'écrit que ce qui change pour épargner les vues.
+    private func publish() {
+        baseLights = HueMapping.lights(from: resources)
+        homeGroupId = HueMapping.homeGroupId(from: resources)
+        let nextRooms = HueMapping.rooms(from: resources)
+        if nextRooms != rooms { rooms = nextRooms }
+        let nextZones = HueMapping.zones(from: resources)
+        if nextZones != zones { zones = nextZones }
+        let nextScenes = HueMapping.scenes(from: resources)
+        if nextScenes != scenes { scenes = nextScenes }
+        publishLights()
+    }
+
+    private func publishLights() {
+        let shown = overlay.apply(to: baseLights)
+        if shown != lights { lights = shown }
+    }
+
+    // MARK: Commandes
+
+    func setLight(_ id: Light.ID, _ patch: LightPatch) async throws {
+        guard !patch.isEmpty else { throw HueError.nothingToChange }
+        try ensureConfigured()
+        guard let light = baseLights.first(where: { $0.id == id }) else { throw HueError.lightNotFound }
+        try HueMapping.validate(patch, for: light)
+        let sequence = overlay.push(patch, for: id)
+        publishLights()
+        do {
+            try await lightLane.run(key: "light/\(id)", patch: patch) { [weak self] merged in
+                try await self?.putLight(id, merged)
+            }
+            overlay.settle(id, sequence: sequence)
+            publishLights()
+        } catch {
+            overlay.settle(id, sequence: sequence)
+            publishLights()
+            guard !(error is CancellationError) else { throw error }
+            Log.hue.error("Commande de lampe en échec : \(error.localizedDescription, privacy: .public)")
+            let failure = HueError.lightDidNotRespond(light.name)
+            report(failure)
+            throw failure
+        }
+    }
+
+    private func putLight(_ id: Light.ID, _ patch: LightPatch) async throws {
+        guard let light = baseLights.first(where: { $0.id == id }) else { throw HueError.lightNotFound }
+        let body = try HueMapping.patchToClip(patch, for: light)
+        try await put("light", id, body)
+        resources.merge(HueMapping.expectedState(after: body), into: "light", id: id)
+        baseLights = HueMapping.lights(from: resources)
+    }
+
+    func setRoom(_ id: Room.ID, _ patch: LightPatch) async throws {
+        guard !patch.isEmpty else { throw HueError.nothingToChange }
+        try ensureConfigured()
+        guard let room = rooms.first(where: { $0.id == id }) else { throw HueError.roomNotFound }
+        guard let groupId = room.groupedLightId else { return }
+        let members = baseLights.filter { $0.roomId == id }
+        try await sendGroup(groupId, patch, members: members, failure: .lightsDidNotRespond)
+    }
+
+    func allOff() async throws {
+        try ensureConfigured()
+        let off = LightPatch(on: false)
+        let chargerId = settings.value.hue.chargerPlugId
+        let keepOn = baseLights.first { $0.id == chargerId && $0.isOn }
+        if keepOn == nil, let homeGroupId {
+            try await sendGroup(homeGroupId, off, members: baseLights, failure: .lightsDidNotRespond)
+            return
+        }
+        // Prise du chargeur allumée (ou pas de groupe maison) : on éteint pièce par pièce
+        // et, dans la pièce de la prise, lampe par lampe, pour ne pas couper la charge de l'iPad.
+        var groupCommands: [(String, [Light])] = []
+        var singles: [Light] = []
+        for room in rooms {
+            let members = baseLights.filter { $0.roomId == room.id }
+            guard members.contains(where: \.isOn) else { continue }
+            if let keepOn, members.contains(where: { $0.id == keepOn.id }) {
+                singles += members.filter { $0.id != keepOn.id && $0.isOn }
+            } else if let groupId = room.groupedLightId {
+                groupCommands.append((groupId, members))
+            } else {
+                singles += members.filter(\.isOn)
+            }
+        }
+        singles += baseLights.filter { $0.roomId == nil && $0.isOn && $0.id != keepOn?.id }
+        var tasks: [Task<Bool, Never>] = []
+        for (groupId, members) in groupCommands {
+            tasks.append(Task { await Self.succeeds { try await self.sendGroup(groupId, off, members: members, failure: nil) } })
+        }
+        for light in singles {
+            tasks.append(Task { await Self.succeeds { try await self.sendSingle(light, off) } })
+        }
+        var failed = false
+        for task in tasks where await !task.value { failed = true }
+        if failed {
+            report(.lightsDidNotRespond)
+            throw HueError.lightsDidNotRespond
+        }
+    }
+
+    /// Commande d'un `grouped_light`, avec réponse optimiste sur ses lampes.
+    private func sendGroup(_ groupId: String, _ patch: LightPatch, members: [Light], failure: HueError?) async throws {
+        let sequences = members.map { light in
+            (light.id, overlay.push(HueMapping.restricted(patch, to: light), for: light.id))
+        }
+        publishLights()
+        let memberIds = members.map(\.id)
+        do {
+            try await groupLane.run(key: "grouped_light/\(groupId)", patch: patch) { [weak self] merged in
+                try await self?.putGroup(groupId, merged, memberIds: memberIds)
+            }
+            for (id, sequence) in sequences { overlay.settle(id, sequence: sequence) }
+            publishLights()
+        } catch {
+            for (id, sequence) in sequences { overlay.settle(id, sequence: sequence) }
+            publishLights()
+            guard !(error is CancellationError) else { throw error }
+            Log.hue.error("Commande de groupe en échec : \(error.localizedDescription, privacy: .public)")
+            if let failure { report(failure) }
+            throw failure ?? error
+        }
+    }
+
+    private func putGroup(_ groupId: String, _ patch: LightPatch, memberIds: [Light.ID]) async throws {
+        try await put("grouped_light", groupId, HueMapping.groupBody(patch))
+        for id in memberIds {
+            guard let light = baseLights.first(where: { $0.id == id }) else { continue }
+            let body = HueMapping.groupBody(HueMapping.restricted(patch, to: light))
+            resources.merge(HueMapping.expectedState(after: body), into: "light", id: id)
+        }
+        baseLights = HueMapping.lights(from: resources)
+    }
+
+    private func sendSingle(_ light: Light, _ patch: LightPatch) async throws {
+        let sequence = overlay.push(patch, for: light.id)
+        publishLights()
+        defer {
+            overlay.settle(light.id, sequence: sequence)
+            publishLights()
+        }
+        try await lightLane.run(key: "light/\(light.id)", patch: patch) { [weak self] merged in
+            try await self?.putLight(light.id, merged)
+        }
+    }
+
+    func activateScene(_ id: HueScene.ID) async throws {
+        try ensureConfigured()
+        guard scenes.contains(where: { $0.id == id }) else { throw HueError.sceneNotFound }
+        do {
+            try await groupLane.run { [weak self] in
+                guard let self else { return }
+                try await self.put("scene", id, HueMapping.sceneRecallBody)
+                for (lightId, action) in HueMapping.sceneActions(id, in: self.resources) {
+                    self.resources.merge(HueMapping.expectedState(after: action), into: "light", id: lightId)
+                }
+                self.publish()
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            Log.hue.error("Scène en échec : \(error.localizedDescription, privacy: .public)")
+            report(.sceneFailed)
+            throw HueError.sceneFailed
+        }
+    }
+
+    func playEffect(_ effect: LightEffect, on lightId: Light.ID) async throws {
+        try ensureConfigured()
+        guard let light = baseLights.first(where: { $0.id == lightId }) else { throw HueError.lightNotFound }
+        guard light.effects.contains(effect) else { throw HueError.effectUnsupported }
+        try await lightCommand(light, HueMapping.effectBody(effect))
+    }
+
+    func stopEffect(on lightId: Light.ID) async throws {
+        try ensureConfigured()
+        guard let light = baseLights.first(where: { $0.id == lightId }) else { throw HueError.lightNotFound }
+        guard let active = light.activeEffect else { return }
+        try await lightCommand(light, HueMapping.stopEffectBody(timed: active.isTimed))
+    }
+
+    func blink(_ lightId: Light.ID) async throws {
+        try ensureConfigured()
+        guard let light = baseLights.first(where: { $0.id == lightId }) else { throw HueError.lightNotFound }
+        try await lightCommand(light, HueMapping.blinkBody)
+    }
+
+    private func lightCommand(_ light: Light, _ body: HueJSON) async throws {
+        do {
+            try await lightLane.run { [weak self] in
+                guard let self else { return }
+                try await self.put("light", light.id, body)
+                self.resources.merge(HueMapping.expectedState(after: body), into: "light", id: light.id)
+                self.publish()
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            Log.hue.error("Commande de lampe en échec : \(error.localizedDescription, privacy: .public)")
+            report(.lightDidNotRespond(light.name))
+            throw HueError.lightDidNotRespond(light.name)
+        }
+    }
+
+    // MARK: Instantané
+
+    func snapshot(_ lightIds: [Light.ID]) -> LightSnapshot {
+        let states = lights.filter { lightIds.contains($0.id) }.map {
+            LightState(lightId: $0.id, isOn: $0.isOn, brightness: $0.brightness, colorHex: $0.colorHex, mirek: $0.mirek)
+        }
+        return LightSnapshot(takenAt: clock.now, states: states)
+    }
+
+    func restore(_ snapshot: LightSnapshot) async throws {
+        var tasks: [Task<Bool, Never>] = []
+        for state in snapshot.states {
+            guard let light = baseLights.first(where: { $0.id == state.lightId }) else { continue }
+            var patch = LightPatch(on: state.isOn)
+            if state.isOn {
+                if light.supportsDimming { patch.brightness = state.brightness }
+                if let mirek = state.mirek, light.supportsTemperature {
+                    patch.mirek = mirek
+                } else if let hex = state.colorHex, light.supportsColor {
+                    patch.colorHex = hex
+                }
+            }
+            tasks.append(Task { await Self.succeeds { try await self.setLight(light.id, patch) } })
+        }
+        var failed = false
+        for task in tasks where await !task.value { failed = true }
+        if failed { throw HueError.lightsDidNotRespond }
+    }
+
+    // MARK: Appairage
+
+    func discoverBridges() async -> [BridgeCandidate] {
+        await discovery.discover(timeout: 4)
+    }
+
+    func pair(host rawHost: String) async throws {
+        guard let host = HueHost.normalize(rawHost), let url = URL(string: "https://\(host)/api") else {
+            throw HueError.invalidHost
+        }
+        var request = URLRequest(url: url, timeoutInterval: Self.requestTimeout)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = HuePairingResponse.requestBody.encoded()
+        let deadline = clock.now.addingTimeInterval(Self.pairingWindow)
+        Log.hue.info("Appairage avec le pont \(host, privacy: .private)")
+        while true {
+            try Task.checkCancellation()
+            let result: (data: Data, response: HTTPURLResponse, fingerprint: String?)
+            do {
+                result = try await transport.firstContact(request)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                Log.hue.error("Appairage : pont injoignable (\(error.localizedDescription, privacy: .public))")
+                throw HueError.bridgeUnreachable
+            }
+            switch HuePairingResponse.parse(result.data) {
+            case .success(let key, let clientKey):
+                guard let fingerprint = result.fingerprint else { throw HueError.certificateMismatch }
+                try finishPairing(host: host, key: key, clientKey: clientKey, fingerprint: fingerprint)
+                return
+            case .linkButtonNotPressed:
+                guard clock.now < deadline else { throw HueError.pairingButtonNotPressed }
+                try await clock.sleep(for: .seconds(1))
+            case .failure(let detail):
+                throw HueError.pairingFailed(detail)
+            }
+        }
+    }
+
+    private func finishPairing(host: String, key: String, clientKey: String?, fingerprint: String) throws {
+        stop()
+        try secrets.set(key, for: .hueApplicationKey)
+        try secrets.set(clientKey, for: .hueClientKey)
+        try secrets.set(fingerprint, for: .hueCertificateFingerprint)
+        settings.value.hue.bridgeHost = host
+        Log.hue.info("Pont Hue appairé")
+        connection = .connecting
+        health = .loading
+        Task { await self.start() }
+    }
+
+    func unpair() {
+        stop()
+        try? secrets.set(nil, for: .hueApplicationKey)
+        try? secrets.set(nil, for: .hueClientKey)
+        try? secrets.set(nil, for: .hueCertificateFingerprint)
+        transport.pin(nil)
+        applicationKey = nil
+        resources = HueResources()
+        overlay.removeAll()
+        publish()
+        connection = .notConfigured
+        health = .notConfigured("Pont Hue à relier dans les Réglages.")
+        Log.hue.info("Pont Hue oublié")
+    }
+
+    // MARK: Requêtes
+
+    private func ensureConfigured() throws {
+        guard host != nil, applicationKey != nil else { throw HueError.notConnected }
+    }
+
+    private func makeRequest(_ method: String, _ path: String, body: HueJSON? = nil, timeout: TimeInterval = requestTimeout) throws -> URLRequest {
+        guard let host, let applicationKey, let url = URL(string: "https://\(host)\(path)") else { throw HueError.notConnected }
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpMethod = method
+        request.setValue(applicationKey, forHTTPHeaderField: "hue-application-key")
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body.encoded()
+        }
+        return request
+    }
+
+    private func put(_ type: String, _ id: String, _ body: HueJSON) async throws {
+        let request = try makeRequest("PUT", "/clip/v2/resource/\(type)/\(id)", body: body)
+        _ = try await Self.send(request, transport: transport)
+    }
+
+    /// Envoie une requête et lit l'enveloppe ; un 2xx avec des erreurs est un succès partiel.
+    nonisolated private static func send(_ request: URLRequest, transport: any HueTransport) async throws -> HueJSON {
+        let (data, response) = try await transport.data(for: request)
+        let json = try? HueJSON.parse(data)
+        let errors = HueEnvelope.errors(json)
+        guard (200..<300).contains(response.statusCode) else {
+            throw HueRequestError.status(response.statusCode, HueEnvelope.summary(errors))
+        }
+        if !errors.isEmpty {
+            Log.hue.warning("Succès partiel du pont : \(HueEnvelope.summary(errors), privacy: .public)")
+        }
+        guard let json else { throw HueRequestError.unexpectedResponse }
+        return json
+    }
+
+    private static func succeeds(_ operation: @MainActor () async throws -> Void) async -> Bool {
+        do {
+            try await operation()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func report(_ error: HueError) {
+        lastError = error.localizedDescription
+        errorTask?.cancel()
+        errorTask = Task { [weak self, clock] in
+            try? await clock.sleep(for: Self.errorDisplay)
+            guard !Task.isCancelled else { return }
+            self?.lastError = nil
+        }
+    }
+}

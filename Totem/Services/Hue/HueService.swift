@@ -18,6 +18,8 @@ protocol HueService: TotemService {
     func allOff() async throws
     func activateScene(_ id: HueScene.ID) async throws
     func playEffect(_ effect: LightEffect, on lightId: Light.ID) async throws
+    /// Arrête l'effet en cours sur la lampe.
+    func stopEffect(on lightId: Light.ID) async throws
     /// Clignotement bref (alerte Hue), pour la fin d'un minuteur.
     func blink(_ lightId: Light.ID) async throws
 
@@ -40,5 +42,9 @@ extension HueService {
 
     func isRoomOn(_ roomId: Room.ID) -> Bool {
         lights(in: roomId).contains { $0.isOn }
+    }
+
+    func room(_ id: Room.ID) -> Room? {
+        rooms.first { $0.id == id }
     }
 }

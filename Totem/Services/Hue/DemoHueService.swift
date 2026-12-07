@@ -1,6 +1,7 @@
 import Foundation
 
 /// Appartement factice : salon (données de la référence), chambre, cuisine, entrée, bureau, prise du chargeur.
+/// Les commandes passent par les mêmes règles que le pont réel (`HueMapping`), conversion de couleur comprise.
 @MainActor
 @Observable
 final class DemoHueService: HueService {
@@ -9,7 +10,10 @@ final class DemoHueService: HueService {
     private(set) var connection = HueConnection.connected
     private(set) var lights: [Light]
     private(set) var rooms: [Room]
-    private(set) var zones: [Zone] = []
+    private(set) var zones: [Zone] = [
+        Zone(id: "demo-zone-jour", name: "Pièces de jour", groupedLightId: "demo-zone-jour-groupe",
+             lightIds: ["demo-lampadaire", "demo-buffet", "demo-table", "demo-suspension"]),
+    ]
     private(set) var scenes: [HueScene]
     private(set) var lastError: String?
 
@@ -90,18 +94,15 @@ final class DemoHueService: HueService {
     func setLight(_ id: Light.ID, _ patch: LightPatch) async throws {
         guard !patch.isEmpty else { throw HueError.nothingToChange }
         guard let index = lights.firstIndex(where: { $0.id == id }) else { throw HueError.lightNotFound }
-        if patch.colorHex != nil && !lights[index].supportsColor { throw HueError.colorUnsupported }
-        if patch.colorHex == nil, patch.mirek != nil, !lights[index].supportsTemperature { throw HueError.temperatureUnsupported }
-        lights[index] = Self.apply(patch, to: lights[index])
+        try HueMapping.validate(patch, for: lights[index])
+        lights[index] = HueMapping.applyLightPatch(patch, to: lights[index])
     }
 
     func setRoom(_ id: Room.ID, _ patch: LightPatch) async throws {
         guard !patch.isEmpty else { throw HueError.nothingToChange }
         guard rooms.contains(where: { $0.id == id }) else { throw HueError.roomNotFound }
         for index in lights.indices where lights[index].roomId == id {
-            var roomPatch = patch
-            if !lights[index].supportsColor { roomPatch.colorHex = nil }
-            lights[index] = Self.apply(roomPatch, to: lights[index])
+            lights[index] = HueMapping.applyLightPatch(HueMapping.restricted(patch, to: lights[index]), to: lights[index])
         }
     }
 
@@ -121,8 +122,15 @@ final class DemoHueService: HueService {
     }
 
     func playEffect(_ effect: LightEffect, on lightId: Light.ID) async throws {
-        guard let light = light(lightId) else { throw HueError.lightNotFound }
-        guard light.effects.contains(effect) else { throw HueError.colorUnsupported }
+        guard let index = lights.firstIndex(where: { $0.id == lightId }) else { throw HueError.lightNotFound }
+        guard lights[index].effects.contains(effect) else { throw HueError.effectUnsupported }
+        lights[index].activeEffect = effect
+        lights[index].isOn = true
+    }
+
+    func stopEffect(on lightId: Light.ID) async throws {
+        guard let index = lights.firstIndex(where: { $0.id == lightId }) else { throw HueError.lightNotFound }
+        lights[index].activeEffect = nil
     }
 
     func blink(_ lightId: Light.ID) async throws {
@@ -154,7 +162,7 @@ final class DemoHueService: HueService {
     func pair(host: String) async throws {}
     func unpair() {}
 
-    /// État attendu après une commande, sans conversion de couleur (le lot Hue l'affine).
+    /// État d'un préréglage de scène : couleur et température sont recopiées telles quelles.
     static func apply(_ patch: LightPatch, to light: Light) -> Light {
         var result = light
         if let on = patch.on { result.isOn = on }
@@ -163,8 +171,11 @@ final class DemoHueService: HueService {
             result.colorHex = hex.uppercased()
             result.mirek = patch.mirek
         } else if let mirek = patch.mirek {
-            result.mirek = min(HueLimits.mirekMax, max(HueLimits.mirekMin, mirek))
+            let clamped = HueColor.clampMirek(mirek)
+            result.mirek = clamped
+            result.colorHex = HueColor.mirekToHex(clamped)
         }
+        result.activeEffect = nil
         return result
     }
 }
