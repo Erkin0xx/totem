@@ -99,7 +99,10 @@ final class PinnedHueTransport: HueTransport, @unchecked Sendable {
     private static func map(_ error: any Error, delegate: HueTrustDelegate) -> any Error {
         if error is CancellationError { return error }
         guard let urlError = error as? URLError else { return error }
-        if delegate.didRejectCertificate { return HueError.certificateMismatch }
+        let tlsFailures: Set<URLError.Code> = [.cancelled, .secureConnectionFailed, .serverCertificateUntrusted,
+                                                .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot,
+                                                .serverCertificateNotYetValid, .userCancelledAuthentication]
+        if delegate.didRejectCertificate, tlsFailures.contains(urlError.code) { return HueError.certificateMismatch }
         switch urlError.code {
         case .cancelled: return CancellationError()
         case .timedOut: return HTTPError.timeout

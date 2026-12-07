@@ -3,6 +3,7 @@ import SwiftUI
 /// Pont Hue : recherche, adresse, appairage guidé, état, réappairage.
 struct HueBridgeSettingsView: View {
     @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
     @State private var hostText = ""
     @State private var candidates: [BridgeCandidate] = []
     @State private var isSearching = false
@@ -35,7 +36,7 @@ struct HueBridgeSettingsView: View {
                 LabeledContent("Pont", value: connectionText(hue.connection, mode: hue.mode))
                 LabeledContent("Adresse", value: services.settings.value.hue.bridgeHost ?? "Aucune")
                 if case .unreachable(let message) = hue.connection {
-                    Text(message).foregroundStyle(.orange)
+                    Text(message).foregroundStyle(theme.colors.warning)
                 }
                 if hue.connection == .connected {
                     LabeledContent("Lampes", value: "\(hue.lights.count)")
@@ -61,7 +62,7 @@ struct HueBridgeSettingsView: View {
                             }
                             Spacer()
                             if HueHost.normalize(hostText) == candidate.host {
-                                Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                                Image(systemName: "checkmark").foregroundStyle(theme.colors.accent)
                             }
                         }
                         .frame(minHeight: 44)
@@ -138,9 +139,9 @@ struct HueBridgeSettingsView: View {
                     .monospacedDigit()
             }
         case .done:
-            Label("Pont relié.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            Label("Pont relié.", systemImage: "checkmark.circle.fill").foregroundStyle(theme.colors.positive)
         case .failed(let message):
-            Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+            Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(theme.colors.danger)
         }
     }
 
