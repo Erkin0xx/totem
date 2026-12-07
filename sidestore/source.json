@@ -1,0 +1,25 @@
+{
+  "name": "Totem",
+  "identifier": "fr.piegelin.totem.source",
+  "subtitle": "Le tableau de bord mural de la maison",
+  "description": "Source SideStore de Totem. Chaque version est compilée sans signature par GitHub Actions ; SideStore la signe sur l'iPad.",
+  "tintColor": "#0A84FF",
+  "apps": [
+    {
+      "name": "Totem",
+      "bundleIdentifier": "fr.piegelin.totem",
+      "developerName": "Erki",
+      "subtitle": "Lumières, son, météo et agenda sur un iPad mural",
+      "localizedDescription": "Totem transforme un iPad fixé au mur en tableau de bord de la maison : lumières Hue, son, météo, agenda, recettes, présence et énergie. iPad uniquement, en paysage, iPadOS 17 ou plus.",
+      "iconURL": "",
+      "tintColor": "#0A84FF",
+      "category": "utilities",
+      "versions": [],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}
