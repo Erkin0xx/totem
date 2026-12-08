@@ -60,18 +60,14 @@ enum WeatherSpeech {
         return text
     }
 
-    /// « Lever à 8 h 14, coucher à 17 h 21, beau coucher de soleil ».
-    static func sun(sunrise: Date, sunset: Date, sunsetQuality: SunsetQuality?, format: FrenchFormat) -> String {
-        var text = "Lever à \(format.spokenClock(sunrise)), coucher à \(format.spokenClock(sunset))"
+    /// « Lever à 8 h 14, coucher à 17 h 21, beau coucher de soleil » ; « Demain, lever à … » quand l'arc montre
+    /// le lendemain (le soir, après le coucher).
+    static func sun(sunrise: Date, sunset: Date, sunsetQuality: SunsetQuality?, isTomorrow: Bool = false,
+                    format: FrenchFormat) -> String {
+        let times = "lever à \(format.spokenClock(sunrise)), coucher à \(format.spokenClock(sunset))"
+        var text = isTomorrow ? "Demain, \(times)" : times.prefix(1).uppercased() + times.dropFirst()
         if let sunsetQuality { text += ", \(sunsetQuality.headline.lowercased())" }
         return text
-    }
-}
-
-extension HomeAirBadges {
-    /// Pollens à partir d'un risque modéré, du plus gênant au moins gênant (page Météo).
-    static func pollens(_ air: AirQuality?) -> [PollenLevel] {
-        air?.notablePollens.filter { $0.risk >= .moderate } ?? []
     }
 }
 

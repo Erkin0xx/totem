@@ -240,6 +240,36 @@ struct RainOutlookTests {
                 == .ongoing)
     }
 
+    @Test func aQuarterExactlyOnTheFiveMinutesIsKept() {
+        let slots = [RainSlot(start: iso("2026-12-07T14:10:00+01:00"), precipitationMm: 0.5)]
+        let nowcast = RainNowcast(slots: slots, fetchedAt: now)
+        #expect(RainOutlook.roundedDown(iso("2026-12-07T14:10:00+01:00")) == iso("2026-12-07T14:10:00+01:00"))
+        #expect(RainOutlook.evaluate(nowcast, now: iso("2026-12-07T14:05:00+01:00"))
+                == .startsAt(iso("2026-12-07T14:10:00+01:00")))
+        #expect(RainOutlook.evaluate(nowcast, now: iso("2026-12-07T14:09:59+01:00"))
+                == .startsAt(iso("2026-12-07T14:10:00+01:00")))
+        #expect(RainOutlook.evaluate(nowcast, now: iso("2026-12-07T14:10:00+01:00")) == .ongoing)
+    }
+
+    @Test func roundingAcrossDaylightSavingChanges() {
+        let format = FrenchFormat(time: .paris)
+        // Passage à l'heure d'été : 2:00 n'existe pas, 3:07 devient 3:05 en heure d'été.
+        let spring = RainOutlook.roundedDown(iso("2026-03-29T03:07:30+02:00"))
+        #expect(spring == iso("2026-03-29T03:05:00+02:00"))
+        #expect(format.clock(spring) == "3:05")
+        // Retour à l'heure d'hiver : 2:07 existe deux fois, chacune reste dans son heure.
+        let firstPass = RainOutlook.roundedDown(iso("2026-10-25T02:07:00+02:00"))
+        let secondPass = RainOutlook.roundedDown(iso("2026-10-25T02:07:00+01:00"))
+        #expect(firstPass == iso("2026-10-25T02:05:00+02:00"))
+        #expect(secondPass == iso("2026-10-25T02:05:00+01:00"))
+        #expect(format.spokenClock(firstPass) == "2 h 05")
+        #expect(format.spokenClock(secondPass) == "2 h 05")
+        let slots = [RainSlot(start: iso("2026-03-29T03:07:00+02:00"), precipitationMm: 0.5)]
+        #expect(RainOutlook.evaluate(RainNowcast(slots: slots, fetchedAt: iso("2026-03-29T01:50:00+01:00")),
+                                     now: iso("2026-03-29T01:55:00+01:00"))
+                == .startsAt(iso("2026-03-29T03:05:00+02:00")))
+    }
+
     @Test func rainOngoing() {
         let outlook = RainOutlook.evaluate(nowcast([0.4, 0]), now: now)
         #expect(outlook == .ongoing)
@@ -274,6 +304,14 @@ struct WeatherFreshnessTests {
     @Test func upToDate() {
         let text = WeatherFreshness.text(status: .loaded, fetchedAt: fetchedAt, now: fetchedAt.addingTimeInterval(600), format: format)
         #expect(text == "Mis à jour à 14:05")
+    }
+
+    @Test func spokenFreshnessSaysTheHour() {
+        #expect(WeatherFreshness.spokenText(status: .stale("Connexion impossible."), fetchedAt: fetchedAt,
+                                            now: fetchedAt.addingTimeInterval(600), format: format)
+                == "Hors ligne, données de 14 h 05")
+        #expect(WeatherFreshness.spokenText(status: .loaded, fetchedAt: fetchedAt, now: iso("2026-12-08T08:00:00+01:00"),
+                                            format: format) == "Hors ligne, données d'hier 14 h 05")
     }
 
     @Test func offlineAfterAFailureOrWhenTooOld() {
@@ -348,6 +386,8 @@ struct WeatherGlanceTests {
                 == "Lever à 8 h 14, coucher à 17 h 21")
         #expect(WeatherSpeech.sun(sunrise: sunrise, sunset: sunset, sunsetQuality: .nice, format: format)
                 == "Lever à 8 h 14, coucher à 17 h 21, beau coucher de soleil")
+        #expect(WeatherSpeech.sun(sunrise: sunrise, sunset: sunset, sunsetQuality: nil, isTomorrow: true, format: format)
+                == "Demain, lever à 8 h 14, coucher à 17 h 21")
         let slot = RainSlot(start: iso("2026-12-07T20:45:00+01:00"), precipitationMm: 0.4)
         #expect(WeatherSpeech.rainSlot(slot, format: format) == "20 h 45 : 0,4 mm")
     }

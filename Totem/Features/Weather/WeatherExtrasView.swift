@@ -269,14 +269,13 @@ private struct DestinationsCard: View {
             let format = FrenchFormat(time: services.environment.time)
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 12) {
+                    let offlineSince = offlineSince(now: context.date)
                     HStack(spacing: theme.space.iconGap) {
-                        Image(systemName: "mappin.and.ellipse")
+                        Image(systemName: "car.fill")
                             .font(.system(size: 22, weight: .semibold))
                             .foregroundStyle(theme.colors.textMuted)
-                            .accessibilityLabel("Destinations")
                         Spacer()
-                        if let forecasts = service.forecasts, !places.isEmpty,
-                           WeatherFreshness.isOffline(status: service.status, fetchedAt: forecasts.fetchedAt, now: context.date) {
+                        if let forecasts = offlineSince {
                             Image(systemName: "wifi.slash")
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(theme.colors.textTertiary)
@@ -286,7 +285,11 @@ private struct DestinationsCard: View {
                         }
                     }
                     .frame(minHeight: 28)
-                    .accessibilityElement(children: .combine)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(offlineSince.map {
+                        "Destinations, " + WeatherFreshness.spokenText(status: service.status, fetchedAt: $0.fetchedAt,
+                                                                       now: context.date, format: format).lowercased()
+                    } ?? "Destinations")
                     content(now: context.date, format: format)
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
@@ -325,6 +328,13 @@ private struct DestinationsCard: View {
             }
             .scrollIndicators(.hidden)
         }
+    }
+
+    /// Prévisions affichées alors que le service est hors ligne ; nil si elles sont fraîches ou absentes.
+    private func offlineSince(now: Date) -> DestinationForecasts? {
+        guard let forecasts = service.forecasts, !places.isEmpty,
+              WeatherFreshness.isOffline(status: service.status, fetchedAt: forecasts.fetchedAt, now: now) else { return nil }
+        return forecasts
     }
 
     private func retry() {

@@ -2,7 +2,7 @@ import SwiftUI
 
 extension Theme {
     /// Picto de l'air (accueil et page Météo) : il n'apparaît qu'à partir de « Moyen », donc jamais en vert.
-    func homeTint(_ level: AirQualityLevel) -> Color {
+    func airTint(_ level: AirQualityLevel) -> Color {
         switch level {
         case .good, .fair, .moderate: colors.warning
         case .poor, .veryPoor, .extremelyPoor: colors.danger

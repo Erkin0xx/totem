@@ -106,8 +106,8 @@ struct WeatherPage: View {
                         .foregroundStyle(theme.colors.textMuted)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(WeatherFreshness.text(status: weather.status, fetchedAt: snapshot.fetchedAt, now: now,
-                                                          format: format))
+                .accessibilityLabel(WeatherFreshness.spokenText(status: weather.status, fetchedAt: snapshot.fetchedAt,
+                                                                now: now, format: format))
             }
             Button {
                 retry()
@@ -143,7 +143,8 @@ struct WeatherPage: View {
 
 // MARK: Cartes
 
-/// Ciel, température en grand, maximum au-dessus du minimum.
+/// Ciel, température en grand, maximum au-dessus du minimum ; si la place manque (grand froid, carte voisine
+/// élargie par un indice à trois chiffres), maximum et minimum passent sous la valeur, sans rien réduire.
 private struct CurrentWeatherCard: View {
     @Environment(\.theme) private var theme
     let current: CurrentWeather
@@ -152,22 +153,34 @@ private struct CurrentWeatherCard: View {
 
     var body: some View {
         Card {
-            HStack(alignment: .center, spacing: theme.space.grid) {
-                WeatherSymbol(code: current.weatherCode, isDay: current.isDay, size: 44)
-                Text(format.temperature(current.temperatureC))
-                    .font(theme.typography.display)
-                    .tracking(theme.typography.displayTracking)
-                    .foregroundStyle(theme.colors.text)
-                    .lineLimit(1)
-                    .fixedSize()
-                if let today {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(format.temperature(today.maxC)).foregroundStyle(theme.colors.text)
-                        Text(format.temperature(today.minC)).foregroundStyle(theme.colors.textMuted)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: theme.space.grid) {
+                    sky
+                    value
+                    if let today {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(format.temperature(today.maxC)).foregroundStyle(theme.colors.text)
+                            Text(format.temperature(today.minC)).foregroundStyle(theme.colors.textMuted)
+                        }
+                        .font(TotemFont.body.monospacedDigit())
+                        .lineLimit(1)
+                        .fixedSize()
                     }
-                    .font(TotemFont.body.monospacedDigit())
-                    .lineLimit(1)
-                    .fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .center, spacing: theme.space.grid) {
+                        sky
+                        value
+                    }
+                    if let today {
+                        HStack(spacing: theme.space.iconGap) {
+                            Text(format.temperature(today.maxC)).foregroundStyle(theme.colors.text)
+                            Text(format.temperature(today.minC)).foregroundStyle(theme.colors.textMuted)
+                        }
+                        .font(TotemFont.body.monospacedDigit())
+                        .lineLimit(1)
+                        .fixedSize()
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -175,6 +188,19 @@ private struct CurrentWeatherCard: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(WeatherSpeech.current(temperatureC: current.temperatureC, code: current.weatherCode,
                                                   day: today, format: format))
+    }
+
+    private var sky: some View {
+        WeatherSymbol(code: current.weatherCode, isDay: current.isDay, size: 44)
+    }
+
+    private var value: some View {
+        Text(format.temperature(current.temperatureC))
+            .font(theme.typography.display)
+            .tracking(theme.typography.displayTracking)
+            .foregroundStyle(theme.colors.text)
+            .lineLimit(1)
+            .fixedSize()
     }
 }
 
@@ -254,7 +280,7 @@ private struct AirCard: View {
             HStack(spacing: theme.space.iconGap) {
                 Image(systemName: "aqi.medium")
                     .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(theme.homeTint(level))
+                    .foregroundStyle(theme.airTint(level))
                 if let aqi {
                     Text("\(aqi)")
                         .font(theme.typography.value)
@@ -270,17 +296,27 @@ private struct AirCard: View {
     }
 }
 
-/// Picto des pollens coloré selon le plus gênant (à partir d'un risque modéré). VoiceOver les nomme tous.
+/// Feuille colorée selon le pollen le plus gênant (à partir d'un risque modéré), son nom dessous. Une feuille
+/// plutôt que `allergens` de l'accueil : à 3 m, `allergens` se confond avec le picto de l'air. VoiceOver les nomme tous.
 private struct PollenCard: View {
     @Environment(\.theme) private var theme
     let pollens: [PollenLevel]
 
     var body: some View {
         Card(padding: theme.space.cardPaddingCompact) {
-            Image(systemName: "allergens")
-                .font(.system(size: 28, weight: .semibold))
-                .foregroundStyle(theme.tint(pollens.map(\.risk).max() ?? .moderate))
-                .frame(minWidth: 41, maxHeight: .infinity)
+            VStack(spacing: 4) {
+                Image(systemName: "leaf.fill")
+                    .font(.system(size: 28, weight: .semibold))
+                    .foregroundStyle(theme.tint(pollens.first?.risk ?? .moderate))
+                if let top = pollens.first {
+                    Text(top.kind.label)
+                        .font(TotemFont.caption)
+                        .foregroundStyle(theme.colors.textMuted)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(WeatherSpeech.pollens(pollens))
@@ -324,9 +360,9 @@ private struct SunCard: View {
     }
 
     private func spoken(_ day: DayForecast?, sparkles: Bool) -> String {
-        guard let sunrise = day?.sunrise, let sunset = day?.sunset else { return "Lever et coucher du soleil inconnus" }
+        guard let day, let sunrise = day.sunrise, let sunset = day.sunset else { return "Lever et coucher du soleil inconnus" }
         return WeatherSpeech.sun(sunrise: sunrise, sunset: sunset, sunsetQuality: sparkles ? sky?.quality : nil,
-                                 format: format)
+                                 isTomorrow: day.date != today?.date, format: format)
     }
 }
 
