@@ -18,7 +18,19 @@ struct HomeLightsFitTests {
         #expect(grid.visibleRows == 1)
         #expect(grid.height == 60)
         let wide = HomeLightsFit.tileGrid(count: 5, width: 936, height: 300, minWidth: 150, tileHeight: 60, spacing: 10)
-        #expect(wide == .init(columns: 5, visibleRows: 1, height: 60))
+        #expect(wide == .init(columns: 2, visibleRows: 3, height: 200))
+    }
+
+    @Test func atNightTheFullWidthCardSpreadsRoomsOverTheRowsThatFit() {
+        // Carte de 884 pt en remplissage compact : 852 de large, 140 pt pour les tuiles. Cinq tuiles sur une
+        // rangée laissaient 80 pt vides ; sur deux rangées de trois, il n'en reste que 10.
+        let grid = HomeLightsFit.tileGrid(count: 5, width: 852, height: 140, minWidth: 140, tileHeight: 60, spacing: 10)
+        #expect(grid == .init(columns: 3, visibleRows: 2, height: 130))
+        #expect(HomeLightsFit.visibleTiles(count: 5, grid: grid) == (5, 0))
+        // Trop de pièces pour les rangées : toutes les colonnes possibles, puis « +N ».
+        let many = HomeLightsFit.tileGrid(count: 12, width: 852, height: 140, minWidth: 140, tileHeight: 60, spacing: 10)
+        #expect(many == .init(columns: 5, visibleRows: 2, height: 130))
+        #expect(HomeLightsFit.visibleTiles(count: 12, grid: many) == (9, 3))
     }
 
     @Test func threeColumnsOf140HoldSixRoomsInTheWideSlot() {

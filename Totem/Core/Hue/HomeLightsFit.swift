@@ -11,11 +11,16 @@ enum HomeLightsFit {
     }
 
     /// Colonnes d'au moins `minWidth`, et autant de rangées entières que la hauteur en laisse (au moins une).
+    /// Les pièces sont réparties sur toutes les rangées qui tiennent, avec le moins de colonnes qu'il faut : la
+    /// nuit, la carte prend toute la largeur et cinq pièces sur une seule rangée laissaient une bande vide sous
+    /// les tuiles ; sur deux rangées de trois, la zone est remplie.
     static func tileGrid(count: Int, width: CGFloat, height: CGFloat, minWidth: CGFloat, tileHeight: CGFloat,
                          spacing: CGFloat) -> TileGrid {
-        let columns = max(1, Int((width + spacing) / (minWidth + spacing)))
-        let rowsNeeded = max(1, (count + columns - 1) / columns)
+        let maxColumns = max(1, Int((width + spacing) / (minWidth + spacing)))
         let rowsThatFit = max(1, Int((height + spacing) / (tileHeight + spacing)))
+        let balanced = (max(1, count) + rowsThatFit - 1) / rowsThatFit
+        let columns = min(maxColumns, max(1, balanced))
+        let rowsNeeded = max(1, (count + columns - 1) / columns)
         let rows = min(rowsNeeded, rowsThatFit)
         return TileGrid(columns: columns, visibleRows: rows, height: CGFloat(rows) * (tileHeight + spacing) - spacing)
     }
