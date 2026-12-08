@@ -17,6 +17,13 @@ struct FrenchFormatTests {
         #expect(format.clock(iso("2026-12-07T00:00:00+01:00")) == "0:00")
     }
 
+    @Test func spokenClock() {
+        #expect(format.spokenClock(now) == "21 h 42")
+        #expect(format.spokenClock(iso("2026-12-07T09:05:00+01:00")) == "9 h 05")
+        #expect(format.spokenClock(iso("2026-12-07T14:00:00+01:00")) == "14 h")
+        #expect(format.spokenClock(iso("2026-12-07T00:30:00+01:00")) == "0 h 30")
+    }
+
     @Test func daysFromNowCountsCivilDays() {
         let time = TimeContext.paris
         #expect(time.daysBetween(now, iso("2026-12-07T00:10:00+01:00")) == 1)

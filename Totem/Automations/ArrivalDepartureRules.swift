@@ -113,7 +113,8 @@ enum ArrivalDepartureRules {
     /// cours dépasse le seuil, ou seule la probabilité du jour est connue.
     ///
     /// D'abord la pluie dans l'heure (`RainOutlook`) ; sinon la première heure jusqu'à 21 h dont la probabilité
-    /// atteint le seuil ; sans prévision horaire, la probabilité du jour, alors ramenée à `now`.
+    /// atteint le seuil, arrondie aux 5 minutes inférieures comme la pluie dans l'heure ; sans prévision horaire,
+    /// la probabilité du jour, alors ramenée à `now`.
     static func rainNote(now: Date, threshold: Int, weather: WeatherSnapshot?, nowcast: RainNowcast?,
                          time: TimeContext) -> Date? {
         if let outlook = RainOutlook.evaluate(nowcast, now: now) {
@@ -126,7 +127,8 @@ enum ArrivalDepartureRules {
             .filter { $0.time.addingTimeInterval(3600) > now && $0.time < evening }
             .sorted { $0.time < $1.time }
         if let wet = hours.first(where: { ($0.precipitationProbability ?? 0) >= threshold }) {
-            return max(wet.time, now)
+            let start = RainOutlook.roundedDown(wet.time)
+            return start > now ? start : now
         }
         // La probabilité du jour ne sert que sans prévision horaire : une prévision horaire sèche d'ici 21 h l'emporte.
         guard weather.hourly.isEmpty || (!hours.isEmpty && hours.allSatisfy({ $0.precipitationProbability == nil })),

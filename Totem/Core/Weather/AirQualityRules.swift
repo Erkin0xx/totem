@@ -77,6 +77,11 @@ enum HomeAirBadges {
         return level
     }
 
+    /// Pollens à partir d'un risque modéré, du plus gênant au moins gênant (page Météo).
+    static func pollens(_ air: AirQuality?) -> [PollenLevel] {
+        air?.notablePollens.filter { $0.risk >= .moderate } ?? []
+    }
+
     /// Pollen le plus gênant, s'il atteint un risque modéré.
     static func pollen(_ air: AirQuality?) -> PollenLevel? {
         guard let top = air?.notablePollens.first, top.risk >= .moderate else { return nil }

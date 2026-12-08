@@ -1,6 +1,6 @@
 import Foundation
 
-/// Données de la référence web, complétées à 7 jours et avec une averse dans 20 minutes.
+/// Données de la référence web, complétées à 7 jours et avec une averse dans 15 à 30 minutes.
 @MainActor
 @Observable
 final class DemoWeatherService: WeatherService {
@@ -25,7 +25,8 @@ final class DemoWeatherService: WeatherService {
     /// Quelques nuages hauts au-dessus d'un horizon dégagé : un coucher flamboyant à montrer en démo.
     static let demoClouds = CloudLayers(low: 8, mid: 20, high: 45, visibilityMeters: 30_000)
 
-    /// Recalcule chaque minute pour que la démo reste cohérente avec l'heure (pluie toujours dans 20 min).
+    /// Recalcule chaque minute pour que la démo reste cohérente avec l'heure (pluie toujours dans le quart d'heure
+    /// d'après le suivant).
     func start() async {
         guard loop == nil else { return }
         let clock = self.clock
@@ -82,14 +83,15 @@ final class DemoWeatherService: WeatherService {
             PollenLevel(kind: .alder, value: 22), PollenLevel(kind: .grass, value: 3), PollenLevel(kind: .birch, value: 0),
             PollenLevel(kind: .olive, value: 0), PollenLevel(kind: .mugwort, value: 0), PollenLevel(kind: .ragweed, value: 0),
         ], fetchedAt: now)
-        // Quarts d'heure décalés sur la minute courante : le premier pluvieux commence dans 20 minutes.
-        let minute = time.calendar.dateInterval(of: .minute, for: now)?.start ?? now
+        // Quarts d'heure calés sur :00, :15, :30 et :45 comme ceux d'Open-Meteo, du précédent au huitième suivant.
+        // Le premier pluvieux est celui d'après le prochain : il commence dans 15 à 30 minutes.
+        let quarter = (now.timeIntervalSince1970 / RainSlot.duration).rounded(.down) * RainSlot.duration
         let slots = (0..<9).map { index -> RainSlot in
-            let start = minute.addingTimeInterval(Double(index) * RainSlot.duration - 600)
+            let start = Date(timeIntervalSince1970: quarter + Double(index - 1) * RainSlot.duration)
             let millimeters: Double = switch index {
-            case 2: 0.4
-            case 3: 1.2
-            case 4: 0.6
+            case 3: 0.4
+            case 4: 1.2
+            case 5: 0.6
             default: 0
             }
             return RainSlot(start: start, precipitationMm: millimeters)

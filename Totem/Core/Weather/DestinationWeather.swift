@@ -252,31 +252,33 @@ enum DestinationRefreshPolicy {
     }
 }
 
-/// Résumé lisible d'une journée de destination : « 12° / 4° · pluie 2 mm · vent 35 km/h ».
-enum DestinationText {
-    /// En dessous, la pluie n'est pas mentionnée.
-    static let rainThresholdMm = 0.2
-    /// Au-dessus, les rafales sont signalées en plus du vent moyen.
-    static let gustThresholdKmh = 50.0
+/// Pluie d'une journée de destination, en picto et chiffre : le cumul s'il compte, sinon la probabilité
+/// si elle compte (`RainChance`), sinon rien (un jour sec ne s'affiche pas).
+enum DestinationRain: Equatable {
+    case amount(Double)
+    case chance(Int)
 
-    static func rain(_ day: PlaceDayForecast, format: FrenchFormat) -> String {
-        guard let millimeters = day.precipitationMm, millimeters >= rainThresholdMm else {
-            if let probability = day.precipitationProbability, probability >= 30 {
-                return "pluie \(format.percent(Double(probability)))"
-            }
-            return "sec"
-        }
-        let amount = millimeters < 10 ? format.decimal(millimeters) : "\(Int(jsRound(millimeters)))"
-        return "pluie \(amount) mm"
+    /// En dessous, le cumul n'est pas mentionné.
+    static let thresholdMm = 0.2
+
+    static func of(_ day: PlaceDayForecast) -> DestinationRain? {
+        if let millimeters = day.precipitationMm, millimeters >= thresholdMm { return .amount(millimeters) }
+        return RainChance.shown(day.precipitationProbability).map(DestinationRain.chance)
     }
 
-    static func wind(_ day: PlaceDayForecast) -> String? {
-        guard let wind = day.windMaxKmh else { return nil }
-        var text = "vent \(Int(jsRound(wind))) km/h"
-        if let gusts = day.gustsMaxKmh, gusts >= gustThresholdKmh {
-            text += ", rafales \(Int(jsRound(gusts)))"
+    /// « 3,4 mm », « 13 mm », « 40 % ».
+    func value(format: FrenchFormat) -> String {
+        switch self {
+        case .amount(let millimeters):
+            "\(millimeters < 10 ? format.decimal(millimeters) : "\(Int(jsRound(millimeters)))") mm"
+        case .chance(let probability):
+            format.percent(Double(probability))
         }
-        return text
+    }
+
+    /// « pluie 3,4 mm », « pluie 40 % ».
+    func spoken(format: FrenchFormat) -> String {
+        "pluie \(value(format: format))"
     }
 }
 
