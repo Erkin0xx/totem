@@ -104,4 +104,5 @@ struct SupabaseServices {
     var messages: any MessagesService
     var commands: any CommandsService
     var presence: any PresenceService
+    var reports: any ReportsSupabaseService
 }

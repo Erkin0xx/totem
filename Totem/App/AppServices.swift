@@ -28,6 +28,7 @@ final class AppServices {
     private(set) var sport: any SportService
     private(set) var sites: any SiteMonitorService
     private(set) var schoolHolidays: any SchoolHolidayService
+    private(set) var outings: any OutingsService
     private(set) var health: any HealthService
 
     @ObservationIgnored private(set) var house: HouseController!
@@ -35,6 +36,7 @@ final class AppServices {
     @ObservationIgnored private(set) var ambiance: AmbianceController!
     @ObservationIgnored private(set) var admin: AdminController!
     @ObservationIgnored private(set) var importantDates: ImportantDatesCenter!
+    @ObservationIgnored private(set) var reports: ReportsController!
     @ObservationIgnored private var commandRunner: CommandRunner?
     private(set) var automations: AutomationEngine?
     @ObservationIgnored private var homeReturn: HomeReturnMonitor?
@@ -70,6 +72,7 @@ final class AppServices {
         sport = SportServiceFactory.make(mode: mode(.sport), environment: environment, settings: settings)
         sites = SiteMonitorServiceFactory.make(mode: mode(.sites), environment: environment, settings: settings)
         schoolHolidays = SchoolHolidayServiceFactory.make(mode: mode(.schoolHolidays), environment: environment, settings: settings)
+        outings = OutingsServiceFactory.make(mode: mode(.outings), environment: environment)
         health = HealthServiceFactory.make(mode: mode(.health), environment: environment, settings: settings)
 
         house = HouseController(services: self)
@@ -77,6 +80,7 @@ final class AppServices {
         ambiance = AmbianceController(services: self)
         admin = AdminController(services: self)
         importantDates = ImportantDatesCenter(services: self)
+        reports = ReportsController(services: self)
         modes.register(CinemaModeHandler(services: self))
         modes.register(GoodNightModeHandler(services: self))
         modes.register(GuestModeHandler(services: self))
@@ -102,6 +106,7 @@ final class AppServices {
         case .sport: SportServiceFactory.isLiveAvailable
         case .sites: SiteMonitorServiceFactory.isLiveAvailable
         case .schoolHolidays: SchoolHolidayServiceFactory.isLiveAvailable
+        case .outings: OutingsServiceFactory.isLiveAvailable
         case .health: HealthServiceFactory.isLiveAvailable
         }
     }
@@ -190,6 +195,9 @@ final class AppServices {
         case .schoolHolidays:
             // Sans minuterie : la page Quotidien relance la lecture quand elle est regardée.
             schoolHolidays = SchoolHolidayServiceFactory.make(mode: mode, environment: environment, settings: settings)
+        case .outings:
+            // Sans minuterie : la page Quotidien et la carte d'accueil relancent la lecture.
+            outings = OutingsServiceFactory.make(mode: mode, environment: environment)
         case .health:
             // Sans minuterie propre : la carte d'accueil relance la lecture quand elle est regardée.
             health = HealthServiceFactory.make(mode: mode, environment: environment, settings: settings)
@@ -231,6 +239,7 @@ final class AppServices {
         ambiance.start()
         admin.start()
         importantDates.start()
+        reports.start()
         await GuestModeHandler.restoreIfNeeded(self)
     }
 
@@ -257,6 +266,7 @@ final class AppServices {
         await supabase.messages.start()
         await supabase.commands.start()
         await supabase.presence.start()
+        await supabase.reports.start()
         let runner = CommandRunner(commands: supabase.commands, house: house, clock: environment.clock)
         commandRunner = runner
         runner.start()
@@ -267,5 +277,6 @@ final class AppServices {
         supabase.messages.stop()
         supabase.commands.stop()
         supabase.presence.stop()
+        supabase.reports.stop()
     }
 }
