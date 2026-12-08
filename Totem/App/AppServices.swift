@@ -22,6 +22,8 @@ final class AppServices {
     private(set) var localNotifications: any LocalNotificationService
     private(set) var device: any DeviceService
     private(set) var signing: any SigningService
+    private(set) var transit: any TransitService
+    private(set) var travelTimes: any TravelTimeService
 
     @ObservationIgnored private(set) var house: HouseController!
     @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
@@ -54,6 +56,8 @@ final class AppServices {
         localNotifications = NotificationServicesFactory.makeLocal(mode: mode(.notifications), environment: environment, settings: settings)
         device = DeviceServiceFactory.make(mode: mode(.device), environment: environment, settings: settings)
         signing = SigningServiceFactory.make(mode: mode(.signing), environment: environment, settings: settings)
+        transit = TransitServiceFactory.make(mode: mode(.trips), environment: environment, settings: settings)
+        travelTimes = TravelTimeServiceFactory.make(mode: mode(.trips), environment: environment)
 
         house = HouseController(services: self)
         kitchenTimers = KitchenTimerCenter(services: self)
@@ -78,6 +82,7 @@ final class AppServices {
         case .notifications: NotificationServicesFactory.isLiveAvailable
         case .device: DeviceServiceFactory.isLiveAvailable
         case .signing: SigningServiceFactory.isLiveAvailable
+        case .trips: TransitServiceFactory.isLiveAvailable
         }
     }
 
@@ -149,6 +154,10 @@ final class AppServices {
             if isStarted { device.start() }
         case .signing:
             signing = SigningServiceFactory.make(mode: mode, environment: environment, settings: settings)
+        case .trips:
+            // Sans minuterie propre : la page Trajets et la carte d'accueil relancent l'appel.
+            transit = TransitServiceFactory.make(mode: mode, environment: environment, settings: settings)
+            travelTimes = TravelTimeServiceFactory.make(mode: mode, environment: environment)
         }
     }
 
