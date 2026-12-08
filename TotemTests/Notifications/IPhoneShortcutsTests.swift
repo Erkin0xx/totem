@@ -110,6 +110,15 @@ struct ShortcutCatalogTests {
         #expect(resolved.map(\.id) == ShortcutCatalog.all.map(\.id))
         #expect(resolved.filter { $0.link != nil }.map(\.id) == ["mot"])
     }
+
+    @Test func allOffShortcutTakesTheConfiguredName() {
+        var settings = TotemSettings()
+        #expect(ShortcutCatalog.resolved(settings).first { $0.id == ShortcutCatalog.allOffID }?.name == "Totem Éteindre")
+        settings.screens.allOffShortcutName = "Maison noire"
+        #expect(ShortcutCatalog.resolved(settings).first { $0.id == ShortcutCatalog.allOffID }?.name == "Maison noire")
+        settings.screens.allOffShortcutName = "  "
+        #expect(ShortcutCatalog.resolved(settings).first { $0.id == ShortcutCatalog.allOffID }?.name == "Totem Éteindre")
+    }
 }
 
 struct ShortcutPushRulesTests {
@@ -121,23 +130,27 @@ struct ShortcutPushRulesTests {
         return ShortcutCatalog.resolved(settings)
     }
 
-    @Test func nothingToSendWithoutLinks() {
-        #expect(ShortcutPushRules.message(for: ShortcutCatalog.all) == nil)
+    @Test func withoutLinksTheMessageClearsThePWAList() throws {
+        let message = ShortcutPushRules.message(for: ShortcutCatalog.all)
+        #expect(message.shortcuts == [])
+        #expect(message.body == "Liste des raccourcis vidée.")
+        let json = try #require(try JSONSerialization.jsonObject(with: WebPushPayload.encode(message)) as? [String: Any])
+        #expect((json["shortcuts"] as? [Any])?.isEmpty == true)
     }
 
     @Test func messageCarriesOnlyTheLinkedShortcuts() throws {
         var settings = ShortcutSettings()
         settings.setLink("https://www.icloud.com/shortcuts/00000000000000000000000000000004", for: "mot")
-        let message = try #require(ShortcutPushRules.message(for: ShortcutCatalog.resolved(settings)))
+        let message = ShortcutPushRules.message(for: ShortcutCatalog.resolved(settings))
         #expect(message.title == "Raccourcis Totem")
-        #expect(message.body == "1 raccourci à ajouter. Touche pour les ouvrir dans Raccourcis.")
+        #expect(message.body == "1 raccourci à ajouter. Touche pour les ajouter.")
         #expect(message.tag == "raccourcis")
-        #expect(message.shortcuts.map(\.name) == ["Mot pour Totem"])
+        #expect(message.shortcuts?.map(\.name) == ["Mot pour Totem"])
         #expect(message.actions.isEmpty)
     }
 
     @Test func theWholeCatalogFitsInOneWebPush() throws {
-        let message = try #require(ShortcutPushRules.message(for: allLinked()))
+        let message = ShortcutPushRules.message(for: allLinked())
         #expect(message.body.hasPrefix("6 raccourcis à ajouter"))
         let data = try WebPushPayload.encode(message)
         #expect(data.count <= WebPushEncryption.maxPlaintextLength)

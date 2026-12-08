@@ -4,7 +4,7 @@ import Foundation
 /// son lien de partage iCloud (décision 025).
 struct IPhoneShortcut: Identifiable, Hashable, Sendable {
     let id: String
-    let name: String
+    var name: String
     let summary: String
     var link: URL?
 }
@@ -14,13 +14,14 @@ struct IPhoneShortcut: Identifiable, Hashable, Sendable {
 enum ShortcutCatalog {
     /// Emplacement réservé au lot Réveils de demain, qui le branchera.
     static let wakeAlarmsID = "reveils-demain"
+    static let allOffID = "eteindre"
 
     static let all: [IPhoneShortcut] = [
         IPhoneShortcut(id: "arrivee", name: "Totem Arrivée",
                        summary: "Prévient Totem de ton arrivée. À lancer par l'automatisation Wi-Fi « Rejoint »."),
         IPhoneShortcut(id: "depart", name: "Totem Départ",
                        summary: "Prévient Totem de ton départ. À lancer par l'automatisation « Départ » de la maison."),
-        IPhoneShortcut(id: "eteindre", name: ScreensSettings.defaultAllOffShortcutName,
+        IPhoneShortcut(id: allOffID, name: ScreensSettings.defaultAllOffShortcutName,
                        summary: "Éteint toute la maison après confirmation. Ouvert par la notification des lampes oubliées."),
         IPhoneShortcut(id: "mot", name: "Mot pour Totem",
                        summary: "Affiche un mot signé sur l'accueil pendant 24 h."),
@@ -30,13 +31,20 @@ enum ShortcutCatalog {
                        summary: "Active les alarmes choisies sur Totem pour le lendemain. Arrive avec les réveils de demain."),
     ]
 
-    /// Le catalogue avec les liens enregistrés ; un identifiant inconnu est ignoré.
-    static func resolved(_ settings: ShortcutSettings) -> [IPhoneShortcut] {
+    /// Le catalogue avec les liens enregistrés et le nom réglé du raccourci « Éteindre » (Réglages,
+    /// Notifications iPhone), celui que la notification des lampes oubliées ouvre.
+    static func resolved(_ settings: ShortcutSettings,
+                         allOffName: String = ScreensSettings.defaultAllOffShortcutName) -> [IPhoneShortcut] {
         all.map { shortcut in
             var copy = shortcut
             copy.link = settings.link(for: shortcut.id)
+            if shortcut.id == allOffID, let name = allOffName.nonEmptyTrimmed { copy.name = name }
             return copy
         }
+    }
+
+    static func resolved(_ settings: TotemSettings) -> [IPhoneShortcut] {
+        resolved(settings.shortcuts, allOffName: settings.screens.allOffShortcutName)
     }
 }
 
@@ -123,14 +131,16 @@ enum ShortcutPushRules {
     static let tag = "raccourcis"
     static let title = "Raccourcis Totem"
 
-    /// `nil` si aucun lien n'est saisi : rien à envoyer.
-    static func message(for shortcuts: [IPhoneShortcut]) -> PushMessage? {
+    /// Toujours un message : une liste vide retire les raccourcis de la PWA.
+    static func message(for shortcuts: [IPhoneShortcut]) -> PushMessage {
         let items = shortcuts.compactMap { shortcut in
             shortcut.link.map { PushShortcut(name: shortcut.name, url: $0, summary: shortcut.summary) }
         }
-        guard !items.isEmpty else { return nil }
-        let count = items.count == 1 ? "1 raccourci à ajouter" : "\(items.count) raccourcis à ajouter"
-        return PushMessage(title: title, body: "\(count). Touche pour les ouvrir dans Raccourcis.",
-                           tag: tag, shortcuts: items)
+        let body = switch items.count {
+        case 0: "Liste des raccourcis vidée."
+        case 1: "1 raccourci à ajouter. Touche pour les ajouter."
+        default: "\(items.count) raccourcis à ajouter. Touche pour les ajouter."
+        }
+        return PushMessage(title: title, body: body, tag: tag, shortcuts: items)
     }
 }
