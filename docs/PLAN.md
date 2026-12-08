@@ -19,7 +19,7 @@ Sources : `docs/CDC.md` (fait foi), `docs/cadrage.md`, résumés de la référen
 | Runtimes simulateur | iOS 17.5 (installé le 7 décembre), 18.2, 26.5 |
 | Simulateur de référence | `Totem iPad 6 (17.5)`, format exact de l'iPad mural. `Totem iPad 7 (18.2)` en secours |
 | Disque | 19 Go libres après le runtime |
-| git | dépôt créé le 7 décembre, branche `dev`, poussée sur GitHub (Erkin0xx/totem, privé) |
+| git | dépôt créé le 7 décembre, branche `dev`, poussée sur GitHub (Erkin0xx/totem, public depuis le 8 décembre) |
 
 Commande de référence :
 
@@ -190,7 +190,6 @@ Hors périmètre : V1 bis (chat), V2, backlog. Aucun push sur `main`, aucun proj
 
 ### À fournir ou décider
 
-- Visibilité du dépôt pour SideStore (décision 006) avant la première fusion vers `main`.
 - Projet Supabase sur le bon compte, `supabase/migrations/0001_init.sql` appliqué, membre ajouté, jetons des raccourcis (empreintes seules en base).
 - Jeton Conso API, PRM, collecte horaire activée chez Enedis.
 - Sujet ntfy (bouton « Générer ») et app ntfy sur l'iPhone.

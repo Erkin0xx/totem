@@ -16,3 +16,5 @@ Compte Apple gratuit : profil de 7 jours, 3 apps au plus, pas de signature possi
 ## En attente
 
 Le dépôt est privé : SideStore ne peut pas lire une release privée. Options : dépôt public ; releases dans un second dépôt public (`SIDESTORE_RELEASE_REPO`, `SIDESTORE_RELEASE_TOKEN`) ; GitHub Pages (`SIDESTORE_DOWNLOAD_BASE_URL`, `SIDESTORE_SOURCE_URL`). À trancher avant la première fusion vers `main`.
+
+Tranché le 8 décembre 2026 : dépôt public. Historique vérifié avant : aucun secret, auteur en adresse noreply GitHub. Seule donnée personnelle visible : le quartier par défaut de la météo (Hippodrome, Toulouse).
