@@ -10,12 +10,7 @@ struct HomeMusicCard: View {
         let item = music.nowPlaying
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    CardLabel("En cours")
-                    Spacer()
-                    DemoBadgeIfNeeded(mode: music.mode)
-                }
-                HStack(spacing: 14) {
+                HStack(alignment: .top, spacing: 14) {
                     MusicArtwork(image: item?.artwork, seed: item?.title ?? "", colorHex: item?.colorHex, side: 76)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item?.title ?? "Rien en lecture")
@@ -28,6 +23,8 @@ struct HomeMusicCard: View {
                             .lineLimit(2)
                     }
                     .accessibilityElement(children: .combine)
+                    Spacer(minLength: 0)
+                    DemoBadgeIfNeeded(mode: music.mode)
                 }
                 TransportControls(music: music)
                 VolumeControl(showsValue: false)

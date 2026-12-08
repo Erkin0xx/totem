@@ -1,48 +1,56 @@
 import SwiftUI
 
-/// Rappel du bac à sortir, la veille de la collecte à partir de l'heure réglée, avec un bouton « Fait ».
+/// Bacs à sortir, la veille de la collecte à partir de l'heure réglée (demi-carte) : les bacs dans leur couleur,
+/// un anneau d'alerte si la collecte est ce matin, et un bouton rond pour dire que c'est fait. Pas de texte :
+/// VoiceOver lit « Bac jaune à sortir, collecte demain ».
 struct HomeBinCard: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+
+    static let binDiameter: CGFloat = 44
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             let time = services.environment.time
             if let reminder = BinRules.reminder(services.settings.value.bins, now: context.date, time: time) {
-                Card(padding: 12) {
-                    HStack(spacing: 12) {
+                Card(padding: theme.space.cardPaddingCompact, alignment: .leading) {
+                    HStack(spacing: theme.space.grid) {
                         HStack(spacing: -8) {
-                            ForEach(reminder.rules) { rule in
-                                Image(systemName: "trash.fill")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundStyle(theme.ink(for: rule.colorHex))
-                                    .frame(width: 36, height: 36)
-                                    .background(Color(hexString: rule.colorHex) ?? theme.colors.positive, in: Circle())
+                            ForEach(reminder.rules.prefix(3)) { rule in
+                                bin(rule, urgent: reminder.isCollectionToday)
                             }
                         }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(reminder.title)
-                                .font(TotemFont.tileName)
-                                .foregroundStyle(theme.colors.text)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                            Text(reminder.isCollectionToday ? "Collecte ce matin" : "Collecte demain")
-                                .font(TotemFont.status)
-                                .lineLimit(1)
-                                .foregroundStyle(theme.colors.textMuted)
-                        }
-                        Spacer(minLength: 8)
-                        Button("Fait") {
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(spoken(reminder))
+                        Spacer(minLength: theme.space.grid)
+                        RoundIconButton(systemImage: "checkmark", label: "\(reminder.title) sorti", kind: .primary,
+                                        diameter: 60) {
                             let bins = services.settings.value.bins
                             services.settings.value.bins.doneCollectionDays =
                                 BinRules.markingDone(reminder.collectionDay, in: bins, now: context.date, time: time)
                         }
-                        .buttonStyle(PrimaryButtonStyle(minHeight: theme.space.minTouch))
-                        .accessibilityLabel("\(reminder.title) sorti")
                     }
                 }
                 .accessibilityElement(children: .contain)
             }
         }
+    }
+
+    private func bin(_ rule: BinRule, urgent: Bool) -> some View {
+        Image(systemName: "trash.fill")
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundStyle(theme.ink(for: rule.colorHex))
+            .frame(width: Self.binDiameter, height: Self.binDiameter)
+            .background(Color(hexString: rule.colorHex) ?? theme.colors.textMuted, in: Circle())
+            .overlay {
+                if urgent {
+                    Circle().strokeBorder(theme.colors.warning, lineWidth: 2).padding(-4)
+                }
+            }
+            .padding(urgent ? 4 : 0)
+    }
+
+    private func spoken(_ reminder: BinReminder) -> String {
+        "\(reminder.title) à sortir, collecte \(reminder.isCollectionToday ? "ce matin" : "demain")"
     }
 }

@@ -56,30 +56,35 @@ struct HomeAgendaCard: View {
     private func header(calendar: any CalendarService) -> some View {
         HStack(spacing: 10) {
             Text("Agenda")
-                .font(TotemFont.sectionTitle)
-                .tracking(-0.5)
+                .font(TotemFont.title)
                 .foregroundStyle(theme.colors.text)
                 .accessibilityAddTraits(.isHeader)
             DemoBadgeIfNeeded(mode: calendar.mode)
             Spacer(minLength: 8)
+            // Statut posé : pastille neutre qui ouvre la feuille ; sinon un bouton rond.
             if let todayStatus {
-                Text(todayStatus.kind.title)
-                    .font(TotemFont.captionBold)
-                    .foregroundStyle(theme.colors.primaryText)
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(theme.colors.positive, in: Capsule())
-                    .accessibilityLabel("Statut du jour : \(todayStatus.kind.title)")
+                Button { showsStatuses = true } label: {
+                    Text(todayStatus.kind.title)
+                        .font(TotemFont.caption)
+                        .foregroundStyle(theme.colors.text)
+                        .padding(.horizontal, 14)
+                        .frame(height: 32)
+                        .background(theme.materials.control, in: Capsule())
+                        .frame(minHeight: theme.space.minTouch)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(calendar.authorization != .fullAccess)
+                .accessibilityLabel("Statut du jour : \(todayStatus.kind.title)")
+                .accessibilityHint("Ouvre les statuts du jour")
+            } else {
+                RoundIconButton(systemImage: "calendar.badge.plus", label: "Poser un statut du jour", kind: .secondary) {
+                    showsStatuses = true
+                }
+                .disabled(calendar.authorization != .fullAccess)
             }
-            Button {
-                showsStatuses = true
-            } label: {
-                Label("Statut du jour", systemImage: "calendar.badge.plus")
-                    .font(TotemFont.bodyBold)
-            }
-            .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
-            .disabled(calendar.authorization != .fullAccess)
         }
+        .frame(height: 44)
     }
 
     @ViewBuilder

@@ -47,7 +47,7 @@ struct HomeBirthdaysCard: View {
                 if days == 0 {
                     Image(systemName: "gift.fill")
                         .font(.system(size: 13))
-                        .foregroundStyle(theme.colors.warning)
+                        .foregroundStyle(theme.colors.text)
                 }
                 Text(birthday.name)
                     .font(TotemFont.bodyBold)
@@ -62,7 +62,7 @@ struct HomeBirthdaysCard: View {
                 .minimumScaleFactor(0.85)
                 .padding(.horizontal, isSoon ? 8 : 0)
                 .frame(height: 24)
-                .background(isSoon ? theme.colors.warning : Color.clear, in: Capsule())
+                .background(isSoon ? theme.colors.primary : Color.clear, in: Capsule())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
