@@ -170,7 +170,7 @@ final class DemoCommandsService: CommandsService {
     /// Claude y répond après `answerDelay`.
     func requestFromClaude(action: String, params: [String: JSONValue]) async throws -> RemoteCommand.ID {
         let command = RemoteCommand(id: UUID(), action: action, params: params, status: .pending, result: nil,
-                                    source: "totem", createdAt: clock.now)
+                                    source: ClaudeRequest.source, createdAt: clock.now)
         submit(command)
         let answer = Self.demoIdea(for: params["label"]?.stringValue ?? "")
         if answerDelay == .zero {

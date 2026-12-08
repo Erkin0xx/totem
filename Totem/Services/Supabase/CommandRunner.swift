@@ -43,10 +43,17 @@ final class CommandRunner {
 
     func handle(_ command: RemoteCommand) async {
         guard command.status == .pending else { return }
-        // Demande de Totem à Claude (lot Partage) : c'est Claude qui la termine, pas la maison.
-        guard !ClaudeRequest.isAddressedToClaude(command) else { return }
         if let completion = unsentCompletions[command.id] {
             await send(completion, for: command.id)
+            return
+        }
+        // Demande de Totem à Claude (lot Partage) : c'est Claude qui la termine, pas la maison.
+        // Restée 30 jours sans réponse, elle est expirée pour ne pas traîner parmi les commandes en attente.
+        if ClaudeRequest.isAddressedToClaude(command) {
+            guard clock.now.timeIntervalSince(command.createdAt) > ClaudeRequest.maxPendingAge,
+                  handled.insert(command.id).inserted else { return }
+            Log.commands.notice("Demande à Claude expirée \(command.action, privacy: .public)")
+            await send(CommandCompletion(status: .expired, result: "Demande restée sans réponse pendant 30 jours."), for: command.id)
             return
         }
         guard handled.insert(command.id).inserted else { return }

@@ -71,13 +71,51 @@ struct SharingRulesTests {
         #expect(SharingRules.shoppingDetail(bare, recipeTitle: nil) == nil)
     }
 
-    @Test func onlyClaudeActionsAreRequests() {
-        func command(_ action: String) -> RemoteCommand {
-            RemoteCommand(id: UUID(), action: action, params: [:], status: .pending, result: nil, source: "totem",
+    @Test func onlyClaudeActionsFromTotemAreRequests() {
+        func command(_ action: String, source: String = "totem") -> RemoteCommand {
+            RemoteCommand(id: UUID(), action: action, params: [:], status: .pending, result: nil, source: source,
                           createdAt: iso("2026-12-08T18:00:00+01:00"))
         }
         #expect(ClaudeRequest.isAddressedToClaude(command("claude.idea")))
         #expect(!ClaudeRequest.isAddressedToClaude(command("all.off")))
+        #expect(!ClaudeRequest.isAddressedToClaude(command("claude.idea", source: "claude")))
+        #expect(!ClaudeRequest.isAddressedToClaude(command("claude.idea", source: "ntfy")))
+    }
+
+    @Test func pendingCommandsAreDeliveredOldestFirst() {
+        let base = iso("2026-12-08T18:00:00+01:00")
+        let commands = [0, -60, -30].map { offset in
+            RemoteCommand(id: UUID(), action: "all.off", params: [:], status: .pending, result: nil, source: "claude",
+                          createdAt: base.addingTimeInterval(TimeInterval(offset)))
+        }
+        #expect(LiveCommandsService.deliveryOrder(commands).map(\.createdAt)
+            == [base.addingTimeInterval(-60), base.addingTimeInterval(-30), base])
+    }
+
+    /// Clé SQL de `private.shopping_match_key`, rejouée en Swift : NFC, espaces réduits, minuscules
+    /// ASCII seules (pire cas d'une collation C), puis la table de translate de la migration.
+    static func sqlMatchKey(_ text: String) throws -> String {
+        let body = try #require(SharingMigrationTests.functions.first { $0.name == "private.shopping_match_key" }?.body)
+        let quoted = body.components(separatedBy: "'").enumerated().filter { $0.offset % 2 == 1 }.map(\.element)
+        let from = Array(try #require(quoted.first { $0.count > 50 }))
+        let to = Array(try #require(quoted.last))
+        let table = Dictionary(zip(from, to), uniquingKeysWith: { first, _ in first })
+        let collapsed = text.precomposedStringWithCanonicalMapping
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        let lowered = String(collapsed.map { $0.isASCII ? Character($0.lowercased()) : $0 })
+        return String(lowered.map { table[$0] ?? $0 })
+    }
+
+    @Test(arguments: ["Crème fraîche", "  CRÈME   FRAÎCHE ", "Œufs", "Kőrözött", "Țuică", "ĞÖZLEME", "Pâtes complètes", "pain"])
+    func sqlAndSwiftKeysAgree(_ label: String) throws {
+        #expect(try Self.sqlMatchKey(label) == label.matchKey)
+    }
+
+    @Test func keysIgnoreDecompositionAndInvisibleSpacingDifferences() throws {
+        let decomposed = "Cre" + String(UnicodeScalar(0x0300)!) + "me" + String(UnicodeScalar(0x00A0)!) + "fraiche"
+        #expect(try Self.sqlMatchKey(decomposed) == "creme fraiche")
+        #expect(decomposed.matchKey == "creme fraiche")
+        #expect(try Self.sqlMatchKey("CRÈME  Fraîche") == Self.sqlMatchKey("creme fraiche"))
     }
 }
 
@@ -93,6 +131,33 @@ struct ClaudeRequestRunnerTests {
         await runner.handle(request)
         #expect(house.calls.isEmpty)
         #expect(commands.completions.isEmpty)
+    }
+
+    @Test func claudeActionFromAnotherSourceIsRejectedByTheWhitelist() async {
+        let clock = TestClock(iso("2026-12-06T21:00:00Z"))
+        let commands = FlakyCommandsService()
+        let house = FakeHouse()
+        let runner = CommandRunner(commands: commands, house: house, clock: clock)
+        await runner.handle(RemoteCommand(id: UUID(), action: ClaudeRequest.idea, params: [:], status: .pending, result: nil,
+                                          source: "claude", createdAt: clock.now))
+        let statuses = commands.completions.map(\.1)
+        #expect(statuses == [.rejected])
+        #expect(house.calls.isEmpty)
+    }
+
+    @Test func requestToClaudeExpiresAfterThirtyDaysOnlyOnce() async {
+        let clock = TestClock(iso("2026-12-06T21:00:00Z"))
+        let commands = FlakyCommandsService()
+        let runner = CommandRunner(commands: commands, house: FakeHouse(), clock: clock)
+        let request = RemoteCommand(id: UUID(), action: ClaudeRequest.idea, params: [:], status: .pending, result: nil,
+                                    source: "totem", createdAt: clock.now.addingTimeInterval(-29 * 86_400))
+        await runner.handle(request)
+        #expect(commands.completions.isEmpty)
+        clock.advance(by: 2 * 86_400)
+        await runner.handle(request)
+        await runner.handle(request)
+        let statuses = commands.completions.map(\.1)
+        #expect(statuses == [.expired])
     }
 
     @Test func defaultsKeepOtherImplementationsWorking() async {

@@ -21,11 +21,15 @@ enum SharingRules {
 
 /// Demandes que Totem adresse à Claude par la table `commands` : action en `claude.*`, source `totem`.
 /// Le `CommandRunner` ne les exécute pas ; Claude y répond en passant la ligne à `done` avec `result`.
+/// Une action `claude.*` d'une autre source n'est pas une demande : la liste blanche la refuse.
 enum ClaudeRequest {
     static let prefix = "claude."
     static let idea = "claude.idea"
+    static let source = "totem"
+    /// Au-delà, le runner passe une demande restée sans réponse à `expired`.
+    static let maxPendingAge: TimeInterval = 30 * 86_400
 
     static func isAddressedToClaude(_ command: RemoteCommand) -> Bool {
-        command.action.hasPrefix(prefix)
+        command.source == source && command.action.hasPrefix(prefix)
     }
 }

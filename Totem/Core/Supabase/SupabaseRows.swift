@@ -393,7 +393,7 @@ struct ShoppingItemPatch: Encodable, Hashable, Sendable {
 struct ClaudeRequestInsert: Encodable, Hashable, Sendable {
     var action: String
     var params: [String: JSONValue]
-    let source = "totem"
+    let source = ClaudeRequest.source
 
     enum CodingKeys: String, CodingKey {
         case action, params, source
