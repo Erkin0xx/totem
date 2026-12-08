@@ -14,6 +14,7 @@ enum WebPushError: LocalizedError, Equatable {
     case notPaired
     case expired
     case insecureEndpoint
+    case unknownPushService(String)
     case invalidSubscription
     case rejected(Int, String?)
 
@@ -25,6 +26,8 @@ enum WebPushError: LocalizedError, Equatable {
             "Abonnement expiré : réappaire l'iPhone dans Réglages, Notifications iPhone."
         case .insecureEndpoint:
             "Adresse d'abonnement refusée : seules les adresses https sont acceptées."
+        case .unknownPushService(let host):
+            PushEndpoint.unknownHostMessage(host)
         case .invalidSubscription:
             "Abonnement illisible : réappaire l'iPhone."
         case .rejected(403, let reason):
@@ -58,6 +61,7 @@ enum PushPairing {
         case invalidJSON
         case missingField(String)
         case insecureEndpoint
+        case unknownPushService(String)
         case invalidKey(String)
         case serverKeyMismatch
 
@@ -77,6 +81,8 @@ enum PushPairing {
                 "Texte d'appairage incomplet : il manque « \(field) »."
             case .insecureEndpoint:
                 "Adresse d'abonnement refusée : seules les adresses https sont acceptées."
+            case .unknownPushService(let host):
+                PushEndpoint.unknownHostMessage(host)
             case .invalidKey(let field):
                 "Clé « \(field) » invalide dans le texte d'appairage."
             case .serverKeyMismatch:
@@ -96,7 +102,7 @@ enum PushPairing {
         var k: String?
     }
 
-    /// - Parameter serverKey: clé publique VAPID actuelle de l'iPad, comparée à `k` s'il est présent.
+    /// - Parameter serverKey: clé publique VAPID actuelle de l'iPad, comparée à `k`.
     static func parse(_ text: String, serverKey: String? = nil) throws -> PushSubscription {
         let compact = text.filter { !$0.isWhitespace }
         guard !compact.isEmpty else { throw Failure.empty }
@@ -113,23 +119,28 @@ enum PushPairing {
         guard let endpointText = content.endpoint?.nonEmptyTrimmed else { throw Failure.missingField("endpoint") }
         guard let p256dhText = content.keys?.p256dh?.nonEmptyTrimmed else { throw Failure.missingField("keys.p256dh") }
         guard let authText = content.keys?.auth?.nonEmptyTrimmed else { throw Failure.missingField("keys.auth") }
+        // Obligatoire en v1 : sans elle, un abonnement fait avec d'anciennes clés passerait jusqu'au 403.
+        guard let usedKey = content.k?.nonEmptyTrimmed else { throw Failure.missingField("k") }
 
-        guard let endpoint = URL(string: endpointText), WebPushRequestBuilder.isAcceptable(endpoint) else {
-            throw Failure.insecureEndpoint
+        guard let endpoint = URL(string: endpointText) else { throw Failure.insecureEndpoint }
+        switch PushEndpoint.problem(with: endpoint) {
+        case .insecure?: throw Failure.insecureEndpoint
+        case .unknownHost(let host)?: throw Failure.unknownPushService(host)
+        case nil: break
         }
         guard let p256dh = Base64URL.decode(p256dhText),
               (try? P256.KeyAgreement.PublicKey(x963Representation: p256dh)) != nil, p256dh.count == 65 else {
             throw Failure.invalidKey("p256dh")
         }
         guard let auth = Base64URL.decode(authText), auth.count == 16 else { throw Failure.invalidKey("auth") }
-        if let serverKey, let used = content.k?.nonEmptyTrimmed, used != serverKey {
+        if let serverKey, usedKey != serverKey {
             throw Failure.serverKeyMismatch
         }
         return PushSubscription(endpoint: endpoint, p256dh: p256dh, auth: auth)
     }
 
     /// Format produit par la PWA, utile aux tests et à la vérification d'un appairage.
-    static func text(for subscription: PushSubscription, serverKey: String?) -> String {
+    static func text(for subscription: PushSubscription, serverKey: String) -> String {
         let content = Content(endpoint: subscription.endpoint.absoluteString,
                               keys: .init(p256dh: Base64URL.encode(subscription.p256dh), auth: Base64URL.encode(subscription.auth)),
                               k: serverKey)
@@ -137,6 +148,33 @@ enum PushPairing {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let data = (try? encoder.encode(content)) ?? Data()
         return "\(prefix)\(version):\(Base64URL.encode(data))"
+    }
+}
+
+/// Adresses d'abonnement acceptées : celles des services push connus, en https sur le port standard.
+/// Un texte d'appairage forgé ne doit pas faire envoyer l'iPad vers n'importe quel serveur.
+enum PushEndpoint {
+    enum Problem: Equatable {
+        case insecure
+        case unknownHost(String)
+    }
+
+    /// Apple pour l'iPhone ; Google et Mozilla pour les essais depuis un navigateur d'ordinateur.
+    static let exactHosts: Set<String> = ["fcm.googleapis.com"]
+    static let hostSuffixes = [".push.apple.com", ".push.services.mozilla.com"]
+
+    static func problem(with endpoint: URL) -> Problem? {
+        guard let components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https",
+              let host = components.host?.lowercased(), !host.isEmpty,
+              components.user == nil, components.password == nil,
+              components.port == nil || components.port == 443 else { return .insecure }
+        let known = exactHosts.contains(host) || hostSuffixes.contains { host.hasSuffix($0) && host.count > $0.count }
+        return known ? nil : .unknownHost(host)
+    }
+
+    static func unknownHostMessage(_ host: String) -> String {
+        "Service push inconnu (\(host)) : seuls ceux d'Apple, de Google et de Mozilla sont acceptés."
     }
 }
 
@@ -215,9 +253,6 @@ enum WebPushRequestBuilder {
     /// Au-delà, un message sur un iPhone resté hors ligne n'a plus de sens.
     static let defaultTTL = 12 * 3600
 
-    static func isAcceptable(_ endpoint: URL) -> Bool {
-        endpoint.scheme?.lowercased() == "https" && !(endpoint.host ?? "").isEmpty
-    }
 
     static func urgency(for priority: PushPriority) -> String {
         switch priority {
@@ -245,7 +280,11 @@ enum WebPushRequestBuilder {
         salt: Data = WebPushEncryption.randomSalt(),
         ephemeralKey: P256.KeyAgreement.PrivateKey = P256.KeyAgreement.PrivateKey()
     ) throws -> URLRequest {
-        guard isAcceptable(subscription.endpoint) else { throw WebPushError.insecureEndpoint }
+        switch PushEndpoint.problem(with: subscription.endpoint) {
+        case .insecure?: throw WebPushError.insecureEndpoint
+        case .unknownHost(let host)?: throw WebPushError.unknownPushService(host)
+        case nil: break
+        }
         let plaintext = try WebPushPayload.encode(message)
         let body: Data
         do {

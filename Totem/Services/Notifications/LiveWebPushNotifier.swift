@@ -70,14 +70,23 @@ final class LiveWebPushNotifier: NotifierService {
             if recentMessages.count > Self.historyLimit { recentMessages.removeLast() }
         case .expired:
             let now = clock.now
+            let endpoint = stored.subscription.endpoint
             do {
-                try keys.markExpired(at: now)
+                try keys.markExpired(endpoint: endpoint, at: now)
             } catch {
                 Log.notifications.error("Expiration non enregistrée : \(error.localizedDescription, privacy: .public)")
             }
-            self.stored?.expiredAt = now
-            health = .notConfigured(WebPushError.expired.localizedDescription)
-            Log.notifications.error("Abonnement Web Push expiré chez \(host, privacy: .public), statut \(response.statusCode)")
+            // Relecture : un réappairage pendant l'envoi a pu remplacer l'abonnement visé.
+            reloadConfiguration()
+            if self.stored?.subscription.endpoint == endpoint {
+                if self.stored?.expiredAt == nil {
+                    self.stored?.expiredAt = now
+                    health = .notConfigured(WebPushError.expired.localizedDescription)
+                }
+                Log.notifications.error("Abonnement Web Push expiré chez \(host, privacy: .public), statut \(response.statusCode)")
+            } else {
+                Log.notifications.info("Statut \(response.statusCode) d'un ancien abonnement chez \(host, privacy: .public), appairage actuel conservé")
+            }
             throw WebPushError.expired
         case .rejected(let status, let reason):
             let error = WebPushError.rejected(status, reason)

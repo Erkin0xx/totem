@@ -69,17 +69,21 @@ final class PushRecordingTransport: HTTPTransport, @unchecked Sendable {
     let status: Int
     let body: Data
     let failure: HTTPError?
+    /// Appelé pendant l'attente de la réponse, pour simuler ce qui se passe entre-temps.
+    let duringRequest: (@Sendable () async -> Void)?
 
-    init(status: Int = 201, body: String = "", failure: HTTPError? = nil) {
+    init(status: Int = 201, body: String = "", failure: HTTPError? = nil, duringRequest: (@Sendable () async -> Void)? = nil) {
         self.status = status
         self.body = Data(body.utf8)
         self.failure = failure
+        self.duringRequest = duringRequest
     }
 
     var requests: [URLRequest] { lock.withLock { stored } }
 
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         lock.withLock { stored.append(request) }
+        await duringRequest?()
         if let failure { throw failure }
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
         return (body, response)
@@ -288,6 +292,13 @@ struct WebPushRequestTests {
         }
     }
 
+    @Test func unknownPushServiceIsRefused() {
+        let foreign = agent.subscription(endpoint: "https://collecte.example.net/push")
+        #expect(throws: WebPushError.unknownPushService("collecte.example.net")) {
+            try WebPushRequestBuilder.request(for: forgottenLights(), subscription: foreign, vapidKey: vapid, now: now)
+        }
+    }
+
     @Test func longBodyIsTruncatedUnderFourKilobytes() throws {
         for filler in ["é", "\"\n", "a", "🙂"] {
             let message = PushMessage(title: "Pense-bête", body: String(repeating: filler, count: 5_000))
@@ -334,9 +345,19 @@ struct PushPairingTests {
         // Copie coupée en plusieurs lignes ou entourée d'espaces.
         let wrapped = "  " + text.enumerated().map { $0.offset % 40 == 39 ? "\($0.element)\n" : "\($0.element)" }.joined() + "\n"
         #expect(try PushPairing.parse(wrapped, serverKey: serverKey) == subscription)
-        // Sans `k`, l'appairage est accepté.
-        let json = #"{"endpoint":"https://web.push.apple.com/abc","keys":{"p256dh":"\#(Base64URL.encode(subscription.p256dh))","auth":"\#(Base64URL.encode(subscription.auth))"},"expirationTime":null}"#
+        // Champs en plus du navigateur ignorés.
+        let json = #"{"endpoint":"https://web.push.apple.com/abc","keys":{"p256dh":"\#(Base64URL.encode(subscription.p256dh))","auth":"\#(Base64URL.encode(subscription.auth))"},"expirationTime":null,"k":"\#(serverKey)"}"#
         #expect(try PushPairing.parse(encoded(json), serverKey: serverKey).endpoint.absoluteString == "https://web.push.apple.com/abc")
+    }
+
+    @Test func serverKeyIsRequiredInVersionOne() {
+        let p256dh = Base64URL.encode(agent.subscription().p256dh)
+        let auth = Base64URL.encode(agent.auth)
+        let withoutKey = encoded(#"{"endpoint":"https://web.push.apple.com/a","keys":{"p256dh":"\#(p256dh)","auth":"\#(auth)"}}"#)
+        #expect(throws: PushPairing.Failure.missingField("k")) { try PushPairing.parse(withoutKey, serverKey: serverKey) }
+        #expect(throws: PushPairing.Failure.missingField("k")) { try PushPairing.parse(withoutKey) }
+        let emptyKey = encoded(#"{"endpoint":"https://web.push.apple.com/a","keys":{"p256dh":"\#(p256dh)","auth":"\#(auth)"},"k":" "}"#)
+        #expect(throws: PushPairing.Failure.missingField("k")) { try PushPairing.parse(emptyKey, serverKey: serverKey) }
     }
 
     /// Texte produit par `pairingText` de pwa/lib.js (même valeur dans pwa/tests/lib.test.mjs).
@@ -378,18 +399,50 @@ struct PushPairingTests {
         }
     }
 
+    func pairing(endpoint: String, p256dh: String? = nil, auth: String? = nil) -> String {
+        let p256dh = p256dh ?? Base64URL.encode(agent.subscription().p256dh)
+        let auth = auth ?? Base64URL.encode(agent.auth)
+        return encoded(#"{"endpoint":"\#(endpoint)","keys":{"p256dh":"\#(p256dh)","auth":"\#(auth)"},"k":"\#(serverKey)"}"#)
+    }
+
     @Test func rejectsInsecureEndpointsAndBadKeys() {
-        let p256dh = Base64URL.encode(agent.subscription().p256dh)
-        let auth = Base64URL.encode(agent.auth)
         #expect(throws: PushPairing.Failure.insecureEndpoint) {
-            try PushPairing.parse(encoded(#"{"endpoint":"http://web.push.apple.com/a","keys":{"p256dh":"\#(p256dh)","auth":"\#(auth)"}}"#))
+            try PushPairing.parse(pairing(endpoint: "http://web.push.apple.com/a"), serverKey: serverKey)
+        }
+        #expect(throws: PushPairing.Failure.insecureEndpoint) {
+            try PushPairing.parse(pairing(endpoint: "https://web.push.apple.com:8443/a"), serverKey: serverKey)
+        }
+        #expect(throws: PushPairing.Failure.insecureEndpoint) {
+            try PushPairing.parse(pairing(endpoint: "https://moi@web.push.apple.com/a"), serverKey: serverKey)
         }
         #expect(throws: PushPairing.Failure.invalidKey("p256dh")) {
-            try PushPairing.parse(encoded(#"{"endpoint":"https://web.push.apple.com/a","keys":{"p256dh":"AAAA","auth":"\#(auth)"}}"#))
+            try PushPairing.parse(pairing(endpoint: "https://web.push.apple.com/a", p256dh: "AAAA"), serverKey: serverKey)
         }
         #expect(throws: PushPairing.Failure.invalidKey("auth")) {
-            try PushPairing.parse(encoded(#"{"endpoint":"https://web.push.apple.com/a","keys":{"p256dh":"\#(p256dh)","auth":"AAAA"}}"#))
+            try PushPairing.parse(pairing(endpoint: "https://web.push.apple.com/a", auth: "AAAA"), serverKey: serverKey)
         }
+    }
+
+    @Test func acceptsOnlyKnownPushServices() throws {
+        for endpoint in ["https://web.push.apple.com/a", "https://api.push.apple.com/a", "https://Web.Push.Apple.com:443/a",
+                         "https://fcm.googleapis.com/fcm/send/abc", "https://updates.push.services.mozilla.com/wpush/v2/abc"] {
+            #expect(try PushPairing.parse(pairing(endpoint: endpoint), serverKey: serverKey).endpoint.absoluteString == endpoint)
+        }
+        let refused = [
+            ("https://push.example.net/a", "push.example.net"),
+            ("https://push.apple.com/a", "push.apple.com"),
+            ("https://evilpush.apple.com/a", "evilpush.apple.com"),
+            ("https://web.push.apple.com.example.net/a", "web.push.apple.com.example.net"),
+            ("https://fcm.googleapis.com.example.net/a", "fcm.googleapis.com.example.net"),
+            ("https://other.googleapis.com/a", "other.googleapis.com"),
+            ("https://192.168.1.10/a", "192.168.1.10"),
+        ]
+        for (endpoint, host) in refused {
+            #expect(throws: PushPairing.Failure.unknownPushService(host)) {
+                try PushPairing.parse(pairing(endpoint: endpoint), serverKey: serverKey)
+            }
+        }
+        #expect(PushPairing.Failure.unknownPushService("push.example.net").localizedDescription.contains("push.example.net"))
     }
 
     @Test func rejectsASubscriptionMadeWithAnotherServerKey() {
@@ -431,10 +484,18 @@ struct WebPushKeyStoreTests {
         let keys = WebPushKeyStore(secrets: InMemorySecretStore())
         let subscription = FakeUserAgent().subscription()
         try keys.pair(subscription, at: iso("2026-12-08T10:00:00+01:00"))
-        try keys.markExpired(at: iso("2026-12-09T10:00:00+01:00"))
+        #expect(try keys.markExpired(endpoint: subscription.endpoint, at: iso("2026-12-09T10:00:00+01:00")))
         let stored = try #require(keys.subscription())
         #expect(stored.subscription == subscription)
         #expect(stored.expiredAt == iso("2026-12-09T10:00:00+01:00"))
+    }
+
+    @Test func expiryOfAnotherEndpointLeavesThePairingAlone() throws {
+        let keys = WebPushKeyStore(secrets: InMemorySecretStore())
+        let current = FakeUserAgent().subscription(endpoint: "https://web.push.apple.com/nouveau")
+        try keys.pair(current, at: iso("2026-12-08T10:00:00+01:00"))
+        #expect(try !keys.markExpired(endpoint: URL(string: "https://web.push.apple.com/ancien")!, at: iso("2026-12-09T10:00:00+01:00")))
+        #expect(keys.subscription()?.expiredAt == nil)
     }
 
     @Test func pairingLinkCarriesThePublicKeyInTheFragment() {
@@ -536,6 +597,27 @@ struct LiveWebPushNotifierTests {
         let restarted = LiveWebPushNotifier(secrets: secrets, http: transport, clock: clock)
         #expect(restarted.health == .notConfigured(WebPushError.expired.localizedDescription))
         #expect(!restarted.isConfigured)
+    }
+
+    /// Un 410 visant l'ancien abonnement arrive après un réappairage fait pendant l'envoi.
+    @Test func lateGoneForAnOldEndpointKeepsTheNewPairing() async throws {
+        let secrets = try pairedSecrets()
+        let fresh = FakeUserAgent().subscription(endpoint: "https://web.push.apple.com/nouvel-abonnement")
+        let clock = clock
+        let transport = PushRecordingTransport(status: 410) {
+            try? WebPushKeyStore(secrets: secrets).pair(fresh, at: clock.now)
+        }
+        let notifier = LiveWebPushNotifier(secrets: secrets, http: transport, clock: clock)
+        await #expect(throws: WebPushError.expired) { try await notifier.send(message) }
+
+        let stored = try #require(WebPushKeyStore(secrets: secrets).subscription())
+        #expect(stored.subscription == fresh)
+        #expect(stored.expiredAt == nil)
+        #expect(notifier.isConfigured)
+        #expect(notifier.health == .ok)
+
+        // Le notifier repart sur le nouvel abonnement.
+        try await LiveWebPushNotifier(secrets: secrets, http: PushRecordingTransport(status: 201), clock: clock).send(message)
     }
 
     @Test func rejectedSignatureDegradesWithAppleReason() async throws {

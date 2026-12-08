@@ -72,10 +72,15 @@ struct WebPushKeyStore: Sendable {
         try save(StoredPushSubscription(subscription: subscription, pairedAt: date))
     }
 
-    func markExpired(at date: Date) throws {
-        guard var stored = subscription(), stored.expiredAt == nil else { return }
+    /// Ne marque que l'abonnement de `endpoint` : un 410 arrivé après un réappairage vise l'ancien
+    /// abonnement et ne doit pas condamner le nouveau. Renvoie vrai si l'abonnement stocké est marqué.
+    @discardableResult
+    func markExpired(endpoint: URL, at date: Date) throws -> Bool {
+        guard var stored = subscription(), stored.subscription.endpoint == endpoint else { return false }
+        guard stored.expiredAt == nil else { return true }
         stored.expiredAt = date
         try save(stored)
+        return true
     }
 
     func forget() throws {
