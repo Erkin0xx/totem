@@ -15,7 +15,7 @@ struct SurfaceButtonStyle: ButtonStyle {
         configuration.label
             .font(TotemFont.bodyStrong)
             .foregroundStyle(isEnabled ? theme.colors.text : Color.white.opacity(0.35))
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 16)
             .frame(minWidth: 96, minHeight: minHeight)
             .background(background, in: Capsule())
             .overlay(Capsule().strokeBorder(Color.white.opacity(isEnabled ? 0.14 : 0.06), lineWidth: 1))
@@ -33,7 +33,7 @@ struct PrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(TotemFont.bodyStrong)
             .foregroundStyle(isEnabled ? theme.colors.primaryText : Color.white.opacity(0.40))
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 16)
             .frame(minWidth: 96, minHeight: minHeight)
             .background(PrimaryButtonStyle.fill(theme: theme, isPressed: configuration.isPressed, isEnabled: isEnabled),
                         in: Capsule())
@@ -43,6 +43,25 @@ struct PrimaryButtonStyle: ButtonStyle {
     static func fill(theme: Theme, isPressed: Bool, isEnabled: Bool) -> Color {
         guard isEnabled else { return Color.white.opacity(0.16) }
         return isPressed ? Color(hex: 0xD1D1D6) : theme.colors.primary
+    }
+}
+
+/// Libellé de bouton : texte et picto s'ils tiennent, sinon le texte seul, jamais tronqué.
+struct FittingLabel: View {
+    let title: String
+    let systemImage: String
+
+    init(_ title: String, systemImage: String) {
+        self.title = title
+        self.systemImage = systemImage
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Label(title, systemImage: systemImage).fixedSize()
+            Text(title).fixedSize()
+            Text(title).lineLimit(1).minimumScaleFactor(0.8)
+        }
     }
 }
 

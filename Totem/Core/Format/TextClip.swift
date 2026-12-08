@@ -6,7 +6,7 @@ enum TextClip {
     static let ellipsis = "\u{2026}"
 
     /// Le texte entier s'il ne dépasse pas `maxCharacters`, puis ses coupes à une fin de mot suivies de « … ».
-    /// La ponctuation et les espaces laissés en fin de coupe sont retirés.
+    /// La ponctuation, les espaces et les retours à la ligne laissés en fin de coupe sont retirés ; le début reste.
     static func wordClips(_ text: String, maxCharacters: Int = 160) -> [String] {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
@@ -18,11 +18,22 @@ enum TextClip {
             index = trimmed.index(after: index)
         }
         for end in ends.reversed() {
-            let head = trimmed[..<end].trimmingCharacters(in: .whitespaces.union(.punctuationCharacters))
+            let head = trailingTrimmed(trimmed[..<end])
             guard !head.isEmpty, head.count < maxCharacters else { continue }
             let clip = head + ellipsis
             if clips.last != clip { clips.append(clip) }
         }
         return clips
+    }
+
+    private static func trailingTrimmed(_ text: Substring) -> String {
+        let dropped = CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters)
+        var end = text.endIndex
+        while end > text.startIndex {
+            let previous = text.index(before: end)
+            guard text[previous].unicodeScalars.allSatisfy(dropped.contains) else { break }
+            end = previous
+        }
+        return String(text[..<end])
     }
 }

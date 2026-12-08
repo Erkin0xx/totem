@@ -44,7 +44,12 @@ struct ShoppingListCard: View {
                     Button {
                         Task { await clearChecked() }
                     } label: {
-                        Text("Vider les cochés").frame(maxWidth: .infinity)
+                        // Étroit : le picto des cochés remplace « les cochés », sans couper le texte.
+                        ViewThatFits(in: .horizontal) {
+                            Text("Vider les cochés").fixedSize()
+                            Label("Vider", systemImage: "checkmark.circle").fixedSize()
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: 60))
                     .disabled(!items.contains(where: \.checked))

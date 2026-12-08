@@ -8,7 +8,7 @@ struct HomeLightsSection: View {
     @State private var selectedRoomId: Room.ID?
 
     static let tileHeight: CGFloat = 60
-    static let controlHeight: CGFloat = 52
+    static let controlHeight: CGFloat = 60
 
     var body: some View {
         let hue = services.hue

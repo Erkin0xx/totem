@@ -19,6 +19,17 @@ struct TextClipTests {
         #expect(clips == ["un deux\u{2026}", "un\u{2026}"])
     }
 
+    @Test func onlyTheEndOfACutIsTrimmed() {
+        #expect(TextClip.wordClips("« Bonjour, toi.\nÀ ce soir »") == [
+            "« Bonjour, toi.\nÀ ce soir »",
+            "« Bonjour, toi.\nÀ ce soir\u{2026}",
+            "« Bonjour, toi.\nÀ ce\u{2026}",
+            "« Bonjour, toi.\nÀ\u{2026}",
+            "« Bonjour, toi\u{2026}",
+            "« Bonjour\u{2026}",
+        ])
+    }
+
     @Test func emptyOrSingleWordText() {
         #expect(TextClip.wordClips("   ").isEmpty)
         #expect(TextClip.wordClips("Bisous") == ["Bisous"])

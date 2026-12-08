@@ -179,8 +179,7 @@ private struct RecipeDetailCard: View {
                     Button {
                         services.router.present(.cooking(recipe.id))
                     } label: {
-                        Label("Cuisiner", systemImage: "frying.pan")
-                            .lineLimit(1)
+                        FittingLabel("Cuisiner", systemImage: "frying.pan")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PrimaryButtonStyle(minHeight: 60))
@@ -188,8 +187,7 @@ private struct RecipeDetailCard: View {
                     Button {
                         Task { await addToShoppingList() }
                     } label: {
-                        Label("Courses", systemImage: "cart.badge.plus")
-                            .lineLimit(1)
+                        FittingLabel("Courses", systemImage: "cart.badge.plus")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: 60))
