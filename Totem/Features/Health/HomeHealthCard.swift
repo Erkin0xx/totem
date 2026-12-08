@@ -124,7 +124,7 @@ struct HealthWeekBars: View {
 }
 
 /// Relit Santé tant que la carte est vraiment regardée : accueil affiché, app au premier plan, sans
-/// Veille, Bonne nuit, écran noir, absence ni écran par-dessus. Le service espace lui-même les lectures.
+/// Bonne nuit, écran noir, absence ni écran par-dessus. Le service espace lui-même les lectures.
 struct HealthRefreshModifier: ViewModifier {
     @Environment(AppServices.self) private var services
     @Environment(\.scenePhase) private var scenePhase

@@ -157,7 +157,7 @@ struct TransitVisibility: Equatable, Sendable {
     var isAppActive: Bool
     /// La page qui porte l'affichage (Trajets, ou Accueil pour la carte) est la page courante.
     var isPageShown: Bool
-    /// Un écran plein écran recouvre les pages : Veille, Bonne nuit, Invité, Réglages, cuisine.
+    /// Un écran plein écran recouvre les pages : Bonne nuit, Invité, Réglages, cuisine.
     var hasCoveringScreen: Bool
     /// Écran noir d'absence.
     var isBlackout: Bool

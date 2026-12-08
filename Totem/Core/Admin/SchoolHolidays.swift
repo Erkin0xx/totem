@@ -85,7 +85,7 @@ enum SchoolHolidayFetchPolicy {
         return now.timeIntervalSince(fetchedAt) >= maxAge
     }
 
-    /// Lecture permise seulement quand la page Quotidien est regardée : ni écran dédié (Veille, Bonne nuit,
+    /// Lecture permise seulement quand la page Quotidien est regardée : ni écran dédié (Bonne nuit,
     /// Invité, Réglages), ni écran noir d'absence.
     static func isWatched(page: Page?, hasScreen: Bool, isBlackout: Bool, isGoodNight: Bool, isAbsent: Bool) -> Bool {
         page == .life && !hasScreen && !isBlackout && !isGoodNight && !isAbsent

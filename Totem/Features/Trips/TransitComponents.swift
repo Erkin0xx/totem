@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Rafraîchit Tisséo tant que la vue est affichée pour de vrai : page courante, app au premier
-/// plan, sans Veille, Bonne nuit, écran noir d'absence ni autre écran par-dessus.
+/// plan, sans Bonne nuit, écran noir d'absence ni autre écran par-dessus.
 struct TransitRefreshModifier: ViewModifier {
     @Environment(AppServices.self) private var services
     @Environment(\.scenePhase) private var scenePhase
