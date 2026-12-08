@@ -26,6 +26,7 @@ final class AppServices {
     private(set) var transit: any TransitService
     private(set) var travelTimes: any TravelTimeService
     private(set) var sport: any SportService
+    private(set) var health: any HealthService
 
     @ObservationIgnored private(set) var house: HouseController!
     @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
@@ -63,6 +64,7 @@ final class AppServices {
         transit = TransitServiceFactory.make(mode: mode(.trips), environment: environment, settings: settings)
         travelTimes = TravelTimeServiceFactory.make(mode: mode(.trips), environment: environment)
         sport = SportServiceFactory.make(mode: mode(.sport), environment: environment, settings: settings)
+        health = HealthServiceFactory.make(mode: mode(.health), environment: environment, settings: settings)
 
         house = HouseController(services: self)
         kitchenTimers = KitchenTimerCenter(services: self)
@@ -90,6 +92,7 @@ final class AppServices {
         case .signing: SigningServiceFactory.isLiveAvailable
         case .trips: TransitServiceFactory.isLiveAvailable
         case .sport: SportServiceFactory.isLiveAvailable
+        case .health: HealthServiceFactory.isLiveAvailable
         }
     }
 
@@ -170,6 +173,9 @@ final class AppServices {
             sport.stop()
             sport = SportServiceFactory.make(mode: mode, environment: environment, settings: settings)
             if isStarted { startSport() }
+        case .health:
+            // Sans minuterie propre : la carte d'accueil relance la lecture quand elle est regardée.
+            health = HealthServiceFactory.make(mode: mode, environment: environment, settings: settings)
         }
     }
 

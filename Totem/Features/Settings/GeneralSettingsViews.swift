@@ -154,6 +154,7 @@ struct ServiceStatusView: View {
         case .signing: services.signing
         case .trips: services.transit
         case .sport: services.sport
+        case .health: services.health
         }
         var health = service.health
         var detail = service.health.message
@@ -165,7 +166,9 @@ struct ServiceStatusView: View {
                 .compactMap { $0 }.joined(separator: " ").nonEmptyTrimmed
         }
         if !AppServices.isLiveAvailable(domain) {
-            detail = "Version réelle pas encore livrée."
+            detail = domain == .health
+                ? "HealthKit n'est pas signable par SideStore avec le compte gratuit (décision 016)."
+                : "Version réelle pas encore livrée."
         }
         return (service.mode, health, detail)
     }
