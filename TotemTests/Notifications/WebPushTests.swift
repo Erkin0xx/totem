@@ -339,6 +339,15 @@ struct PushPairingTests {
         #expect(try PushPairing.parse(encoded(json), serverKey: serverKey).endpoint.absoluteString == "https://web.push.apple.com/abc")
     }
 
+    /// Texte produit par `pairingText` de pwa/lib.js (même valeur dans pwa/tests/lib.test.mjs).
+    @Test func parsesTheTextOfThePWAScript() throws {
+        let text = "totem-push:v1:eyJlbmRwb2ludCI6Imh0dHBzOi8vd2ViLnB1c2guYXBwbGUuY29tL1FHdVF5YXZYdXRuTUljc2RUZlA2VEoiLCJrZXlzIjp7InAyNTZkaCI6IkJDVnhzcjdOX2VOZ1ZScXZIdEQwelRac0VjNi1WVi1KdkxleGhxVXpPUmN4YU96aTYtQVlXWHZUQkhtNGJqeVBqczdWZDhwWkdINlNScGtOdG9JQWl3NCIsImF1dGgiOiJCVEJaTXFISDZyNFR0czdKX2FTSWdnIn0sImsiOiJCUDR6OUtzTjZuR1JUYlZZSV9jN1ZKU1BRVEJ0a2djeTI3bWxtbE1vWklJZ0RsbDZlM3ZDWUxvY0lubVlXQW1TNlRsekFDOHdFcUtLNlBCcnUzamw3QTgifQ"
+        let subscription = try PushPairing.parse(text, serverKey: RFC8291.serverPublicKey)
+        #expect(subscription.endpoint.absoluteString == "https://web.push.apple.com/QGuQyavXutnMIcsdTfP6TJ")
+        #expect(subscription.p256dh == b64(RFC8291.userAgentPublicKey))
+        #expect(subscription.auth == b64(RFC8291.authSecret))
+    }
+
     @Test func rejectsAWrongPrefixOrVersion() {
         #expect(throws: PushPairing.Failure.empty) { try PushPairing.parse("  \n") }
         #expect(throws: PushPairing.Failure.wrongPrefix) { try PushPairing.parse("bonjour") }
