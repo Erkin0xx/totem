@@ -14,6 +14,7 @@ final class CinemaModeHandler: HouseModeHandler {
 
     func activate() async throws {
         let hue = services.hue
+        guard hue.connection != .notConfigured else { throw HueError.notConnected }
         let scene = try CinemaRules.scene(in: hue.scenes, preferredId: services.settings.value.music.cinemaSceneId)
         // Relancé alors qu'il est déjà actif, ou deux fois à la fois (bouton et commande de Claude) :
         // seul le premier instantané, pris avant le film, est gardé.
@@ -25,10 +26,16 @@ final class CinemaModeHandler: HouseModeHandler {
         Log.music.info("Mode cinéma : scène \(scene.name, privacy: .public)")
     }
 
+    /// Une lampe qui ne répond pas (débranchée) ne doit pas bloquer la fin du film : l'instantané est oublié
+    /// et l'erreur remonte une fois, puis « Fin du film » termine le mode.
     func deactivate() async throws {
         guard let snapshot else { return }
-        try await services.hue.restore(snapshot)
         self.snapshot = nil
+        try await services.hue.restore(snapshot)
         Log.music.info("Fin du film : \(snapshot.states.count, privacy: .public) lampes restaurées")
+    }
+
+    func abandon() {
+        snapshot = nil
     }
 }

@@ -6,6 +6,12 @@ protocol HouseModeHandler: AnyObject {
     var mode: HouseMode { get }
     func activate() async throws
     func deactivate() async throws
+    /// Le mode est terminé par un autre (`HouseMode.abandons`) : oublier son état sans rien rejouer.
+    func abandon()
+}
+
+extension HouseModeHandler {
+    func abandon() {}
 }
 
 @MainActor
@@ -35,6 +41,11 @@ final class ModeController {
         guard let handler = handlers[mode] else { throw HouseActionError.modeUnavailable(mode) }
         await willActivate?(mode)
         try await handler.activate()
+        for ended in mode.abandons where activeModes.contains(ended) {
+            handlers[ended]?.abandon()
+            activeModes.remove(ended)
+            Log.app.info("Mode \(ended.rawValue, privacy: .public) terminé par \(mode.rawValue, privacy: .public)")
+        }
         activeModes.insert(mode)
         Log.app.info("Mode activé : \(mode.rawValue, privacy: .public)")
     }

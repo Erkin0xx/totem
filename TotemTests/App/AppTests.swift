@@ -116,6 +116,27 @@ struct HouseControllerTests {
         #expect(services.hue.lights(in: "demo-salon") == before)
     }
 
+    @Test func goodNightEndsTheFilmWithoutReplayingIt() async throws {
+        let services = makeServices()
+        try await services.house.activateMode(.cinema)
+        try await services.house.activateMode(.goodNight)
+        #expect(!services.modes.isActive(.cinema))
+        let cinema = services.modes.handler(for: .cinema) as? CinemaModeHandler
+        #expect(cinema?.snapshot == nil)
+        try await services.house.deactivateMode(.goodNight)
+    }
+
+    @Test func aFailedRestoreStillLetsTheFilmEnd() async throws {
+        let modes = ModeController()
+        let handler = FailingRestoreHandler()
+        modes.register(handler)
+        try await modes.activate(.cinema)
+        await #expect(throws: HueError.lightsDidNotRespond) { try await modes.deactivate(.cinema) }
+        #expect(modes.isActive(.cinema))
+        try await modes.deactivate(.cinema)
+        #expect(!modes.isActive(.cinema))
+    }
+
     @Test func screenModesOpenTheirScreens() async throws {
         let services = makeServices()
         try services.environment.secrets.set("1234", for: .guestExitCode)
@@ -131,6 +152,21 @@ struct HouseControllerTests {
             await services.setMode(.live, for: domain)
             #expect(services.effectiveMode(for: domain) == .demo)
         }
+    }
+}
+
+/// Sortie de mode qui échoue une fois, comme « Fin du film » avec une lampe débranchée.
+@MainActor
+private final class FailingRestoreHandler: HouseModeHandler {
+    let mode = HouseMode.cinema
+    private var pending = false
+
+    func activate() async throws { pending = true }
+
+    func deactivate() async throws {
+        guard pending else { return }
+        pending = false
+        throw HueError.lightsDidNotRespond
     }
 }
 
