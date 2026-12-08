@@ -1,16 +1,7 @@
 import SwiftUI
 
-/// Réglages, Wi-Fi invités : le réseau montré dans la fenêtre du QR (mode Erki) et sur l'écran Invité.
-struct GuestWifiSettingsView: View {
-    var body: some View {
-        Form {
-            GuestWifiFields()
-        }
-    }
-}
-
-/// SSID et mot de passe (trousseau) du Wi-Fi invités, avec l'aperçu du QR. Partagé par les sections
-/// Wi-Fi invités et Mode invité des Réglages : les deux écrivent au même endroit.
+/// SSID et mot de passe (trousseau) du Wi-Fi invités, avec l'aperçu du QR, dans Réglages, Invités. Le même réseau
+/// sert à la fenêtre du QR en mode Erki et à l'écran Invité.
 struct GuestWifiFields: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -25,7 +16,6 @@ struct GuestWifiFields: View {
             TextField("Nom du réseau (SSID)", text: $ssid)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .frame(minHeight: 44)
                 .onAppear(perform: load)
                 .onChange(of: ssid) { _, value in
                     services.settings.value.screens.guestWifiSSID = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -33,13 +23,10 @@ struct GuestWifiFields: View {
             SecureField("Mot de passe", text: $password)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .frame(minHeight: 44)
             Button("Enregistrer le mot de passe") { savePassword() }
                 .disabled(password == (services.environment.secrets.string(for: .guestWifiPassword) ?? ""))
-                .frame(minHeight: 44)
             Button("Afficher le QR code") { showsQR = true }
                 .disabled(GuestWifi.current(services).payload == nil)
-                .frame(minHeight: 44)
                 .fullScreenCover(isPresented: $showsQR) {
                     ZStack {
                         theme.colors.background.ignoresSafeArea()
@@ -57,7 +44,7 @@ struct GuestWifiFields: View {
         } header: {
             Text("Wi-Fi invités")
         } footer: {
-            Text(feedback ?? "Réseau WPA. Le mot de passe reste dans le trousseau de l'iPad ; sans mot de passe, le QR annonce un réseau ouvert.")
+            Text(feedback ?? "Réseau WPA, mot de passe gardé dans le trousseau ; sans mot de passe, le QR annonce un réseau ouvert.")
         }
     }
 

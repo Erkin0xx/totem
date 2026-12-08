@@ -37,7 +37,7 @@ struct SupabaseSettingsView: View {
                 Text("État")
             } footer: {
                 if mode == .demo {
-                    Text("En Démo, recettes, courses, messages, commandes et présence sont factices et restent sur l'iPad.")
+                    Text("En démo, recettes, courses, messages, commandes et présence sont factices.")
                 }
             }
 
@@ -46,12 +46,10 @@ struct SupabaseSettingsView: View {
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .frame(minHeight: 44)
                 TextField("Clé publishable (sb_publishable_...)", text: $publishableKey)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .font(.body.monospaced())
-                    .frame(minHeight: 44)
                 Button("Enregistrer le projet") {
                     Task { await saveProject() }
                 }
@@ -59,7 +57,7 @@ struct SupabaseSettingsView: View {
             } header: {
                 Text("Projet")
             } footer: {
-                Text("URL et clé publishable se trouvent dans Supabase, Project Settings > API Keys. Jamais la clé secrète : elle contournerait la RLS.")
+                Text("Dans les réglages du projet Supabase, clés d'API. Jamais la clé secrète.")
             }
 
             Section {
@@ -68,10 +66,8 @@ struct SupabaseSettingsView: View {
                     .textContentType(.username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .frame(minHeight: 44)
                 SecureField("Mot de passe", text: $password)
                     .textContentType(.password)
-                    .frame(minHeight: 44)
                 Button("Se connecter") {
                     Task { await signIn() }
                 }
@@ -84,18 +80,17 @@ struct SupabaseSettingsView: View {
             } header: {
                 Text("Compte")
             } footer: {
-                Text("Le mot de passe n'est pas enregistré par Totem : seule la session, renouvelée automatiquement, est gardée dans le trousseau de l'iPad.")
+                Text("Le mot de passe n'est pas gardé : seule la session reste dans le trousseau.")
             }
 
             CommandsSection()
 
-            Section("À créer dans Supabase") {
+            Section("Première mise en place") {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("1. Un projet, puis appliquer supabase/migrations/0001_init.sql dans l'éditeur SQL.")
-                    Text("2. Auth : fournisseur e-mail activé, inscriptions désactivées, puis un utilisateur pour ce compte.")
-                    Text("3. Ajouter cet utilisateur à la table members (requête en tête de la migration).")
-                    Text("4. Pour les raccourcis iPhone : un jeton par usage dans device_tokens, seule son empreinte sha256 en base.")
-                    Text("5. Revenir ici : URL, clé publishable, e-mail et mot de passe.")
+                    Text("1. Créer le projet et appliquer les migrations du dépôt.")
+                    Text("2. Activer la connexion par e-mail, couper les inscriptions, créer l'utilisateur.")
+                    Text("3. Ajouter cet utilisateur aux membres, et un jeton par raccourci iPhone.")
+                    Text("4. Revenir ici : URL, clé publishable, e-mail et mot de passe.")
                 }
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -166,7 +161,7 @@ private struct CommandsSection: View {
         } header: {
             Text("Commandes de Claude")
         } footer: {
-            Text("Claude écrit dans la table commands ; Totem n'exécute que la liste blanche décrite dans docs/commandes-claude.md, et refuse une commande de plus de 10 minutes.")
+            Text("Totem n'exécute que les commandes permises, et refuse celles de plus de 10 minutes.")
         }
     }
 }
@@ -199,7 +194,6 @@ private struct RecentCommandRow: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(minHeight: 44)
         .accessibilityElement(children: .combine)
     }
 
@@ -253,12 +247,11 @@ private struct DemoCommandButtons: View {
                 demo.submit(RemoteCommand(id: UUID(), action: sample.action, params: sample.params, status: .pending, result: nil,
                                           source: "totem", createdAt: services.environment.clock.now.addingTimeInterval(-sample.age)))
             }
-            .frame(minHeight: 44)
         }
     }
 }
 
-/// État de présence, derniers événements, et simulation en Démo.
+/// État de présence et derniers événements. La simulation en démo est dans Avancé.
 struct PresenceSettingsView: View {
     @Environment(AppServices.self) private var services
 
@@ -274,9 +267,9 @@ struct PresenceSettingsView: View {
                     Text(message).foregroundStyle(.secondary)
                 }
             } footer: {
-                Text("Une arrivée alors que la maison est déjà occupée est ignorée, comme un départ alors qu'elle est vide.")
+                Text("Une arrivée dans une maison occupée est ignorée, comme un départ d'une maison vide.")
             }
-            Section("Derniers événements") {
+            Section {
                 if presence.recentEvents.isEmpty {
                     Text("Aucun événement reçu.").foregroundStyle(.secondary)
                 }
@@ -291,22 +284,12 @@ struct PresenceSettingsView: View {
                         Text("\(format.relativeDay(event.createdAt, now: now)) \(format.clock(event.createdAt))")
                             .foregroundStyle(.secondary)
                     }
-                    .frame(minHeight: 44)
                     .accessibilityElement(children: .combine)
                 }
-            }
-            if let simulator = presence as? any PresenceSimulating {
-                Section("Simuler la présence") {
-                    Button("Simuler une arrivée") { Task { await simulator.simulate(.arrive) } }
-                        .frame(minHeight: 44)
-                    Button("Simuler un départ") { Task { await simulator.simulate(.leave) } }
-                        .frame(minHeight: 44)
-                }
-            }
-            Section("Raccourcis iPhone") {
-                Text("L'iPhone signale arrivée et départ en appelant la fonction record_presence de Supabase avec la clé publishable et un jeton dédié (kind : arrive ou leave ; source : wifi, location ou carplay). Deux signaux identiques à moins de 60 s d'écart n'en font qu'un.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Derniers événements")
+            } footer: {
+                Text("Envoyés par les raccourcis de l'iPhone ; deux signaux identiques à moins de 60 s n'en font qu'un.")
             }
         }
     }

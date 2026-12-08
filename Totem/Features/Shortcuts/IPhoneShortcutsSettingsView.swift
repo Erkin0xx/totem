@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Réglages, Raccourcis iPhone : lien de partage iCloud de chaque raccourci, son QR code (en grand d'un
+/// Réglages, iPhone, Raccourcis : lien de partage iCloud de chaque raccourci, son QR code (en grand d'un
 /// toucher) et l'envoi de la liste à la PWA de l'iPhone (décision 025).
 struct IPhoneShortcutsSettingsView: View {
     @Environment(AppServices.self) private var services
@@ -29,8 +29,11 @@ struct IPhoneShortcutsSettingsView: View {
         let isDemo = displayedSettings.isDemo
         Form {
             Section {
-                Text("Sur l'iPhone, crée le raccourci, puis Partager, « Copier le lien iCloud », et colle le lien ici. Si l'adresse Supabase, la clé et le jeton sont réglés en questions d'importation, le lien partagé n'en contient aucun ; sinon, il les publie. Vérifie-le avant de coller le lien (guide des raccourcis, paragraphe 11).")
-                    .foregroundStyle(theme.colors.textMuted)
+                Text("Sur l'iPhone : Partager, « Copier le lien iCloud », puis colle le lien ici.")
+                Text("Sans questions d'importation pour l'adresse, la clé et le jeton, le lien les publie : vérifie la copie partagée.")
+                    .foregroundStyle(theme.colors.warning)
+            } header: {
+                Text("Mode d'emploi")
             }
 
             ForEach(shortcuts) { shortcut in
@@ -42,7 +45,6 @@ struct IPhoneShortcutsSettingsView: View {
                     Task { await send(message) }
                 }
                 .disabled(isSending || channel != .pwa)
-                .frame(minHeight: theme.space.minTouch)
                 if let feedback {
                     Text(feedback).foregroundStyle(theme.colors.textMuted)
                 }
@@ -50,8 +52,8 @@ struct IPhoneShortcutsSettingsView: View {
                 Text("PWA de l'iPhone")
             } footer: {
                 Text(channel == .pwa
-                     ? "Une notification dépose les liens dans la PWA Totem, qui affiche un bouton « Ajouter le raccourci » pour chacun. À refaire après chaque changement de lien. Sans aucun lien, l'envoi retire la liste de la PWA."
-                     : "Il faut le canal PWA (Réglages, Notifications iPhone) : ntfy ne transmet pas la liste.")
+                     ? "La PWA reçoit un bouton « Ajouter » par lien. À refaire après chaque changement de lien."
+                     : "Il faut le canal PWA (iPhone, Notifications) : ntfy ne transmet pas la liste.")
             }
         }
         .fullScreenCover(isPresented: Binding(get: { shownID != nil }, set: { if !$0 { shownID = nil } })) {
@@ -133,7 +135,6 @@ private struct ShortcutLinkSection: View {
                         .foregroundStyle(theme.colors.textMuted)
                 }
             }
-            .frame(minHeight: theme.space.minTouch)
 
             TextField(ShortcutLinkRules.example, text: $text)
                 .keyboardType(.URL)
@@ -142,7 +143,6 @@ private struct ShortcutLinkSection: View {
                 .autocorrectionDisabled()
                 .submitLabel(.done)
                 .focused($isEditing)
-                .frame(minHeight: theme.space.minTouch)
                 .accessibilityLabel("Lien iCloud de \(shortcut.name)")
                 .onAppear(perform: load)
                 .onChange(of: text) { _, value in

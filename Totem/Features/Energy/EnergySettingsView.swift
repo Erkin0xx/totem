@@ -14,13 +14,11 @@ struct EnergySettingsView: View {
     @State private var saveError: String?
 
     var body: some View {
-        let format = EnergyFormat(time: services.environment.time)
         Form {
             if let warning = serviceWarning {
                 Section {
                     Label(warning, systemImage: "exclamationmark.octagon")
                         .foregroundStyle(theme.colors.danger)
-                        .frame(minHeight: theme.space.minTouch, alignment: .leading)
                 } header: {
                     Text("État")
                 }
@@ -33,10 +31,8 @@ struct EnergySettingsView: View {
                     Spacer()
                     if hasToken {
                         Button("Effacer", role: .destructive) { saveToken(nil) }
-                            .frame(minHeight: theme.space.minTouch)
                     }
                 }
-                .frame(minHeight: theme.space.minTouch)
                 HStack {
                     SecureField(hasToken ? "Remplacer le jeton" : "Coller le jeton", text: $tokenInput)
                         .textInputAutocapitalization(.never)
@@ -45,9 +41,7 @@ struct EnergySettingsView: View {
                         .onSubmit { saveToken(tokenInput) }
                     Button("Enregistrer") { saveToken(tokenInput) }
                         .disabled(tokenInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .frame(minHeight: theme.space.minTouch)
                 }
-                .frame(minHeight: theme.space.minTouch)
                 if let saveError {
                     Text(saveError).foregroundStyle(theme.colors.danger)
                 }
@@ -61,7 +55,6 @@ struct EnergySettingsView: View {
                 TextField("14 chiffres", text: $prmInput)
                     .keyboardType(.numberPad)
                     .font(TotemFont.body.monospacedDigit())
-                    .frame(minHeight: theme.space.minTouch)
                     .onChange(of: prmInput) { _, text in savePRM(text) }
                     .accessibilityLabel("Numéro PRM")
                 if let problem = prmProblem {
@@ -70,7 +63,7 @@ struct EnergySettingsView: View {
             } header: {
                 Text("PRM du compteur Linky")
             } footer: {
-                Text("Point de livraison, 14 chiffres : sur la facture d'électricité, ou sur le Linky en appuyant sur la touche + jusqu'à « Numéro de PRM ».")
+                Text("Sur la facture, ou sur le Linky avec la touche + jusqu'à « Numéro de PRM ».")
             }
 
             Section {
@@ -82,14 +75,13 @@ struct EnergySettingsView: View {
                         .accessibilityLabel("Prix du kilowattheure en euros")
                     Text("€/kWh").foregroundStyle(theme.colors.textMuted)
                 }
-                .frame(minHeight: theme.space.minTouch)
                 if !priceInput.isEmpty && EnergyInput.price(priceInput) == nil {
                     Text("Prix entre 0 et 5 euros, par exemple 0,2016.").foregroundStyle(theme.colors.danger)
                 }
             } header: {
                 Text("Prix du kWh")
             } footer: {
-                Text("Prix TTC du kWh sur la facture. Le coût affiché est une estimation, hors abonnement. Réglé : \(format.price(services.settings.value.energy.pricePerKWh)).")
+                Text("Prix TTC de la facture ; le coût affiché est une estimation, hors abonnement.")
             }
 
             Section {
@@ -101,7 +93,6 @@ struct EnergySettingsView: View {
                         Spacer()
                         if isTesting { ProgressView() }
                     }
-                    .frame(minHeight: theme.space.minTouch)
                 }
                 .disabled(isTesting || !hasToken || EnergyInput.normalizedPRM(prmInput) == nil)
                 if let outcome {
@@ -115,14 +106,13 @@ struct EnergySettingsView: View {
             }
 
             Section {
-                EnedisStep(number: 1, text: "Ouvrir son espace client Enedis (compte particulier), ou le créer avec le PRM.")
-                EnedisStep(number: 2, text: "Sur conso.boris.sh, suivre « Accéder à mon espace Enedis » et donner son accord au partage des données. Le jeton s'affiche à la fin : le coller ci-dessus.")
-                EnedisStep(number: 3, text: "Dans l'espace Enedis, gestion des données : activer l'enregistrement et la collecte de la consommation horaire (courbe de charge). Sans cela, seul le total du jour est disponible.")
-                EnedisStep(number: 4, text: "Les données d'un jour arrivent le lendemain vers 8 h, parfois plus tard. Les données horaires ne commencent qu'après l'activation.")
+                EnedisStep(number: 1, text: "Ouvrir son espace client Enedis, ou le créer avec le PRM.")
+                EnedisStep(number: 2, text: "Sur conso.boris.sh, donner son accord au partage, puis coller le jeton ci-dessus.")
+                EnedisStep(number: 3, text: "Dans l'espace Enedis, activer la collecte de la consommation horaire.")
             } header: {
                 Text("Côté Enedis")
             } footer: {
-                Text("Si le consentement échoue, retirer l'accès de Conso API dans « partage de mes données avec des tiers » sur l'espace Enedis, puis recommencer.")
+                Text("Les données d'un jour arrivent le lendemain vers 8 h.")
             }
         }
         .onAppear(perform: load)
@@ -136,9 +126,9 @@ struct EnergySettingsView: View {
 
     private var testFooter: String {
         let cap = EnergyFetchPolicy.dailyRequestCap
-        var text = "Fait un vrai appel à Conso API, compté dans la limite de \(cap) appels par jour (\(requestsToday) aujourd'hui). Conso API bloque sans préavis l'adresse d'une maison qui l'appelle trop ; Totem n'appelle qu'une fois par jour en temps normal."
+        var text = "Un vrai appel, compté dans la limite de \(cap) par jour (\(requestsToday) aujourd'hui)."
         if services.energy.mode == .demo {
-            text += " Énergie est en mode Démo : passer Énergie en Réel dans Réglages, Démo pour afficher les vraies données."
+            text += " En démo : passer Énergie en réel dans Avancé."
         }
         return text
     }
@@ -148,7 +138,7 @@ struct EnergySettingsView: View {
         let now = services.environment.clock.now
         if let until = storedLedger?.blockedUntil, now < until {
             let day = FrenchFormat(time: services.environment.time).longDate(until).lowercased()
-            return "Conso API a bloqué l'adresse IP de la maison pour excès de requêtes. Totem n'appellera plus avant le \(day). Changer le jeton ou le PRM relance un essai, mais le blocage peut durer plusieurs mois."
+            return "Conso API a bloqué la maison pour excès d'appels : plus d'appel avant le \(day)."
         }
         guard services.energy.mode == .live else { return nil }
         switch services.energy.health {

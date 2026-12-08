@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Réglages des automatisations : état actuel, chaque règle et le journal des dernières actions.
+/// Réglages des automatisations : état actuel, chaque règle, Bonne nuit et la présence. La luminosité et l'écran noir
+/// sont dans Écran et style, le journal et les essais dans Avancé.
 struct AutomationsSettingsView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -11,12 +12,13 @@ struct AutomationsSettingsView: View {
         Form {
             AutomationStatusSection(format: format)
             morningSection(settings: $settings.value.automations)
-            brightnessSection(settings: $settings.value.automations)
-            presenceSection(settings: $settings.value.automations)
+            departureSection(settings: $settings.value.automations)
             arrivalSection(settings: $settings.value.automations)
+            GoodNightSettingsSection()
             batterySection(settings: $settings.value.automations)
-            AutomationDemoSection()
-            AutomationJournalSection(format: format)
+            Section {
+                SettingsLink(subpage: .presence, value: services.supabase.presence.state.label)
+            }
         }
     }
 
@@ -25,14 +27,12 @@ struct AutomationsSettingsView: View {
     private func morningSection(settings: Binding<AutomationSettings>) -> some View {
         Section {
             Toggle("Allumer une pièce les jours au bureau", isOn: settings.morningLightEnabled)
-                .frame(minHeight: theme.space.minTouch)
             Picker("Pièce", selection: settings.morningRoomId) {
                 Text("Aucune").tag(String?.none)
                 ForEach(services.hue.rooms) { room in
                     Text(room.name).tag(String?.some(room.id))
                 }
             }
-            .frame(minHeight: theme.space.minTouch)
             WallClockPicker(title: "Allumage", value: settings.morningOn)
             WallClockPicker(title: "Extinction", value: settings.morningOff)
             if settings.wrappedValue.morningOff.minutesSinceMidnight <= settings.wrappedValue.morningOn.minutesSinceMidnight {
@@ -42,61 +42,30 @@ struct AutomationsSettingsView: View {
         } header: {
             Text("Lumière du matin")
         } footer: {
-            Text("Du lundi au vendredi, sauf jour férié et statut RTT, CP, JTT ou Limoges trouvé dans l'agenda. Sans accès à l'agenda, Totem ne peut pas voir un congé : la pièce ne s'allume pas.")
-        }
-    }
-
-    // MARK: Écran
-
-    private func brightnessSection(settings: Binding<AutomationSettings>) -> some View {
-        Section {
-            Toggle("Suivre le soleil", isOn: settings.screenBrightnessEnabled)
-                .frame(minHeight: theme.space.minTouch)
-            PercentSlider(title: "Le jour", value: settings.dayBrightness)
-            PercentSlider(title: "La nuit", value: settings.nightBrightness)
-            Stepper(value: settings.brightnessTransitionMinutes, in: 0...180, step: 15) {
-                LabeledContent("Fondu", value: "\(settings.wrappedValue.brightnessTransitionMinutes) min")
-            }
-            .frame(minHeight: theme.space.minTouch)
-        } header: {
-            Text("Luminosité de l'écran")
-        } footer: {
-            Text("Le fondu est centré sur le lever et sur le coucher du soleil. Un réglage fait à la main tient jusqu'au prochain changement de la courbe.")
+            Text("Du lundi au vendredi, sauf jour férié ou congé posé dans l'agenda ; sans agenda, rien ne s'allume.")
         }
     }
 
     // MARK: Départ
 
-    private func presenceSection(settings: Binding<AutomationSettings>) -> some View {
+    private func departureSection(settings: Binding<AutomationSettings>) -> some View {
         Section {
-            Toggle("Écran noir quand la maison est vide", isOn: settings.absenceBlackoutEnabled)
-                .frame(minHeight: theme.space.minTouch)
-            Stepper(value: settings.blackoutRelockMinutes, in: 1...30) {
-                LabeledContent("Après un toucher, noir de nouveau", value: "\(settings.wrappedValue.blackoutRelockMinutes) min")
-            }
-            .frame(minHeight: theme.space.minTouch)
             Toggle("Tout éteindre au départ", isOn: settings.departureLightsOff)
-                .frame(minHeight: theme.space.minTouch)
             Toggle("Mettre la musique en pause", isOn: settings.departurePausesMusic)
-                .frame(minHeight: theme.space.minTouch)
             Toggle("Prévenir des lampes oubliées", isOn: settings.forgottenLightsEnabled)
-                .frame(minHeight: theme.space.minTouch)
             Stepper(value: settings.forgottenLightsDelayMinutes, in: 1...30) {
                 LabeledContent("Vérification après", value: "\(settings.wrappedValue.forgottenLightsDelayMinutes) min")
             }
-            .frame(minHeight: theme.space.minTouch)
             Toggle("Pense-bête au départ du matin", isOn: settings.morningReminderEnabled)
-                .frame(minHeight: theme.space.minTouch)
             WallClockPicker(title: "Matin à partir de", value: settings.morningReminderStart)
             WallClockPicker(title: "Jusqu'à", value: settings.morningReminderEnd)
             Stepper(value: settings.rainThresholdPercent, in: 10...90, step: 10) {
                 LabeledContent("Parapluie dès", value: format.percent(Double(settings.wrappedValue.rainThresholdPercent)))
             }
-            .frame(minHeight: theme.space.minTouch)
         } header: {
-            Text("Départ et absence")
+            Text("Départ")
         } footer: {
-            Text("Au départ, la prise du chargeur reste allumée. Les lampes oubliées et le pense-bête (parapluie, messages du jour) partent sur l'iPhone (PWA ou ntfy) ; le bouton « Éteindre » ouvre le raccourci « Totem Éteindre ».")
+            Text("Lampes oubliées et pense-bête partent sur l'iPhone ; la prise du chargeur reste allumée.")
         }
     }
 
@@ -109,13 +78,10 @@ struct AutomationsSettingsView: View {
         let chosen = ArrivalDepartureRules.arrivalRooms(settings: settings.wrappedValue, rooms: rooms).map(\.id)
         return Section {
             Toggle("Allumer en arrivant si le soleil est couché", isOn: settings.arrivalLightsEnabled)
-                .frame(minHeight: theme.space.minTouch)
             Toggle("Retrouver l'ambiance du départ", isOn: settings.arrivalRestoresAmbiance)
-                .frame(minHeight: theme.space.minTouch)
             Stepper(value: settings.arrivalDarkMarginMinutes, in: 0...90, step: 15) {
                 LabeledContent("Dès avant le coucher", value: "\(settings.wrappedValue.arrivalDarkMarginMinutes) min")
             }
-            .frame(minHeight: theme.space.minTouch)
             ForEach(rooms) { room in
                 Toggle(room.name, isOn: Binding(
                     get: { chosen.contains(room.id) },
@@ -125,12 +91,11 @@ struct AutomationsSettingsView: View {
                         settings.wrappedValue.arrivalRoomIds = rooms.map(\.id).filter(ids.contains)
                     }
                 ))
-                .frame(minHeight: theme.space.minTouch)
             }
         } header: {
             Text("Arrivée")
         } footer: {
-            Text("Pièces allumées à l'arrivée. Sans choix, Salon et Entrée. L'écran se rallume et un résumé s'affiche ici.")
+            Text("Sans pièce choisie, Salon et Entrée s'allument.")
         }
     }
 
@@ -146,29 +111,25 @@ struct AutomationsSettingsView: View {
                 set: { settings.wrappedValue.batteryManagementEnabled = $0 }
             ))
             .disabled(!hasPlug)
-            .frame(minHeight: theme.space.minTouch)
             if !hasPlug {
-                Text("Choisis d'abord la prise du chargeur dans Pièces et scènes : sans elle, Totem ne peut pas couper ni rebrancher l'iPad.")
+                Text("Choisis d'abord la prise du chargeur dans Lumières, Pièces et scènes.")
                     .foregroundStyle(theme.colors.warning)
             }
             Stepper(value: settings.chargeStopPercent, in: AutomationSettings.chargeStopRange,
                     step: AutomationSettings.chargePercentStep) {
                 LabeledContent("Couper à", value: format.percent(Double(value.chargeStopPercent)))
             }
-            .frame(minHeight: theme.space.minTouch)
             Stepper(value: Binding(
                 get: { value.chargeStartPercent },
                 set: { settings.wrappedValue.chargeStartPercent = min($0, value.chargeStopPercent - AutomationSettings.minimumChargeGap) }
             ), in: AutomationSettings.chargeStartRange, step: AutomationSettings.chargePercentStep) {
                 LabeledContent("Rebrancher à", value: format.percent(Double(value.chargeStartPercent)))
             }
-            .frame(minHeight: theme.space.minTouch)
-            LabeledContent("Prise", value: plugName ?? "Aucune, à choisir dans Pièces et scènes")
-                .frame(minHeight: theme.space.minTouch)
+            LabeledContent("Prise", value: plugName ?? "Aucune")
         } header: {
             Text("Batterie de l'iPad")
         } footer: {
-            Text("La prise est commandée seule, jamais avec sa pièce. iOS donne la batterie par pas de 5 % ; si la prise ne répond pas ou si l'iPad ne suit pas, une alerte part sur l'iPhone.")
+            Text("Si la prise ne répond pas ou si l'iPad ne suit pas, une alerte part sur l'iPhone.")
         }
     }
 }
@@ -200,7 +161,6 @@ private struct AutomationStatusSection: View {
                     Label(alert.label, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(theme.colors.warning)
                 }
-                LabeledContent("Présence", value: services.supabase.presence.state.label)
                 if let summary = engine.arrivalSummary {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Arrivée de \(format.clock(summary.at))")
@@ -226,63 +186,75 @@ private struct AutomationStatusSection: View {
     }
 }
 
-/// Démo : simuler une arrivée ou un départ, et vérifier les lampes oubliées sans attendre.
-private struct AutomationDemoSection: View {
+/// Journal des dernières actions des automatisations (Réglages, Avancé).
+struct AutomationJournalView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
 
     var body: some View {
-        if let presence = services.supabase.presence as? any PresenceSimulating {
-            Section {
-                Button("Simuler une arrivée") { Task { await presence.simulate(.arrive) } }
-                    .frame(minHeight: theme.space.minTouch)
-                Button("Simuler un départ") { Task { await presence.simulate(.leave) } }
-                    .frame(minHeight: theme.space.minTouch)
-                if let engine = services.automationEngine {
-                    Button("Vérifier les lampes oubliées maintenant") { Task { await engine.checkForgottenLightsNow() } }
-                        .frame(minHeight: theme.space.minTouch)
-                        .disabled(services.supabase.presence.state != .absent)
-                    Button("Évaluer les règles maintenant") { engine.wake() }
-                        .frame(minHeight: theme.space.minTouch)
+        let entries = services.automationEngine?.journal.entries ?? []
+        let now = services.environment.clock.now
+        let format = FrenchFormat(time: services.environment.time)
+        Form {
+            Section("Dernières actions") {
+                if entries.isEmpty {
+                    Text("Aucune action pour l'instant.").foregroundStyle(theme.colors.textMuted)
                 }
-            } header: {
-                Text("Démo")
-            } footer: {
-                Text("Les réactions apparaissent dans le journal ; les notifications de démo restent dans Totem. La batterie de démo gagne ou perd 1 % toutes les 15 secondes selon la prise.")
+                ForEach(entries.prefix(30)) { entry in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Image(systemName: entry.isFailure ? "exclamationmark.triangle" : entry.rule.systemImage)
+                            .foregroundStyle(entry.isFailure ? theme.colors.warning : theme.colors.textMuted)
+                            .frame(width: 24)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.text)
+                            Text("\(entry.rule.label) · \(format.relativeDay(entry.date, now: now)) \(format.clock(entry.date))")
+                                .font(.footnote)
+                                .foregroundStyle(theme.colors.textMuted)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
         }
     }
 }
 
-private struct AutomationJournalSection: View {
+/// Bonne nuit : lampe de chevet gardée tamisée et fin automatique du mode le matin.
+private struct GoodNightSettingsSection: View {
     @Environment(AppServices.self) private var services
-    @Environment(\.theme) private var theme
-    let format: FrenchFormat
+
+    private static let wakeChoices: [WallClock] = stride(from: 5 * 60, through: 11 * 60, by: 30).map {
+        WallClock(hour: $0 / 60, minute: $0 % 60)
+    }
 
     var body: some View {
-        let entries = services.automationEngine?.journal.entries ?? []
-        let now = services.environment.clock.now
-        Section("Dernières actions") {
-            if entries.isEmpty {
-                Text("Aucune action pour l'instant.").foregroundStyle(theme.colors.textMuted)
-            }
-            ForEach(entries.prefix(15)) { entry in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Image(systemName: entry.isFailure ? "exclamationmark.triangle" : entry.rule.systemImage)
-                        .foregroundStyle(entry.isFailure ? theme.colors.warning : theme.colors.textMuted)
-                        .frame(width: 24)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.text)
-                        Text("\(entry.rule.label) · \(format.relativeDay(entry.date, now: now)) \(format.clock(entry.date))")
-                            .font(TotemFont.caption)
-                            .foregroundStyle(theme.colors.textMuted)
-                    }
+        @Bindable var settings = services.settings
+        let lights = services.hue.lights.filter { $0.id != settings.value.hue.chargerPlugId }
+        Section {
+            Picker("Lampe de chevet", selection: $settings.value.screens.goodNightBedsideLightId) {
+                Text("Aucune").tag(String?.none)
+                ForEach(lights) { light in
+                    Text(light.roomName.map { "\(light.name) (\($0))" } ?? light.name).tag(Optional(light.id))
                 }
-                .frame(minHeight: 44)
-                .accessibilityElement(children: .combine)
             }
+            Picker("Fin automatique", selection: wakeBinding) {
+                ForEach(Self.wakeChoices, id: \.minutesSinceMidnight) { wake in
+                    Text("\(wake.hour):\(String(format: "%02d", wake.minute))").tag(wake.minutesSinceMidnight)
+                }
+            }
+        } header: {
+            Text("Bonne nuit")
+        } footer: {
+            Text("Tout s'éteint en fondu sauf le chevet, tamisé, et la prise du chargeur.")
         }
+    }
+
+    private var wakeBinding: Binding<Int> {
+        Binding(
+            get: { services.settings.value.screens.goodNightWakeTime.minutesSinceMidnight },
+            set: { services.settings.value.screens.goodNightWakeTime = WallClock(hour: $0 / 60, minute: $0 % 60) }
+        )
     }
 }
 
@@ -303,20 +275,5 @@ private struct WallClockPicker: View {
         ), displayedComponents: .hourAndMinute)
         .environment(\.timeZone, time.timeZone)
         .environment(\.locale, Locale(identifier: "fr_FR"))
-        .frame(minHeight: theme.space.minTouch)
-    }
-}
-
-private struct PercentSlider: View {
-    @Environment(\.theme) private var theme
-    let title: String
-    @Binding var value: Double
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            LabeledContent(title, value: FrenchFormat.paris.percent(value * 100))
-            TotemSlider(value: $value, range: 0.05...1, accessibilityLabel: title)
-        }
-        .frame(minHeight: theme.space.minTouch)
     }
 }

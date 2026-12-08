@@ -3,10 +3,10 @@ import SwiftUI
 private let partnerPalette = ["#FF9F0A", "#BF5AF2", "#FF375F", "#64D2FF", "#30D158", "#FFD60A"]
 private let binPalette = ["#30D158", "#FFD60A", "#0A84FF", "#8E8E93", "#A2845E", "#FF9F0A"]
 
-/// Accès à l'agenda et aux contacts, calendriers affichés, calendrier de sa copine et sa couleur.
+/// Agenda et travail : accès à l'agenda et aux contacts, calendriers affichés, calendrier de sa copine, et le
+/// lien vers les congés et les sites.
 struct CalendarSettingsView: View {
     @Environment(AppServices.self) private var services
-    @Environment(\.theme) private var theme
 
     var body: some View {
         let calendar = services.calendar
@@ -18,19 +18,17 @@ struct CalendarSettingsView: View {
                     Button("Autoriser l'accès à l'agenda") {
                         Task { await services.calendar.requestAccess() }
                     }
-                    .frame(minHeight: theme.space.minTouch)
                 }
                 LabeledContent("Contacts", value: services.contacts.health.message ?? "Relié")
                 if case .notConfigured = services.contacts.health {
                     Button("Autoriser l'accès aux contacts") {
                         Task { await services.contacts.requestAccess() }
                     }
-                    .frame(minHeight: theme.space.minTouch)
                 }
             } header: {
                 Text("Accès")
             } footer: {
-                Text("Un accès refusé se rétablit dans Réglages de l'iPad, Totem. L'iPad doit être connecté au compte iCloud pour que les statuts apparaissent sur l'iPhone.")
+                Text("Un accès refusé se rétablit dans les Réglages de l'iPad, Totem.")
             }
 
             if calendar.authorization == .fullAccess {
@@ -42,22 +40,20 @@ struct CalendarSettingsView: View {
                                 Text(info.title)
                             }
                         }
-                        .frame(minHeight: theme.space.minTouch)
                     }
                 } header: {
-                    Text("Calendriers affichés sur l'accueil")
+                    Text("Calendriers sur l'accueil")
                 } footer: {
                     Text("Le calendrier de sa copine reste toujours affiché.")
                 }
 
-                Section("Calendrier de sa copine") {
+                Section {
                     Picker("Calendrier", selection: partnerBinding) {
                         Text("Aucun").tag(String?.none)
                         ForEach(calendar.calendars) { info in
                             Text(info.title).tag(String?.some(info.id))
                         }
                     }
-                    .frame(minHeight: theme.space.minTouch)
                     HStack(spacing: 4) {
                         Text("Couleur")
                         Spacer()
@@ -67,6 +63,8 @@ struct CalendarSettingsView: View {
                             }
                         }
                     }
+                } header: {
+                    Text("Calendrier de sa copine")
                 }
 
                 Section {
@@ -74,8 +72,16 @@ struct CalendarSettingsView: View {
                 } header: {
                     Text("Statuts du jour")
                 } footer: {
-                    Text("RTT, CP, JTT et Limoges sont posés en événements « toute la journée » dans le calendrier « Totem », créé au premier statut. Ils sont lus dans tous les calendriers sauf celui de sa copine.")
+                    Text("RTT, CP, JTT et Limoges sont posés en journées entières dans le calendrier « Totem ».")
                 }
+            }
+
+            Section {
+                SettingsLink(subpage: .work)
+            } header: {
+                Text("Travail")
+            } footer: {
+                Text("Droits RTT et CP, quotas JTT et Limoges, sites surveillés.")
             }
         }
     }
@@ -122,7 +128,6 @@ struct CalendarSettingsView: View {
 /// Bacs (jour, libellé, couleur) et heure du rappel de la veille.
 struct BinsSettingsView: View {
     @Environment(AppServices.self) private var services
-    @Environment(\.theme) private var theme
 
     var body: some View {
         @Bindable var settings = services.settings
@@ -152,7 +157,6 @@ struct BinsSettingsView: View {
                 Button("Ajouter un bac") {
                     settings.value.bins.rules.append(BinRule(weekday: .monday, label: "Nouveau bac", colorHex: binPalette[2]))
                 }
-                .frame(minHeight: theme.space.minTouch)
             } header: {
                 Text("Bacs")
             } footer: {
@@ -163,11 +167,10 @@ struct BinsSettingsView: View {
                 DatePicker("Heure du rappel", selection: reminderBinding(time: time), displayedComponents: .hourAndMinute)
                     .environment(\.timeZone, time.timeZone)
                     .environment(\.locale, Locale(identifier: "fr_FR"))
-                    .frame(minHeight: theme.space.minTouch)
             } header: {
                 Text("Rappel")
             } footer: {
-                Text("Le rappel s'affiche la veille de la collecte à partir de cette heure, jusqu'au jour même à midi, sauf si le bac est marqué « Fait ».")
+                Text("La veille de la collecte, à partir de cette heure et jusqu'au lendemain midi, sauf bac marqué « Fait ».")
             }
         }
     }
