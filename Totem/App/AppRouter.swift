@@ -1,7 +1,7 @@
 import Foundation
 
 enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case home, plan, music, recipes, weather, sport
+    case home, plan, music, recipes, weather, sport, trips, life
 
     var id: String { rawValue }
 
@@ -13,6 +13,8 @@ enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .recipes: "Recettes"
         case .weather: "Météo"
         case .sport: "Sport"
+        case .trips: "Trajets"
+        case .life: "Quotidien"
         }
     }
 }

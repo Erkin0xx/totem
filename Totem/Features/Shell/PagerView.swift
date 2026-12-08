@@ -49,6 +49,8 @@ struct PagerView: View {
         case .recipes: RecipesPage()
         case .weather: WeatherPage()
         case .sport: SportPage()
+        case .trips: TripsPage()
+        case .life: LifePage()
         }
     }
 }
