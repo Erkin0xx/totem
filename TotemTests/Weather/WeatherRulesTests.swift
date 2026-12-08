@@ -294,3 +294,74 @@ struct WeatherFreshnessTests {
         #expect(!WeatherFreshness.isDaylight(at: iso("2026-12-07T08:00:00+01:00"), days: [day], time: .paris))
     }
 }
+
+struct WeatherGlanceTests {
+    let format = FrenchFormat.paris
+
+    @Test func rainChanceOnlyWhenItMatters() {
+        #expect(RainChance.shown(nil) == nil)
+        #expect(RainChance.shown(29) == nil)
+        #expect(RainChance.shown(30) == 30)
+        #expect(RainChance.shown(80) == 80)
+        #expect(RainChance.shown(120) == 100)
+    }
+
+    @Test func pollensFromModerateRiskOnly() {
+        let air = AirQuality(europeanAqi: 12, pollens: [
+            PollenLevel(kind: .grass, value: 3), PollenLevel(kind: .alder, value: 22), PollenLevel(kind: .birch, value: 120),
+        ], fetchedAt: WeatherFixtures.now)
+        #expect(HomeAirBadges.pollens(air).map(\.kind) == [.birch, .alder])
+        #expect(HomeAirBadges.pollens(nil).isEmpty)
+        #expect(WeatherSpeech.pollens(HomeAirBadges.pollens(air)) == "Pollen : bouleau, risque élevé ; aulne, risque modéré")
+        #expect(WeatherSpeech.pollens([PollenLevel(kind: .alder, value: 22)]) == "Pollen : aulne, risque modéré")
+    }
+
+    @Test func airIsSpokenWithItsLevelAndIndex() {
+        #expect(WeatherSpeech.air(.fair, aqi: 32) == "Qualité de l'air : moyen, indice 32")
+        #expect(WeatherSpeech.air(.poor, aqi: nil) == "Qualité de l'air : mauvais")
+    }
+
+    @Test func currentWeatherIsSpokenInFull() {
+        let day = DayForecast(date: iso("2026-12-07T00:00:00+01:00"), minC: 4.6, maxC: 11.2, weatherCode: 61)
+        #expect(WeatherSpeech.current(temperatureC: 9.3, code: 2, day: day, format: format)
+                == "Maintenant 9°, nuageux, maximum 11°, minimum 5°")
+        #expect(WeatherSpeech.current(temperatureC: -0.2, code: 0, day: nil, format: format).hasPrefix("Maintenant 0°, "))
+    }
+
+    @Test func forecastsAreSpokenWithTheChanceOnlyWhenItMatters() {
+        let dry = HourForecast(time: iso("2026-12-07T14:00:00+01:00"), temperatureC: 8.5, precipitationProbability: 10,
+                               weatherCode: 2)
+        let wet = HourForecast(time: iso("2026-12-07T15:00:00+01:00"), temperatureC: 8, precipitationProbability: 60,
+                               weatherCode: 61)
+        #expect(WeatherSpeech.hour(dry, format: format) == "14 h, 9°, nuageux")
+        #expect(WeatherSpeech.hour(wet, format: format) == "15 h, 8°, \(WeatherCode.label(61).lowercased()), pluie 60\u{00A0}%")
+        let now = iso("2026-12-07T10:00:00+01:00")
+        let tomorrow = DayForecast(date: iso("2026-12-08T00:00:00+01:00"), minC: 6, maxC: 12, weatherCode: 2,
+                                   precipitationProbabilityMax: 70)
+        #expect(WeatherSpeech.day(tomorrow, now: now, format: format) == "Demain, nuageux, de 6° à 12°, pluie 70\u{00A0}%")
+    }
+
+    @Test func sunAndRainSlotsAreSpokenWithSpokenClocks() {
+        let sunrise = iso("2026-12-07T08:14:00+01:00")
+        let sunset = iso("2026-12-07T17:21:00+01:00")
+        #expect(WeatherSpeech.sun(sunrise: sunrise, sunset: sunset, sunsetQuality: nil, format: format)
+                == "Lever à 8 h 14, coucher à 17 h 21")
+        #expect(WeatherSpeech.sun(sunrise: sunrise, sunset: sunset, sunsetQuality: .nice, format: format)
+                == "Lever à 8 h 14, coucher à 17 h 21, beau coucher de soleil")
+        let slot = RainSlot(start: iso("2026-12-07T20:45:00+01:00"), precipitationMm: 0.4)
+        #expect(WeatherSpeech.rainSlot(slot, format: format) == "20 h 45 : 0,4 mm")
+    }
+
+    @Test func sparkleOnlyForANiceSunsetShownOnTheArc() {
+        let sunset = iso("2026-12-07T17:21:00+01:00")
+        let clear = CloudLayers(low: 0, mid: 0, high: 0)
+        let fiery = SunsetSky(sunset: sunset, score: 90, clouds: clear)
+        let dull = SunsetSky(sunset: sunset, score: 5, clouds: clear)
+        #expect(fiery.quality >= .nice)
+        #expect(SunsetSparkle.isShown(sky: fiery, displayedSunset: sunset))
+        #expect(!SunsetSparkle.isShown(sky: fiery, displayedSunset: sunset.addingTimeInterval(86_400 + 60)))
+        #expect(!SunsetSparkle.isShown(sky: dull, displayedSunset: sunset))
+        #expect(!SunsetSparkle.isShown(sky: nil, displayedSunset: sunset))
+        #expect(!SunsetSparkle.isShown(sky: fiery, displayedSunset: nil))
+    }
+}
