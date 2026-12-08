@@ -1,9 +1,11 @@
 import SwiftUI
 
 /// Agenda du jour et du lendemain matin ; le calendrier de sa copine dans sa couleur. Accès aux statuts du jour.
+/// Seulement des lignes entières : ce qui ne tient pas est annoncé par « +N » (`AgendaFit`).
 struct HomeAgendaCard: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    @Environment(\.cardFillsHeight) private var fillsHeight
     @State private var showsStatuses = false
     @State private var todayStatus: DayStatus?
     @State private var statusRevision = 0
@@ -15,29 +17,24 @@ struct HomeAgendaCard: View {
             let format = FrenchFormat(time: time)
             let groups = AgendaRules.split(calendar.events, now: context.date, time: time)
             Card {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: theme.space.grid) {
                     header(calendar: calendar)
                     switch calendar.authorization {
                     case .fullAccess:
                         if groups.today.isEmpty && groups.tomorrow.isEmpty {
-                            Text("Rien de prévu d'ici demain midi.")
+                            Text("Rien de prévu")
                                 .font(TotemFont.body)
                                 .foregroundStyle(theme.colors.textMuted)
                         } else {
-                            ScrollView(.vertical) {
-                                LazyVStack(alignment: .leading, spacing: 8) {
-                                    group("Aujourd'hui", groups.today, now: context.date, format: format)
-                                    group("Demain matin", groups.tomorrow, now: context.date, format: format)
+                            let lines = AgendaLine.lines(today: AgendaRules.homeOrder(groups.today, now: context.date),
+                                                         tomorrow: AgendaRules.homeOrder(groups.tomorrow, now: context.date))
+                            if fillsHeight {
+                                GeometryReader { proxy in
+                                    AgendaList(lines: lines, available: proxy.size.height, now: context.date,
+                                               format: format)
                                 }
-                            }
-                            .scrollIndicators(.hidden)
-                            // La ligne coupée en bas s'efface : on voit qu'il y a une suite, pas un débordement.
-                            .mask {
-                                VStack(spacing: 0) {
-                                    Color.black
-                                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                                        .frame(height: 28)
-                                }
+                            } else {
+                                AgendaList(lines: lines, available: .infinity, now: context.date, format: format)
                             }
                         }
                     case .notDetermined:
@@ -50,6 +47,7 @@ struct HomeAgendaCard: View {
                             .foregroundStyle(theme.colors.textMuted)
                     }
                 }
+                .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
             }
             .task(id: TodayKey(day: time.startOfDay(context.date), count: calendar.events.count, revision: statusRevision)) {
                 let today = time.dayInterval(containing: context.date)
@@ -80,7 +78,7 @@ struct HomeAgendaCard: View {
                         .padding(.horizontal, 14)
                         .frame(height: 32)
                         .background(theme.materials.control, in: Capsule())
-                        .frame(minHeight: theme.space.minTouchFloor)
+                        .frame(minWidth: theme.space.minTouchFloor, minHeight: theme.space.minTouchFloor)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -97,17 +95,6 @@ struct HomeAgendaCard: View {
         }
         .frame(height: 44)
     }
-
-    @ViewBuilder
-    private func group(_ title: String, _ events: [CalendarEvent], now: Date, format: FrenchFormat) -> some View {
-        if !events.isEmpty {
-            CardLabel(title)
-                .padding(.top, 2)
-            ForEach(AgendaRules.homeOrder(events, now: now)) { event in
-                EventRow(event: event, now: now, format: format)
-            }
-        }
-    }
 }
 
 private struct TodayKey: Hashable {
@@ -116,6 +103,75 @@ private struct TodayKey: Hashable {
     var revision: Int
 }
 
+/// Ligne de l'agenda de l'accueil : un événement, ou le titre du groupe du lendemain.
+private enum AgendaLine: Identifiable {
+    case tomorrow
+    case event(CalendarEvent)
+
+    static let eventHeight: CGFloat = 32
+    static let labelHeight: CGFloat = 20
+    static let moreHeight: CGFloat = 20
+    static let spacing: CGFloat = 4
+    /// Au plus quatre événements sur une carte pleine (spécification, 4.2).
+    static let maxEvents = 4
+
+    var id: String {
+        switch self {
+        case .tomorrow: "demain"
+        case .event(let event): event.id
+        }
+    }
+
+    var fit: AgendaFit.Line {
+        switch self {
+        case .tomorrow: AgendaFit.Line(height: Self.labelHeight, isEvent: false)
+        case .event: AgendaFit.Line(height: Self.eventHeight, isEvent: true)
+        }
+    }
+
+    static func lines(today: [CalendarEvent], tomorrow: [CalendarEvent]) -> [AgendaLine] {
+        today.map(AgendaLine.event) + (tomorrow.isEmpty ? [] : [.tomorrow] + tomorrow.map(AgendaLine.event))
+    }
+}
+
+private struct AgendaList: View {
+    @Environment(\.theme) private var theme
+    let lines: [AgendaLine]
+    let available: CGFloat
+    let now: Date
+    let format: FrenchFormat
+
+    var body: some View {
+        let result = AgendaFit.fit(lines.map(\.fit), available: available, spacing: AgendaLine.spacing,
+                                   moreHeight: AgendaLine.moreHeight, maxEvents: AgendaLine.maxEvents)
+        VStack(alignment: .leading, spacing: AgendaLine.spacing) {
+            ForEach(lines.prefix(result.shownLines)) { line in
+                switch line {
+                case .tomorrow:
+                    Text("Demain")
+                        .font(TotemFont.caption)
+                        .foregroundStyle(theme.colors.textMuted)
+                        .frame(height: AgendaLine.labelHeight, alignment: .bottomLeading)
+                        .accessibilityAddTraits(.isHeader)
+                case .event(let event):
+                    EventRow(event: event, now: now, format: format)
+                        .frame(height: AgendaLine.eventHeight)
+                }
+            }
+            if result.hiddenEvents > 0 {
+                Text("+\(result.hiddenEvents)")
+                    .font(TotemFont.caption.monospacedDigit())
+                    .foregroundStyle(theme.colors.textMuted)
+                    .frame(height: AgendaLine.moreHeight, alignment: .leading)
+                    .accessibilityLabel(result.hiddenEvents == 1 ? "Un autre événement"
+                                        : "\(result.hiddenEvents) autres événements")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Barre de la couleur du calendrier, titre, heure de début ; en cours : point blanc et heure de fin.
 private struct EventRow: View {
     @Environment(\.theme) private var theme
     let event: CalendarEvent
@@ -123,54 +179,41 @@ private struct EventRow: View {
     let format: FrenchFormat
 
     var body: some View {
-        let tint = Color(hexString: event.colorHex) ?? theme.colors.accent
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(tint)
-                .frame(width: 4, height: event.isAllDay ? 20 : 36)
-            if event.isAllDay {
-                // Journée entière : une ligne, le titre puis « Journée ».
-                (Text(event.title).foregroundStyle(theme.colors.text)
-                    + Text("  Journée").font(TotemFont.caption).foregroundStyle(theme.colors.textMuted))
-                    .font(TotemFont.eventTitle)
-                    .lineLimit(1)
-            } else {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(event.title)
-                        .font(TotemFont.eventTitle)
-                        .foregroundStyle(theme.colors.text)
-                        .lineLimit(1)
-                    Text(detail)
-                        .font(TotemFont.status)
-                        .monospacedDigit()
-                        .foregroundStyle(theme.colors.textMuted)
-                        .lineLimit(1)
-                }
+        let isOngoing = !event.isAllDay && event.start <= now && now < event.end
+        HStack(spacing: theme.space.grid) {
+            Capsule()
+                .fill(Color(hexString: event.colorHex) ?? theme.colors.textMuted)
+                .frame(width: 4, height: 24)
+            Text(event.title)
+                .font(TotemFont.body)
+                .foregroundStyle(theme.colors.text)
+                .lineLimit(1)
+            Spacer(minLength: theme.space.iconGap)
+            if isOngoing {
+                Circle()
+                    .fill(theme.colors.text)
+                    .frame(width: 8, height: 8)
             }
-            Spacer(minLength: 8)
-            if event.isPartner, let name = event.calendarTitle {
-                Text(name)
-                    .font(TotemFont.captionBold)
-                    .foregroundStyle(tint)
-                    .padding(.horizontal, 8)
-                    .frame(height: 22)
-                    .overlay(Capsule().strokeBorder(tint.opacity(0.6), lineWidth: 1))
-            }
+            Text(trailing(isOngoing: isOngoing))
+                .font(TotemFont.body.monospacedDigit())
+                .foregroundStyle(theme.colors.textMuted)
+                .lineLimit(1)
+                .fixedSize()
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken(isOngoing: isOngoing))
     }
 
-    private var detail: String {
-        var parts: [String] = []
-        if event.isAllDay {
-            parts.append("Journée")
-        } else if event.start <= now && now < event.end {
-            parts.append("En ce moment, jusqu'à \(format.clock(event.end))")
-        } else {
-            parts.append(event.start == event.end ? format.clock(event.start)
-                         : "\(format.clock(event.start)) à \(format.clock(event.end))")
-        }
-        if let location = event.location { parts.append(location) }
-        return parts.joined(separator: " · ")
+    private func trailing(isOngoing: Bool) -> String {
+        if event.isAllDay { return "Journée" }
+        if isOngoing { return "→ \(format.clock(event.end))" }
+        return format.clock(event.start)
+    }
+
+    private func spoken(isOngoing: Bool) -> String {
+        let owner = event.isPartner ? event.calendarTitle.map { ", \($0)" } ?? "" : ""
+        if event.isAllDay { return "\(event.title), toute la journée\(owner)" }
+        if isOngoing { return "\(event.title), en cours jusqu'à \(format.clock(event.end))\(owner)" }
+        return "\(event.title), à \(format.clock(event.start))\(owner)"
     }
 }
