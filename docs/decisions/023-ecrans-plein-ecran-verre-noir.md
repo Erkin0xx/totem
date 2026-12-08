@@ -25,3 +25,7 @@ Décisions du 8 décembre (`docs/A-INTEGRER-2026-12-08.md`, section 4) : garder 
 - **Libellé du retour** : `BackPill` nomme ce que l'on retrouve (« Accueil » pour Énergie et Bonne nuit, « Recettes » pour Courses et la cuisine, « Réglages » pour la cheminée ouverte depuis eux), et dit « Retour » quand cela dépend d'où l'écran a été ouvert : Réveils de demain (menu lune de toute page, ou Réglages), cheminée ouverte depuis la barre, Bonne nuit en mode Invité (la fin rend l'écran Invité). La cuisine perd son bouton « Fermer » au profit de la pastille.
 - **Cheminée** : en-tête des écrans plein écran (retour qui éteint le feu, titre, heure en gris secondaire, état des lampes dessous) en couleurs du thème. Le retour y est en aplat (`flattensGlass`) : un verre posé sur le feu animé recalculerait son flou à chaque image.
 - **Debug** : `-TotemScreen fireplace`, `-TotemScreen cooking` (recette la plus récente), `-TotemGuestWifiSSID <nom>` (réseau de démo s'il n'y en a pas) et `-TotemSettingsWifiQR YES` (QR en grand dans Réglages, Wi-Fi invités).
+
+## Note du 9 décembre (lot R1)
+
+- **`ScreenSwap.hostsPresentations`** (`HomeReturnRules.swift`) : tout écran qui gagne une feuille, une confirmation ou un QR en plein écran doit y passer à `true`, sinon Bonne nuit ou Invité le remplacent sans fermer ce qu'il présente, et la présentation reste par-dessus. Le `switch` n'a pas de `default` : un nouveau cas de `Screen` oblige à trancher. Aujourd'hui seuls les Réglages présentent eux-mêmes des vues.
