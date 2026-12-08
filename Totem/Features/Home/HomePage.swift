@@ -7,6 +7,8 @@ enum HomeLayout {
     /// Parts de la rangée 1 : lampes (large) et colonne étroite.
     static let firstRow: [CGFloat] = [1.35, 1]
     static let secondRow: [CGFloat] = [1, 1, 1]
+    /// Pastille « +N » des cartes repliées, en bas de la colonne étroite.
+    static let foldedPillHeight: CGFloat = 44
 }
 
 /// Accueil : la mise en page appartient au socle, chaque carte à son domaine. L'ordre et la visibilité
@@ -17,10 +19,13 @@ enum HomeLayout {
 struct HomePage: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    @State private var foldedSlots: Set<HomeCardSlot> = []
+    @State private var showsFolded = false
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             let plan = HomeLayoutRules.plan(for: services.ambiance.displayedMoment(at: context.date))
+            let folded = (plan.main + plan.side).filter(foldedSlots.contains)
             HomeGridLayout(spacing: theme.space.gutter, headerHeight: HomeLayout.headerHeight) {
                 HomeHeader()
                     .layoutValue(key: HomeGridRole.self, value: .header)
@@ -31,9 +36,19 @@ struct HomePage: View {
                 ForEach(plan.side) { slot in
                     card(slot)
                         .layoutValue(key: HomeGridRole.self, value: .flow)
+                        .layoutValue(key: HomeSlotPriority.self, value: isDatedToday(slot, now: context.date))
                 }
+                HomeFoldedPill(count: folded.count) { showsFolded = true }
+                    .layoutValue(key: HomeGridRole.self, value: .foldedPill)
             }
+            .coordinateSpace(.named(HomeGridLayout.space))
             .environment(\.cardFillsHeight, true)
+            .sheet(isPresented: $showsFolded) {
+                HomeFoldedSheet(slots: folded) { slotView($0) }
+                    .environment(services)
+                    .environment(\.theme, theme)
+                    .onHomeReturn { showsFolded = false }
+            }
         }
         .padding(.horizontal, theme.space.screen)
         .padding(.top, 20)
@@ -41,11 +56,39 @@ struct HomePage: View {
     }
 
     private func card(_ slot: HomeCardSlot) -> some View {
-        // Cadre souple : hauteur idéale à la mesure, zéro (donc invisible) si le gabarit la replie.
-        slotView(slot)
+        let isFolded = foldedSlots.contains(slot)
+        // Cadre souple : hauteur idéale à la mesure, zéro (donc invisible) si la carte est sans objet. Une carte
+        // repliée est posée hors de l'écran par le gabarit ; elle le signale ici pour la pastille « +N ». Pas
+        // d'opacité nulle pour la cacher : une vue transparente ne signale plus ses changements de position.
+        return slotView(slot)
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-            .clipped()
+            .accessibilityHidden(isFolded)
+            .onGeometryChange(for: Bool.self) { proxy in
+                proxy.frame(in: .named(HomeGridLayout.space)).minX >= HomeGridLayout.foldedOffset / 2
+            } action: { folded in
+                if folded { foldedSlots.insert(slot) } else { foldedSlots.remove(slot) }
+            }
+            // En dernier : une valeur de gabarit posée sous un autre modificateur n'atteint pas le gabarit.
             .layoutValue(key: HomeSlotFlexible.self, value: slot.isFlexible)
+    }
+
+    /// Carte datée du jour, placée avant les autres : anniversaire aujourd'hui, bacs à sortir, match en direct.
+    private func isDatedToday(_ slot: HomeCardSlot, now: Date) -> Bool {
+        let time = services.environment.time
+        switch slot {
+        case .bins:
+            return BinRules.reminder(services.settings.value.bins, now: now, time: time) != nil
+        case .birthdays:
+            return services.contacts.upcomingBirthdays.contains { time.isSameDay($0.date, now) }
+        case .sport:
+            let data = services.sport.data
+            if case .live = SportAgenda.homeContent(now: now, calendar: data.calendar, games: data.rugbyGames, time: time) {
+                return true
+            }
+            return false
+        default:
+            return false
+        }
     }
 
     @ViewBuilder
@@ -64,9 +107,64 @@ struct HomePage: View {
         case .sport: HomeSportCard()
         case .health: HomeHealthCard()
         case .importantDates: HomeImportantDatesCard()
-        case .outings: HomeOutingsCard()
         case .waze: HomeWazeCard()
+        case .outings: HomeOutingsCard()
         }
+    }
+}
+
+/// Pastille « +N » : les cartes que le gabarit a dû replier. Rien si aucune.
+private struct HomeFoldedPill: View {
+    @Environment(\.theme) private var theme
+    let count: Int
+    let open: () -> Void
+
+    var body: some View {
+        if count > 0 {
+            Button(action: open) {
+                Text("+\(count)")
+                    .font(TotemFont.bodyStrong.monospacedDigit())
+                    .foregroundStyle(theme.colors.text)
+                    .padding(.horizontal, 18)
+                    .frame(minWidth: theme.space.minTouch, minHeight: HomeLayout.foldedPillHeight)
+                    .glass(Capsule(), role: .control)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(count == 1 ? "Une carte de plus" : "\(count) cartes de plus")
+            .accessibilityHint("Ouvre les cartes qui ne tiennent pas sur l'accueil")
+        }
+    }
+}
+
+/// Feuille des cartes repliées : seule entrée de l'énergie et de la santé quand l'accueil est plein.
+private struct HomeFoldedSheet<CardView: View>: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    let slots: [HomeCardSlot]
+    @ViewBuilder let card: (HomeCardSlot) -> CardView
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.space.section) {
+            HStack {
+                Text("Autres cartes")
+                    .font(TotemFont.title)
+                    .foregroundStyle(theme.colors.text)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Fermer") { dismiss() }
+                    .buttonStyle(SurfaceButtonStyle())
+            }
+            FlatGlassScrollView {
+                VStack(spacing: theme.space.gutter) {
+                    ForEach(slots) { slot in
+                        card(slot)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+        .padding(theme.space.screen)
+        .background(theme.colors.background.ignoresSafeArea())
     }
 }
 
@@ -102,7 +200,7 @@ struct HomeHeader: View {
 
 /// Rôle d'une vue dans le gabarit de l'accueil.
 enum HomeGridRole: LayoutValueKey {
-    case header, wide, main, flow
+    case header, wide, main, flow, foldedPill
 
     static let defaultValue = HomeGridRole.flow
 }
@@ -111,10 +209,20 @@ private struct HomeSlotFlexible: LayoutValueKey {
     static let defaultValue = false
 }
 
+/// Carte datée du jour, placée avant les autres.
+private struct HomeSlotPriority: LayoutValueKey {
+    static let defaultValue = false
+}
+
 /// Pose l'en-tête puis les deux rangées selon `HomeGridFit`. Chaque carte est mesurée à la largeur de la colonne
-/// qu'elle viserait ; une carte sans objet mesure zéro et ne prend pas de place, une carte qui ne tient plus est
-/// repliée à taille nulle, jamais coupée ni poussée hors de l'écran.
+/// qu'elle viserait ; une carte sans objet mesure zéro et ne prend pas de place. Une carte qui ne tient nulle part
+/// est posée hors de l'écran (`foldedOffset`), jamais coupée ; la pastille « +N » prend alors le bas de la colonne
+/// étroite.
 struct HomeGridLayout: Layout {
+    static let space = "homeGrid"
+    /// Abscisse des cartes repliées, loin à droite de l'écran.
+    static let foldedOffset: CGFloat = 10_000
+
     var spacing: CGFloat
     var headerHeight: CGFloat
 
@@ -131,6 +239,7 @@ struct HomeGridLayout: Layout {
         let wide = subviews.indices.filter { subviews[$0][HomeGridRole.self] == .wide }
         let main = subviews.indices.filter { subviews[$0][HomeGridRole.self] == .main }
         let flow = subviews.indices.filter { subviews[$0][HomeGridRole.self] == .flow }
+        let pill = subviews.indices.first { subviews[$0][HomeGridRole.self] == .foldedPill }
 
         let narrowWidth = HomeGridFit.widths(total: width, fractions: HomeLayout.firstRow, used: [true, true],
                                              spacing: spacing)[1]
@@ -142,22 +251,41 @@ struct HomeGridLayout: Layout {
         }
 
         let flowIdeals = flow.map { [ideal($0, narrowWidth), ideal($0, columnWidth), ideal($0, columnWidth)] }
+        let flowPriority = flow.map { subviews[$0][HomeSlotPriority.self] }
         let mainIdeals = main.map { [ideal($0, columnWidth)] }
-        var flowColumns = HomeGridFit.columns(ideals: flowIdeals, columnCount: 3, height: rowHeight, spacing: spacing)
-        var mainColumn = HomeGridFit.columns(ideals: mainIdeals, columnCount: 1, height: rowHeight, spacing: spacing)[0]
+        func flowFit(_ heights: [CGFloat]) -> HomeGridFit.Fit {
+            HomeGridFit.fit(ideals: flowIdeals, priority: flowPriority, heights: heights, spacing: spacing)
+        }
+        func mainFit(_ height: CGFloat) -> HomeGridFit.Fit {
+            HomeGridFit.fit(ideals: mainIdeals, heights: [height], spacing: spacing)
+        }
         let wideIndex = wide.first { (ideal($0, width) ?? 1) > HomeGridFit.emptyThreshold }
 
-        let firstRowUsed = wideIndex != nil || !flowColumns[0].isEmpty
-        let secondRowUsed = !mainColumn.isEmpty || !flowColumns[1].isEmpty || !flowColumns[2].isEmpty
+        var flowHeights = [rowHeight, rowHeight, rowHeight]
+        var mainHeight = rowHeight
+        var flowResult = flowFit(flowHeights)
+        var mainResult = mainFit(mainHeight)
+        let hasFolded = pill != nil && !(flowResult.folded.isEmpty && mainResult.folded.isEmpty)
+        let firstRowUsed = wideIndex != nil || !flowResult.columns[0].isEmpty || hasFolded
+        let secondRowUsed = !mainResult.columns[0].isEmpty || !flowResult.columns[1].isEmpty
+            || !flowResult.columns[2].isEmpty
         var firstRowHeight = rowHeight
         var secondRowTop = rowsTop + rowHeight + spacing
         if !secondRowUsed {
             firstRowHeight = tallHeight
-            flowColumns[0] = HomeGridFit.columns(ideals: flowIdeals.map { [$0[0]] }, columnCount: 1,
-                                                 height: tallHeight, spacing: spacing)[0]
+            flowHeights = [tallHeight, 0, 0]
         } else if !firstRowUsed {
             secondRowTop = rowsTop
-            mainColumn = HomeGridFit.columns(ideals: mainIdeals, columnCount: 1, height: tallHeight, spacing: spacing)[0]
+            mainHeight = tallHeight
+            flowHeights = [0, tallHeight, tallHeight]
+        }
+        flowResult = flowFit(flowHeights)
+        mainResult = mainFit(mainHeight)
+        var showsPill = pill != nil && !(flowResult.folded.isEmpty && mainResult.folded.isEmpty) && flowHeights[0] > 0
+        if showsPill {
+            flowHeights[0] = max(0, flowHeights[0] - HomeLayout.foldedPillHeight - spacing)
+            flowResult = flowFit(flowHeights)
+            showsPill = !(flowResult.folded.isEmpty && mainResult.folded.isEmpty)
         }
 
         var placed = Set<Int>()
@@ -176,15 +304,21 @@ struct HomeGridLayout: Layout {
             place(header, x: bounds.minX, y: bounds.minY, width: width, height: headerHeight)
         }
 
+        let narrowUsed = !flowResult.columns[0].isEmpty || showsPill
         let first = HomeGridFit.widths(total: width, fractions: HomeLayout.firstRow,
-                                       used: [wideIndex != nil, !flowColumns[0].isEmpty], spacing: spacing)
+                                       used: [wideIndex != nil, narrowUsed], spacing: spacing)
         if let wideIndex {
             place(wideIndex, x: bounds.minX, y: rowsTop, width: first[0], height: firstRowHeight)
         }
-        place(flowColumns[0], from: flow, x: bounds.minX + (first[0] > 0 ? first[0] + spacing : 0), top: rowsTop,
-              width: first[1])
+        let narrowX = bounds.minX + (first[0] > 0 ? first[0] + spacing : 0)
+        place(flowResult.columns[0], from: flow, x: narrowX, top: rowsTop, width: first[1])
+        if let pill, showsPill {
+            let size = subviews[pill].sizeThatFits(.unspecified)
+            place(pill, x: narrowX + first[1] - size.width, y: rowsTop + firstRowHeight - size.height,
+                  width: size.width, height: size.height)
+        }
 
-        let secondColumns: [[HomeGridFit.Slot]] = [mainColumn, flowColumns[1], flowColumns[2]]
+        let secondColumns: [[HomeGridFit.Slot]] = [mainResult.columns[0], flowResult.columns[1], flowResult.columns[2]]
         let second = HomeGridFit.widths(total: width, fractions: HomeLayout.secondRow,
                                         used: secondColumns.map { !$0.isEmpty }, spacing: spacing)
         var x = bounds.minX
@@ -193,8 +327,11 @@ struct HomeGridLayout: Layout {
             x += second[column] + spacing
         }
 
+        let folded = Set(flowResult.folded.map { flow[$0] } + mainResult.folded.map { main[$0] })
         for index in subviews.indices where !placed.contains(index) {
-            subviews[index].place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: 0, height: 0))
+            let origin = folded.contains(index) || index == pill
+                ? CGPoint(x: bounds.maxX + Self.foldedOffset, y: bounds.minY) : bounds.origin
+            subviews[index].place(at: origin, anchor: .topLeading, proposal: ProposedViewSize(width: 0, height: 0))
         }
     }
 }
