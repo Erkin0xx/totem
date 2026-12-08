@@ -112,17 +112,19 @@ struct HomeEnergyCard: View {
     }
 }
 
-/// Écart en pour cent : vert si l'on consomme moins, orange si plus, atténué si la comparaison
-/// porte sur une journée incomplète.
+/// Écart en pour cent : vert si l'on consomme moins, orange si plus, neutre s'il est nul ou si la comparaison
+/// porte sur une journée incomplète (`HomeTones.energy`), neutre aussi si l'écran a déjà ses deux couleurs.
 struct EnergyDeltaBadge: View {
     @Environment(\.theme) private var theme
+    @Environment(\.allowedTones) private var allowedTones
     let percent: Double
     var isComparable = true
     let time: TimeContext
 
     var body: some View {
         let format = EnergyFormat(time: time)
-        let tint = !isComparable ? theme.colors.textMuted : (percent > 0.5 ? theme.colors.warning : theme.colors.positive)
+        let tint = theme.colors.color(HomeTones.energy(percent: percent, isComparable: isComparable),
+                                      allowed: allowedTones, neutral: theme.colors.textMuted)
         HStack(spacing: 4) {
             Image(systemName: percent > 0.5 ? "arrow.up.right" : (percent < -0.5 ? "arrow.down.right" : "equal"))
                 .font(.system(size: 12, weight: .bold))

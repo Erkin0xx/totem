@@ -23,14 +23,21 @@ struct HomeHeaderRulesTests {
         #expect(full == [.weather, .rain(.ongoing), .air(alert!), .folded(2)])
     }
 
-    @Test func airAndPollenShareOnePillColouredByTheWorse() {
+    @Test func airAndPollenShareOnePillWithASingleColour() {
         #expect(HomeHeaderRules.airAlert(air: nil, pollen: nil) == nil)
+        // Pollen fort, air moyen : le pollen est rouge, l'air reste neutre (pas rouge à cause du pollen).
         let both = HomeHeaderRules.airAlert(air: .fair, pollen: birchHigh)
-        #expect(both == HomeAirAlert(air: .fair, pollen: birchHigh, level: .danger))
-        #expect(HomeHeaderRules.airAlert(air: .poor, pollen: birchModerate)?.level == .danger)
-        #expect(HomeHeaderRules.airAlert(air: .moderate, pollen: birchModerate)?.level == .alert)
+        #expect(both == HomeAirAlert(air: .fair, pollen: birchHigh, level: .danger, airTone: nil, pollenTone: .danger))
+        let poorAir = HomeHeaderRules.airAlert(air: .poor, pollen: birchModerate)
+        #expect(poorAir?.level == .danger)
+        #expect(poorAir?.airTone == .danger)
+        #expect(poorAir?.pollenTone == nil)
+        // Même niveau : les deux pictos gardent leur couleur, qui est la même.
+        let same = HomeHeaderRules.airAlert(air: .moderate, pollen: birchModerate)
+        #expect(same?.airTone == .alert && same?.pollenTone == .alert)
         let pollenOnly = HomeHeaderRules.airAlert(air: nil, pollen: birchModerate)
-        #expect(pollenOnly == HomeAirAlert(air: nil, pollen: birchModerate, level: .alert))
+        #expect(pollenOnly == HomeAirAlert(air: nil, pollen: birchModerate, level: .alert, airTone: nil,
+                                           pollenTone: .alert))
         #expect(HomeHeaderRules.airAlert(air: .veryPoor, pollen: nil)?.level == .danger)
     }
 }

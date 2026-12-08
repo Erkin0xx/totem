@@ -27,8 +27,7 @@ struct HomeTripsCard: View {
         let format = FrenchFormat(time: services.environment.time)
         let departures = transit.board?.departures ?? []
         let groups = TransitRules.groups(departures, stops: [stop], now: now)
-        let lines = TransitRules.followedLines(stops: [stop], departures: departures)
-        let disruption = TransitRules.relevantDisruptions(transit.board?.disruptions ?? [], lines: lines).first
+        let disruption = Self.disruption(transit, stop: stop)
         return Button {
             services.router.show(.trips)
         } label: {
@@ -64,6 +63,19 @@ struct HomeTripsCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Ouvre la page Trajets")
+    }
+
+    /// Perturbation affichée par la carte, la plus importante des lignes suivies ; nil si la carte est cachée.
+    static func disruption(_ transit: any TransitService) -> TransitDisruption? {
+        guard TransitDisplayRules.showsHomeCard(health: transit.health, choices: transit.choices),
+              let stop = transit.choices.first else { return nil }
+        return disruption(transit, stop: stop)
+    }
+
+    private static func disruption(_ transit: any TransitService, stop: TransitStopChoice) -> TransitDisruption? {
+        let departures = transit.board?.departures ?? []
+        let lines = TransitRules.followedLines(stops: [stop], departures: departures)
+        return TransitRules.relevantDisruptions(transit.board?.disruptions ?? [], lines: lines).first
     }
 }
 
@@ -129,15 +141,18 @@ private struct HomeDepartureRow: View {
     }
 }
 
-/// Perturbation des lignes suivies, sur une ligne : picto en `danger` si elle est importante, sinon en `alerte`.
+/// Perturbation des lignes suivies, sur une ligne : picto en `danger` si elle est importante, sinon en `alerte`
+/// (neutre si l'écran a déjà deux couleurs plus graves).
 /// Le titre est en légende neutre (pas de couleur sémantique sous 17 pt) pour en montrer assez dans une colonne
 /// de 284 pt, coupé après un mot entier s'il ne tient pas ; le message entier est sur la page Trajets.
 private struct HomeDisruptionLine: View {
     @Environment(\.theme) private var theme
+    @Environment(\.allowedTones) private var allowedTones
     let disruption: TransitDisruption
 
     var body: some View {
-        let tint = disruption.importance == .important ? theme.colors.danger : theme.colors.warning
+        let tint = theme.colors.color(HomeTones.disruption(disruption.importance), allowed: allowedTones,
+                                      neutral: theme.colors.text)
         HStack(alignment: .center, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 17, weight: .semibold))

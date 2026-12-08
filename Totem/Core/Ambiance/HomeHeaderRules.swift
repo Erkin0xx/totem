@@ -1,18 +1,16 @@
 import Foundation
 
-/// Gravité d'une gêne de l'en-tête : `alerte` (orange) ou `danger` (rouge).
-enum HomeAlertLevel: Int, Comparable, Sendable {
-    case alert, danger
-
-    static func < (lhs: HomeAlertLevel, rhs: HomeAlertLevel) -> Bool { lhs.rawValue < rhs.rawValue }
-}
-
-/// Air et pollen gênants, réunis dans une seule pastille : le picto de chacun, la couleur du plus grave
-/// (une seule couleur sémantique par pastille).
+/// Air et pollen gênants, réunis dans une seule pastille. Une seule couleur par pastille : chaque picto prend la
+/// couleur de son propre niveau, et si les deux niveaux diffèrent, le moins grave reste neutre (jamais un picto
+/// d'air en rouge parce que le pollen est fort).
 struct HomeAirAlert: Hashable, Sendable {
     var air: AirQualityLevel?
     var pollen: PollenLevel?
-    var level: HomeAlertLevel
+    /// Niveau le plus grave : la couleur que demande la pastille.
+    var level: SemanticTone
+    /// Couleur de chaque picto ; nil : neutre.
+    var airTone: SemanticTone?
+    var pollenTone: SemanticTone?
 }
 
 /// Pastilles de l'en-tête, dans l'ordre d'affichage.
@@ -33,9 +31,12 @@ enum HomeHeaderRules {
 
     /// Nil tant que ni l'air ni le pollen ne gênent (`HomeAirBadges`).
     static func airAlert(air: AirQualityLevel?, pollen: PollenLevel?) -> HomeAirAlert? {
-        let levels = [air.map(level(_:)), pollen.map { level($0.risk) }].compactMap { $0 }
-        guard let worst = levels.max() else { return nil }
-        return HomeAirAlert(air: air, pollen: pollen, level: worst)
+        let airLevel = air.map(tone(_:))
+        let pollenLevel = pollen.map { tone($0.risk) }
+        guard let worst = [airLevel, pollenLevel].compactMap({ $0 }).max() else { return nil }
+        return HomeAirAlert(air: air, pollen: pollen, level: worst,
+                            airTone: airLevel == worst ? worst : nil,
+                            pollenTone: pollenLevel == worst ? worst : nil)
     }
 
     static func pills(rain: RainOutlook?, air: HomeAirAlert?, foldedCount: Int) -> [HomeHeaderPill] {
@@ -47,12 +48,12 @@ enum HomeHeaderRules {
     }
 
     /// Air « Moyen » et « Dégradé » : alerte ; « Mauvais » et pire : danger.
-    static func level(_ air: AirQualityLevel) -> HomeAlertLevel {
+    static func tone(_ air: AirQualityLevel) -> SemanticTone {
         air >= .poor ? .danger : .alert
     }
 
     /// Pollen modéré : alerte ; élevé : danger.
-    static func level(_ risk: PollenRisk) -> HomeAlertLevel {
+    static func tone(_ risk: PollenRisk) -> SemanticTone {
         risk >= .high ? .danger : .alert
     }
 }

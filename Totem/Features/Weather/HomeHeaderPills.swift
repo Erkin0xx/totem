@@ -107,19 +107,27 @@ struct HomeHeaderPills<Folded: View>: View {
     }
 }
 
-/// Air et pollen dans une même pastille : un picto pour chacun, la couleur du plus grave.
+/// Air et pollen dans une même pastille : un picto pour chacun, dans la couleur de son niveau ; le moins grave
+/// reste neutre (`HomeHeaderRules.airAlert`), et la couleur peut céder au budget de l'écran.
 private struct HomeAirPill: View {
     @Environment(\.theme) private var theme
+    @Environment(\.allowedTones) private var allowedTones
     let alert: HomeAirAlert
 
     var body: some View {
-        let tint = alert.level == .danger ? theme.colors.danger : theme.colors.warning
         HStack(spacing: theme.space.iconGap) {
-            if alert.air != nil { Image(systemName: "aqi.medium") }
-            if alert.pollen != nil { Image(systemName: "allergens") }
+            if alert.air != nil {
+                Image(systemName: "aqi.medium")
+                    .foregroundStyle(theme.colors.color(alert.airTone, allowed: allowedTones,
+                                                        neutral: theme.colors.textMuted))
+            }
+            if alert.pollen != nil {
+                Image(systemName: "allergens")
+                    .foregroundStyle(theme.colors.color(alert.pollenTone, allowed: allowedTones,
+                                                        neutral: theme.colors.textMuted))
+            }
         }
         .font(.system(size: 28, weight: .semibold))
-        .foregroundStyle(tint)
         .padding(.horizontal, theme.space.cardPaddingCompact)
         .frame(minWidth: 64, minHeight: 64, maxHeight: 64)
         .glass(RoundedRectangle(cornerRadius: theme.shape.pillRadius, style: .continuous))

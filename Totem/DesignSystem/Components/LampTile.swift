@@ -24,6 +24,7 @@ struct LampTile: View {
     static let warmWhiteHex = "#FFF1DC"
 
     @Environment(\.theme) private var theme
+    @Environment(\.allowedTones) private var allowedTones
     let name: String
     let state: LampTileState
     /// `#RRGGBB` de la lampe ; nil : blanc chaud.
@@ -91,7 +92,7 @@ struct LampTile: View {
         switch state {
         case .on, .partial: theme.ink(for: hex)
         case .off: theme.colors.textTertiary
-        case .unreachable: theme.colors.warning
+        case .unreachable: theme.colors.color(.alert, allowed: allowedTones, neutral: theme.colors.textMuted)
         }
     }
 
