@@ -7,16 +7,16 @@ struct TotemApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(services)
-                .environment(\.theme, services.theme)
-                .preferredColorScheme(services.theme.colorScheme)
-                .task { await services.start() }
-                .onChange(of: scenePhase) { _, phase in
-                    if phase == .active {
-                        Task { await services.didBecomeActive() }
-                    }
+            ThemeHost {
+                RootView()
+            }
+            .environment(services)
+            .task { await services.start() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    Task { await services.didBecomeActive() }
                 }
+            }
         }
     }
 }

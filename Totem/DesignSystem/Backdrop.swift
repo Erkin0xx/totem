@@ -8,59 +8,70 @@ enum ThemeBackdropStyle: Sendable {
     case darkTexture
 }
 
-/// Texture du fond noir, calculée une fois en niveaux de gris puis gardée en mémoire.
-/// Pas de `Canvas` ni de dégradés recomposés à chaque image : une seule image statique d'environ 800 Ko.
+/// Texture du fond noir : deux lueurs radiales, un vignettage et un grain au pixel près, en niveaux de gris.
+///
+/// Calculée une fois à la taille réelle de l'écran (2048 x 1536 px sur l'iPad 6, 3 Mo en gris), gardée en mémoire
+/// et affichée sans mise à l'échelle. Le grain (±3 niveaux) ne se voit pas à 2 m : il casse les bandes qu'un
+/// dégradé de 6 à 36 niveaux ferait sur le LCD. Sous le niveau 8 environ, le rétroéclairage efface tout :
+/// les lueurs montent donc d'une trentaine de niveaux, pas plus.
 enum BackdropTexture {
     struct Glow: Sendable {
-        /// Centre, en fraction de la largeur et de la hauteur.
+        /// Centre en points, dans un écran de 1024 x 768.
         var x: Double
         var y: Double
-        /// Rayon, en fraction de la largeur.
         var radius: Double
-        /// Gain de luminosité au centre, sur 255.
+        /// Gain au centre, sur 255.
         var gain: Double
     }
 
-    static let width = 1024
-    static let height = 768
-    static let base: Double = 5
-    static let grain: Double = 3.5
+    static let base: Double = 6
     static let glows: [Glow] = [
-        Glow(x: 0.18, y: 0.12, radius: 0.55, gain: 20),
-        Glow(x: 0.86, y: 0.88, radius: 0.50, gain: 15),
-        Glow(x: 0.62, y: 0.30, radius: 0.30, gain: 7)
+        Glow(x: 260, y: 100, radius: 760, gain: 30),
+        Glow(x: 940, y: 830, radius: 560, gain: 20)
     ]
+    static let vignetteCenter = (x: 512.0, y: 384.0)
+    static let vignetteRadius: Double = 640
+    static let vignetteStrength: Double = 0.45
+    static let defaultSeed: UInt64 = 0x7074_6F74_656D
 
-    /// Pixels en niveaux de gris, ligne par ligne. Déterministe : même graine, même texture.
-    static func pixels(width: Int = width, height: Int = height, seed: UInt64 = 0x7074_6F74_656D) -> [UInt8] {
-        var output = [UInt8](repeating: 0, count: width * height)
-        var state = seed
-        let w = Double(width)
-        let h = Double(height)
-        for row in 0..<height {
-            let y = Double(row) / h
-            for column in 0..<width {
-                let x = Double(column) / w
-                var value = base
-                for glow in glows {
-                    let dx = x - glow.x
-                    let dy = (y - glow.y) * h / w
-                    let distance2 = (dx * dx + dy * dy) / (glow.radius * glow.radius)
-                    value += glow.gain * exp(-distance2 * 2.2)
-                }
-                // Générateur xorshift : rapide et reproductible, le grain n'a pas besoin de mieux.
-                state ^= state << 13
-                state ^= state >> 7
-                state ^= state << 17
-                let noise = (Double(state % 1000) / 999 - 0.5) * 2 * grain
-                output[row * width + column] = UInt8(max(0, min(255, (value + noise).rounded())))
+    /// Pixels en niveaux de gris, ligne par ligne. `scale` : pixels par point. Déterministe : même graine, même texture.
+    static func pixels(widthPx: Int, heightPx: Int, scale: Double, seed: UInt64 = defaultSeed) -> [UInt8] {
+        var output = [UInt8](repeating: 0, count: max(0, widthPx * heightPx))
+        guard widthPx > 0, heightPx > 0, scale > 0 else { return output }
+        var state = seed == 0 ? 1 : seed
+        for row in 0..<heightPx {
+            let y = (Double(row) + 0.5) / scale
+            for column in 0..<widthPx {
+                let x = (Double(column) + 0.5) / scale
+                output[row * widthPx + column] = level(x: x, y: y, grain: grain(&state))
             }
         }
         return output
     }
 
-    static func makeImage(_ bytes: [UInt8], width: Int = width, height: Int = height) -> CGImage? {
-        guard bytes.count == width * height,
+    /// Niveau d'un point, en points d'écran, grain compris.
+    static func level(x: Double, y: Double, grain: Int = 0) -> UInt8 {
+        var value = base
+        for glow in glows {
+            let t = min(1, hypot(x - glow.x, y - glow.y) / glow.radius)
+            value += glow.gain * (1 - t) * (1 - t)
+        }
+        let d = hypot(x - vignetteCenter.x, y - vignetteCenter.y) / vignetteRadius
+        let t = min(1, max(0, (d - 0.55) / 0.45))
+        value *= 1 - vignetteStrength * t * t * (3 - 2 * t)
+        return UInt8(max(0, min(255, value.rounded() + Double(grain))))
+    }
+
+    /// Grain triangulaire de -3 à +3, par xorshift : rapide et reproductible, le grain n'a pas besoin de mieux.
+    private static func grain(_ state: inout UInt64) -> Int {
+        state ^= state << 13
+        state ^= state >> 7
+        state ^= state << 17
+        return Int(state & 3) + Int((state >> 2) & 3) - 3
+    }
+
+    static func makeImage(_ bytes: [UInt8], width: Int, height: Int) -> CGImage? {
+        guard width > 0, height > 0, bytes.count == width * height,
               let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
         return CGImage(
             width: width,
@@ -72,25 +83,38 @@ enum BackdropTexture {
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
             provider: provider,
             decode: nil,
-            shouldInterpolate: true,
+            shouldInterpolate: false,
             intent: .defaultIntent
         )
     }
 
-    @MainActor private(set) static var cached: CGImage?
+    @MainActor private static var cache: (key: Key, image: CGImage)?
 
-    /// Calcule la texture hors du fil principal au premier appel, puis la resservit.
-    @MainActor static func load() async -> CGImage? {
-        if let cached { return cached }
-        let bytes = await Task.detached(priority: .utility) { pixels() }.value
-        if cached == nil { cached = makeImage(bytes) }
-        return cached
+    struct Key: Equatable, Sendable {
+        var widthPx: Int
+        var heightPx: Int
+        var scale: Double
+    }
+
+    @MainActor static var cached: CGImage? { cache?.image }
+
+    /// Calcule la texture hors du fil principal pour cette taille d'écran, puis la resservit.
+    @MainActor static func load(_ key: Key) async -> CGImage? {
+        if let cache, cache.key == key { return cache.image }
+        let bytes = await Task.detached(priority: .utility) {
+            pixels(widthPx: key.widthPx, heightPx: key.heightPx, scale: key.scale)
+        }.value
+        guard let image = makeImage(bytes, width: key.widthPx, height: key.heightPx) else { return nil }
+        cache = (key, image)
+        return image
     }
 }
 
-/// Fond du thème actif, plein écran (ou dans son cadre pour un aperçu).
+/// Fond du thème actif, plein écran (ou réduit dans son cadre pour un aperçu). Posé une seule fois derrière
+/// les pages : il ne bouge pas pendant le balayage.
 struct ThemeBackdrop: View {
     @Environment(\.theme) private var theme
+    @Environment(\.displayScale) private var displayScale
     @State private var texture = BackdropTexture.cached
     var fullScreen = true
 
@@ -99,21 +123,35 @@ struct ThemeBackdrop: View {
         case .plain:
             theme.colors.background.ignoresSafeArea(edges: fullScreen ? .all : [])
         case .darkTexture:
-            theme.colors.background
-                .overlay {
-                    if let texture {
-                        Image(decorative: texture, scale: 1)
-                            .resizable()
-                            .interpolation(.medium)
-                            .scaledToFill()
+            GeometryReader { proxy in
+                theme.colors.background
+                    .overlay {
+                        if let texture {
+                            Image(decorative: texture, scale: displayScale)
+                                .resizable()
+                                .interpolation(fullScreen ? .none : .medium)
+                                .scaledToFill()
+                        }
                     }
-                }
-                .clipped()
-                .ignoresSafeArea(edges: fullScreen ? .all : [])
-                .accessibilityHidden(true)
-                .task {
-                    if texture == nil { texture = await BackdropTexture.load() }
-                }
+                    .clipped()
+                    .task(id: fullScreen ? key(proxy.size) : nil) {
+                        if fullScreen, let key = key(proxy.size) {
+                            texture = await BackdropTexture.load(key)
+                        } else if texture == nil {
+                            // Aperçu : la texture d'un écran de référence, réduite dans son cadre.
+                            texture = await BackdropTexture.load(BackdropTexture.Key(
+                                widthPx: Int(1024 * displayScale), heightPx: Int(768 * displayScale), scale: displayScale))
+                        }
+                    }
+            }
+            .ignoresSafeArea(edges: fullScreen ? .all : [])
+            .accessibilityHidden(true)
         }
+    }
+
+    private func key(_ size: CGSize) -> BackdropTexture.Key? {
+        guard size.width > 0, size.height > 0 else { return nil }
+        return BackdropTexture.Key(widthPx: Int((size.width * displayScale).rounded()),
+                                   heightPx: Int((size.height * displayScale).rounded()), scale: displayScale)
     }
 }

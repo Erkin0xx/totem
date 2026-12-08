@@ -26,25 +26,32 @@ struct ThemeMaterials: Sendable {
     var panelNested: Color
     var control: Color
     var controlPressed: Color
-    var border: Color
-    /// Liseré clair en haut, qui s'estompe vers le bas.
+    /// Voile d'une carte ou d'une pastille cliquable pressée, posé au-dessus du verre.
+    var pressedVeil: Color
+    /// Liseré : un seul trait qui fait bordure et reflet du haut, de `highlight` en haut à `borderBottom` en bas.
     var highlight: Color
+    var border: Color
+    var borderBottom: Color
     var shadow: ThemeShadow
     /// Rayon du halo des pastilles de couleur (lampes allumées).
     var haloRadius: CGFloat
 
+    /// Valeurs de la spécification « liquid glass noir ». Cible : une carte mesurée sur capture tombe entre
+    /// `#18181B` et `#242427`, en dépoli comme en aplat ; si elle en sort, seule l'opacité du voile se règle.
     static let verreNoir = ThemeMaterials(
         usesBlur: true,
         intensity: .ultraThin,
-        panelTint: Color.white.opacity(0.02),
-        panelFlat: Color.white.opacity(0.085),
-        panelNested: Color.white.opacity(0.06),
+        panelTint: Color(hex: 0x0E0E10).opacity(0.30),
+        panelFlat: Color(hex: 0x1C1C1F).opacity(0.86),
+        panelNested: Color.white.opacity(0.04),
         control: Color.white.opacity(0.10),
         controlPressed: Color.white.opacity(0.18),
-        border: Color.white.opacity(0.14),
-        highlight: Color.white.opacity(0.30),
-        shadow: ThemeShadow(color: .black.opacity(0.35), radius: 30, y: 24),
-        haloRadius: 12
+        pressedVeil: Color.white.opacity(0.08),
+        highlight: Color.white.opacity(0.24),
+        border: Color.white.opacity(0.10),
+        borderBottom: Color.white.opacity(0.07),
+        shadow: ThemeShadow(color: .black.opacity(0.40), radius: 24, y: 12),
+        haloRadius: 8
     )
 }
 
@@ -90,6 +97,7 @@ private struct GlassBackground<S: InsettableShape>: ViewModifier {
             .background {
                 if isTopPanel {
                     panel(materials)
+                        .overlay { if isPressed { shape.fill(materials.pressedVeil) } }
                 } else {
                     shape.fill(isPressed ? materials.controlPressed : (fill ?? flatFill(materials)))
                 }
@@ -99,8 +107,8 @@ private struct GlassBackground<S: InsettableShape>: ViewModifier {
                     LinearGradient(
                         stops: [
                             .init(color: materials.highlight, location: 0),
-                            .init(color: materials.border, location: 0.18),
-                            .init(color: materials.border.opacity(0.6), location: 1)
+                            .init(color: materials.border, location: 0.35),
+                            .init(color: materials.borderBottom, location: 1)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -137,5 +145,22 @@ private struct Halo: ViewModifier {
 
     func body(content: Content) -> some View {
         content.shadow(color: isOn ? color.opacity(0.6) : .clear, radius: isOn ? theme.materials.haloRadius : 0)
+    }
+}
+
+/// Pression d'une carte ou d'une pastille en verre : un voile blanc instantané, sans échelle ni animation,
+/// puisque rien ne doit bouger dans le verre sur l'A10.
+struct GlassPressStyle<S: InsettableShape>: ButtonStyle {
+    @Environment(\.theme) private var theme
+    let shape: S
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .overlay {
+                if configuration.isPressed {
+                    shape.fill(theme.materials.pressedVeil).allowsHitTesting(false)
+                }
+            }
+            .contentShape(shape)
     }
 }

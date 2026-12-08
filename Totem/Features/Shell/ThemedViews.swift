@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Point d'entrée d'une page : choisit la mise en page du thème actif.
@@ -60,5 +61,32 @@ enum BaseLayout {
             case .fireplace: FireplaceView()
             }
         }
+    }
+}
+
+/// Applique le thème choisi à toute l'app. En verre Automatique, il bascule en aplat quand l'iPad le réclame :
+/// « Réduire la transparence », économie d'énergie, surchauffe.
+struct ThemeHost<Content: View>: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @State private var thermalState = ProcessInfo.processInfo.thermalState
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        let device = GlassDeviceState(reduceTransparency: reduceTransparency, lowPowerMode: lowPowerMode,
+                                      thermalState: thermalState)
+        let theme = Theme.resolve(services.settings.value.style, device: device)
+        content
+            .environment(\.theme, theme)
+            .preferredColorScheme(theme.colorScheme)
+            .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
+                .receive(on: RunLoop.main)) { _ in
+                thermalState = ProcessInfo.processInfo.thermalState
+            }
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name.NSProcessInfoPowerStateDidChange)
+                .receive(on: RunLoop.main)) { _ in
+                lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
     }
 }

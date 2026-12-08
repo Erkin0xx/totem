@@ -24,11 +24,27 @@ struct StyleSettingsView: View {
                         Text(option.summary)
                             .font(TotemFont.status)
                             .foregroundStyle(theme.colors.textMuted)
+                        Picker("Verre", selection: Binding(
+                            get: { style.glass },
+                            set: { choice in
+                                services.settings.value.style.themeId = option.id
+                                services.settings.value.style.glass = choice
+                            }
+                        )) {
+                            ForEach(GlassChoice.allCases) { choice in
+                                Text(choice.label).tag(choice)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(minHeight: theme.space.minTouchFloor)
+                        Text(glassDetail(style.glass))
+                            .font(TotemFont.status)
+                            .foregroundStyle(theme.colors.textMuted)
                         HStack(alignment: .top, spacing: 16) {
-                            rendering(option, flat: false, title: "Verre dépoli",
-                                      detail: "Flou d'arrière-plan et ombres. Le rendu prévu.", style: style)
-                            rendering(option, flat: true, title: "Aplat translucide",
-                                      detail: "Sans flou ni ombre, plus léger si l'iPad rame.", style: style)
+                            rendering(option, choice: .frosted, title: "Verre dépoli",
+                                      detail: "Flou d'arrière-plan et ombres. Le rendu prévu.")
+                            rendering(option, choice: .flat, title: "Aplat translucide",
+                                      detail: "Sans flou ni ombre, plus léger si l'iPad rame.")
                         }
                     }
                 }
@@ -40,11 +56,21 @@ struct StyleSettingsView: View {
         }
     }
 
-    private func rendering(_ option: Theme, flat: Bool, title: String, detail: String, style: StyleSettings) -> some View {
-        let isSelected = option.id == theme.id && style.flatGlass == flat
+    private func glassDetail(_ choice: GlassChoice) -> String {
+        switch choice {
+        case .automatic: "Dépoli, sauf si Réduire la transparence, l'économie d'énergie ou une surchauffe demandent l'aplat."
+        case .frosted: "Toujours dépoli."
+        case .flat: "Toujours en aplat."
+        }
+    }
+
+    /// Le rendu en vigueur est entouré ; un toucher fixe ce rendu.
+    private func rendering(_ option: Theme, choice: GlassChoice, title: String, detail: String) -> some View {
+        let flat = choice == .flat
+        let isSelected = option.id == theme.id && theme.materials.usesBlur == !flat
         return Button {
             services.settings.value.style.themeId = option.id
-            services.settings.value.style.flatGlass = flat
+            services.settings.value.style.glass = choice
         } label: {
             VStack(alignment: .leading, spacing: 10) {
                 StylePreview()

@@ -9,8 +9,13 @@ struct ThemeColors: Sendable {
     /// Fond opaque des fenêtres qui recouvrent du contenu (popovers, étiquettes sur une carte).
     var elevated: Color
     var text: Color
+    /// Texte secondaire : unités, date, artiste, minimum de température.
     var textMuted: Color
+    /// Texte tertiaire, seulement sur carte ou sur fond : heures de l'arc solaire, lampe éteinte, « Démo ».
+    var textTertiary: Color
     var border: Color
+    /// Filets de liste.
+    var separator: Color
     var primary: Color
     var primaryText: Color
     var accent: Color
@@ -27,19 +32,39 @@ struct ThemeColors: Sendable {
     var inkLight: Color
 }
 
+/// Rayons, tous en `style: .continuous`. Les boutons sont des capsules.
 struct ThemeShape: Sendable {
     var cardRadius: CGFloat = 28
-    var controlRadius: CGFloat = 18
+    /// Pastille d'en-tête de 64 pt de haut.
+    var pillRadius: CGFloat = 22
+    /// Tuile de lampe, pochette, encart dans une carte.
+    var controlRadius: CGFloat = 16
 }
 
+/// Échelle de base 4 : 4, 8, 12, 16, 20, 24, 32, 40, rien d'autre.
 struct ThemeSpacing: Sendable {
+    /// Marge d'écran sans barre de navigation (pages actuelles, écrans plein écran).
     var screen: CGFloat = 28
+    /// Marge d'écran quand la barre de navigation verticale est là.
+    var screenWithRail: CGFloat = 20
     var column: CGFloat = 20
-    var section: CGFloat = 18
+    /// Entre deux cartes et entre deux rangées.
+    var gutter: CGFloat = 16
+    /// Entre deux sections d'un écran.
+    var section: CGFloat = 24
+    /// Entre éléments d'une carte.
     var grid: CGFloat = 12
+    /// Entre deux groupes d'une même carte.
+    var group: CGFloat = 16
+    /// Entre un picto et sa valeur.
+    var iconGap: CGFloat = 8
     var cardPadding: CGFloat = 20
-    /// Cible tactile minimale, lisible et touchable à 2 m (CDC : 60 pt).
+    /// Demi-carte et pastille.
+    var cardPaddingCompact: CGFloat = 16
+    /// Cible tactile par défaut, lisible et touchable à 2 m (CDC : 60 pt).
     var minTouch: CGFloat = 60
+    /// Plancher absolu, pour les petits éléments listés (pastilles de couleur, lignes de liste).
+    var minTouchFloor: CGFloat = 44
 }
 
 struct ThemeShadow: Sendable {
@@ -78,9 +103,10 @@ struct Theme: Identifiable, Sendable {
         all.first { $0.id == id } ?? .base
     }
 
-    /// Thème choisi, avec le repli en aplat appliqué s'il est demandé.
-    static func resolve(_ style: StyleSettings) -> Theme {
-        resolve(style.themeId).flattened(style.flatGlass)
+    /// Thème choisi, avec le repli en aplat appliqué s'il est demandé ou si l'appareil le réclame
+    /// (« Réduire la transparence », économie d'énergie, surchauffe) en mode Automatique.
+    static func resolve(_ style: StyleSettings, device: GlassDeviceState = .nominal) -> Theme {
+        resolve(style.themeId).flattened(!GlassRules.usesBlur(style.glass, device: device))
     }
 
     func flattened(_ flat: Bool) -> Theme {
@@ -103,19 +129,21 @@ struct Theme: Identifiable, Sendable {
             surface3: Color.white.opacity(0.20),
             elevated: Color(hex: 0x1C1C1E),
             text: Color(hex: 0xFFFFFF),
-            textMuted: Color(hex: 0xA1A1A8),
+            textMuted: Color(hex: 0xADADB3),
+            textTertiary: Color(hex: 0x8E8E94),
             border: Color.white.opacity(0.14),
+            separator: Color.white.opacity(0.08),
             primary: Color(hex: 0xFFFFFF),
             primaryText: Color(hex: 0x000000),
             accent: Color(hex: 0xFFFFFF),
             positive: Color(hex: 0x30D158),
             warning: Color(hex: 0xFF9F0A),
-            danger: Color(hex: 0xFF453A),
-            track: Color.white.opacity(0.18),
+            danger: Color(hex: 0xFF6961),
+            track: Color.white.opacity(0.14),
             tileOn: Color.white.opacity(0.14),
-            tileOff: Color.white.opacity(0.05),
-            tileOffIcon: Color.white.opacity(0.12),
-            tileOffText: Color(hex: 0xA1A1A8),
+            tileOff: Color.white.opacity(0.04),
+            tileOffIcon: Color.white.opacity(0.10),
+            tileOffText: Color(hex: 0xADADB3),
             knob: Color(hex: 0xFFFFFF),
             inkDark: Color(hex: 0x1C1C1E),
             inkLight: Color(hex: 0xFFFFFF)
