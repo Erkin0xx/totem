@@ -88,17 +88,18 @@ self.addEventListener('push', function (event) {
       }
       var message = TotemLib.normalizePayload(raw);
       var record = Object.assign({ id: newId(), receivedAt: Date.now() }, message);
-      try {
-        await TotemStore.add(record);
-      } catch (error) {
-        // L'historique est un confort : la notification passe avant.
-      }
       var options = { body: message.body, data: { id: record.id }, icon: 'icons/icon-192.png' };
       if (message.tag) {
         options.tag = message.tag;
         options.renotify = true;
       }
+      // La notification d'abord : un historique en panne ne doit pas la retarder ni l'empêcher.
       await self.registration.showNotification(message.title, options);
+      try {
+        await TotemStore.add(record);
+      } catch (error) {
+        // L'historique est un confort.
+      }
       var windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       windows.forEach(function (client) {
         client.postMessage({ type: 'message-received', id: record.id });

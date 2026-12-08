@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../lib.js', import.meta.url), 'utf8');
-const context = vm.createContext({ btoa, atob, TextEncoder, URL, URLSearchParams });
+const context = vm.createContext({ btoa, atob, TextEncoder, TextDecoder, URL, URLSearchParams });
 vm.runInContext(source, context, { filename: 'lib.js' });
 const L = context.TotemLib;
 
@@ -121,10 +121,42 @@ test('réglages Supabase : trois valeurs ou aucune, https, jamais la clé secrè
   assert.match(L.validateSupabase({ url: 'https://abc.supabase.co' }).error, /trois champs/);
   assert.match(L.validateSupabase({ url: 'http://abc.supabase.co', key: 'k', token: 't' }).error, /https/);
   assert.match(L.validateSupabase({ url: 'https://abc.supabase.co/rest/v1', key: 'k', token: 't' }).error, /https/);
-  assert.match(L.validateSupabase({ url: 'https://abc.supabase.co', key: 'sb_secret_x', token: 't' }).error, /secrète/);
+  assert.match(L.validateSupabase({ url: 'https://abc.supabase.co', key: 'sb_secret_x', token: 't' }).error, /Clé refusée/);
   const ok = L.validateSupabase({ url: ' https://abc.supabase.co/ ', key: 'sb_publishable_x', token: ' jeton ' });
   assert.equal(ok.error, null);
   assert.deepEqual({ ...ok.config }, { url: 'https://abc.supabase.co', key: 'sb_publishable_x', token: 'jeton' });
+});
+
+const jwt = (claims) =>
+  ['{"alg":"HS256","typ":"JWT"}', JSON.stringify(claims)].map((part) => Buffer.from(part).toString('base64url')).join('.') + '.signature';
+
+test('seules la clé publishable et une clé JWT anon sont acceptées', () => {
+  assert.equal(L.isPublicKey('sb_publishable_AbC-12_x'), true);
+  assert.equal(L.isPublicKey(jwt({ iss: 'supabase', ref: 'abc', role: 'anon' })), true);
+  assert.equal(L.isPublicKey(jwt({ iss: 'supabase', ref: 'abc', role: 'service_role' })), false);
+  assert.equal(L.isPublicKey(jwt({ iss: 'supabase', ref: 'abc' })), false);
+  assert.equal(L.isPublicKey('sb_secret_abc'), false);
+  assert.equal(L.isPublicKey('sb_publishable_'), false);
+  assert.equal(L.isPublicKey('sb_publishable_a b'), false);
+  assert.equal(L.isPublicKey('une.cle.quelconque'), false);
+  assert.equal(L.isPublicKey('nimportequoi'), false);
+  const service = L.validateSupabase({ url: 'https://abc.supabase.co', key: jwt({ role: 'service_role' }), token: 't' });
+  assert.equal(service.config, null);
+  assert.match(service.error, /Clé refusée/);
+  assert.equal(L.validateSupabase({ url: 'https://abc.supabase.co', key: jwt({ role: 'anon' }), token: 't' }).error, null);
+});
+
+test('seule une adresse https://<ref>.supabase.co est acceptée, comme dans la CSP', () => {
+  const valid = (url) => L.validateSupabase({ url, key: 'sb_publishable_x', token: 't' }).error === null;
+  assert.equal(valid('https://abcdefghijklmnopqrst.supabase.co'), true);
+  assert.equal(valid('https://ABC.supabase.co/'), true);
+  assert.equal(valid('https://supabase.co'), false);
+  assert.equal(valid('https://a.b.supabase.co'), false);
+  assert.equal(valid('https://abc.supabase.co.example.net'), false);
+  assert.equal(valid('https://api.maison.fr'), false);
+  assert.equal(valid('https://abc.supabase.co:8443'), false);
+  assert.equal(valid('https://moi@abc.supabase.co'), false);
+  assert.equal(valid('https://abc.supabase.co/?x=1'), false);
 });
 
 test('requête request_all_off et lecture de la réponse', () => {

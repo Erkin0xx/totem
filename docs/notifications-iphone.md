@@ -35,6 +35,7 @@ Messages d'erreur possibles au collage :
 | « Texte d'appairage abîmé » | Texte coupé ou modifié | Recopie-le en entier avec le bouton Copier. |
 | « Texte d'appairage incomplet » | Abonnement mal formé | Touche « Réactiver les notifications » dans la PWA, puis recopie. |
 | « L'iPhone s'est abonné avec une ancienne clé » | Les clés de l'iPad ont changé depuis | Rescanne le QR code, réactive les notifications, recopie. |
+| « Service push inconnu » | Adresse d'abonnement hors d'Apple, Google ou Mozilla | Recopie le texte depuis la PWA Totem, jamais depuis une autre source. |
 
 ## 3. Tester
 
@@ -74,7 +75,7 @@ iOS n'affiche pas de bouton dans une notification Web Push. Touche la notificati
 - **Sans réglage** : Éteindre ouvre le raccourci iPhone `Totem Éteindre` (voir `docs/raccourcis.md`, paragraphe 5), qui demande confirmation puis appelle Supabase.
 - **Avec les réglages facultatifs de la PWA** (en bas de la page : adresse du projet, clé publishable, jeton « Éteindre ») : Éteindre demande « Éteindre toute la maison ? » puis appelle lui-même `request_all_off`, sans passer par Raccourcis. En cas d'échec, un bouton « Ouvrir le raccourci » apparaît.
 
-Pour ces réglages, utilise le même jeton « Éteindre » que le raccourci, ou mieux un jeton dédié (`iphone-pwa`, scope `all_off`) inséré comme au paragraphe 2 de `docs/raccourcis.md` : il se révoque seul. Jamais la clé secrète `sb_secret_...` : la PWA la refuse.
+Pour ces réglages, utilise le même jeton « Éteindre » que le raccourci, ou mieux un jeton dédié (`iphone-pwa`, scope `all_off`) inséré comme au paragraphe 2 de `docs/raccourcis.md` : il se révoque seul. La PWA n'accepte que la clé publishable (`sb_publishable_...`) ou l'ancienne clé `anon`, et une adresse de la forme `https://<projet>.supabase.co` : elle refuse la clé secrète, `service_role` et les domaines personnalisés.
 
 ## 6. Réappairer
 

@@ -131,15 +131,45 @@
     try {
       parsed = new root.URL(url);
     } catch (error) {
-      return { config: null, error: 'Adresse du projet illisible.' };
+      parsed = null;
     }
-    if (parsed.protocol !== 'https:' || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+    // Même règle que la CSP (connect-src https://*.supabase.co) : un domaine personnalisé serait bloqué.
+    if (
+      !parsed ||
+      parsed.protocol !== 'https:' ||
+      !/^[a-z0-9]+\.supabase\.co$/.test(parsed.hostname) ||
+      parsed.port ||
+      parsed.username ||
+      parsed.password ||
+      parsed.pathname !== '/' ||
+      parsed.search ||
+      parsed.hash
+    ) {
       return { config: null, error: 'Adresse du projet attendue sous la forme https://<projet>.supabase.co.' };
     }
-    if (/^sb_secret_/.test(key) || /service_role/.test(key)) {
-      return { config: null, error: 'Clé secrète refusée : utilise la clé publishable (sb_publishable_...).' };
+    if (!isPublicKey(key)) {
+      return {
+        config: null,
+        error: 'Clé refusée : seule la clé publishable (sb_publishable_...) ou l\u2019ancienne clé anon est acceptée.',
+      };
     }
     return { config: { url: parsed.origin, key: key, token: token }, error: null };
+  }
+
+  // Clé publique par nature : publishable, ou ancien JWT dont le rôle est anon. Tout le reste,
+  // clé secrète ou service_role, contournerait la sécurité de la base et reste refusé.
+  function isPublicKey(key) {
+    if (/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) return true;
+    var parts = key.split('.');
+    if (parts.length !== 3) return false;
+    var bytes = base64UrlToBytes(parts[1]);
+    if (!bytes) return false;
+    try {
+      var claims = JSON.parse(new root.TextDecoder().decode(bytes));
+      return !!claims && claims.role === 'anon';
+    } catch (error) {
+      return false;
+    }
   }
 
   function allOffRequest(config) {
@@ -177,6 +207,7 @@
     safeLink: safeLink,
     normalizePayload: normalizePayload,
     validateSupabase: validateSupabase,
+    isPublicKey: isPublicKey,
     allOffRequest: allOffRequest,
     allOffResult: allOffResult,
   };
