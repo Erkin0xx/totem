@@ -50,7 +50,9 @@ Le mode Démo n'envoie rien : passe le domaine Notifications en Réel (Réglages
 - notification reçue PWA fermée, iPhone verrouillé ;
 - toucher la notification ouvre bien la PWA sur le message ;
 - notifications toujours reçues après un redémarrage de l'iPhone ;
-- le bouton « Éteindre » d'une notification « Lampes oubliées » (voir paragraphe 5).
+- le bouton « Éteindre » d'une notification « Lampes oubliées » (voir paragraphe 5) ;
+- la notification « Raccourcis Totem » remplit la carte « Raccourcis iPhone » de la PWA ;
+- le bouton « Régler les alarmes » d'une notification « Réveils de demain » lance le raccourci.
 
 ## 4. Dépannage
 
@@ -68,18 +70,34 @@ Le mode Démo n'envoie rien : passe le domaine Notifications en Réel (Réglages
 
 L'état du canal apparaît aussi dans Réglages, État des services, ligne Notifications.
 
-## 5. Le bouton « Éteindre » des lampes oubliées
+## 5. Les notifications à bouton
 
-iOS n'affiche pas de bouton dans une notification Web Push. Touche la notification « Lampes oubliées » : la PWA s'ouvre sur le message avec un bouton **Éteindre**.
+iOS n'affiche pas de bouton dans une notification Web Push. Touche la notification : la PWA s'ouvre sur le message et ses boutons. Trois cas ci-dessous : « Lampes oubliées », « Raccourcis Totem » et « Réveils de demain ».
+
+### « Lampes oubliées » : le bouton Éteindre
+
+Touche la notification « Lampes oubliées » : la PWA s'ouvre sur le message avec un bouton **Éteindre**.
 
 - **Sans réglage** : Éteindre ouvre le raccourci iPhone `Totem Éteindre` (voir `docs/raccourcis.md`, paragraphe 5), qui demande confirmation puis appelle Supabase.
 - **Avec les réglages facultatifs de la PWA** (en bas de la page : adresse du projet, clé publishable, jeton « Éteindre ») : Éteindre demande « Éteindre toute la maison ? » puis appelle lui-même `request_all_off`, sans passer par Raccourcis. En cas d'échec, un bouton « Ouvrir le raccourci » apparaît.
 
 Pour ces réglages, utilise le même jeton « Éteindre » que le raccourci, ou mieux un jeton dédié (`iphone-pwa`, scope `all_off`) inséré comme au paragraphe 2 de `docs/raccourcis.md` : il se révoque seul. La PWA n'accepte que la clé publishable (`sb_publishable_...`) ou l'ancienne clé `anon`, et une adresse de la forme `https://<projet>.supabase.co` : elle refuse la clé secrète, `service_role` et les domaines personnalisés.
 
-### Raccourcis à ajouter
+### « Raccourcis Totem » : les raccourcis à ajouter
 
-La carte « Raccourcis iPhone » de la PWA liste les raccourcis envoyés par l'iPad (Réglages, Raccourcis iPhone, « Envoyer la liste à l'iPhone »), avec un bouton « Ajouter le raccourci » chacun. La PWA garde la dernière liste reçue ; elle n'accepte que des liens `https://www.icloud.com/shortcuts/...`. Voir `docs/raccourcis.md`, paragraphe 11, et la décision 025.
+Sur l'iPad, Réglages, Raccourcis iPhone, **Envoyer la liste à l'iPhone** envoie une notification « Raccourcis Totem » (« 3 raccourcis à ajouter »). Elle porte les liens de partage iCloud saisis sur l'iPad, jamais de jeton. La PWA garde la dernière liste reçue et l'affiche dans sa carte « Raccourcis iPhone », avec un bouton **Ajouter le raccourci** par lien et **Copier le lien** en secours. Elle n'accepte que des liens `https://www.icloud.com/shortcuts/...`.
+
+- Il faut le canal PWA : sur ntfy, le bouton d'envoi est grisé.
+- Une liste vide (aucun lien saisi) retire les raccourcis de la PWA.
+- La notification expire au bout de 12 heures : si la carte ne se remplit pas, renvoie la liste.
+
+Voir `docs/raccourcis.md`, paragraphe 11, et la décision 025.
+
+### « Réveils de demain » : le bouton Régler les alarmes
+
+Quand tu enregistres sur Totem un choix de réveils qui change quelque chose, l'iPad envoie une notification « Réveils de demain » (« Mercredi 9 décembre : 7:15. Touche pour régler les alarmes de l'iPhone. »). Touche-la : la PWA s'ouvre sur le message avec un bouton **Régler les alarmes**, qui lance le raccourci « Réveils de demain » (`shortcuts://run-shortcut?name=R%C3%A9veils%20de%20demain`). Le raccourci lit le choix dans Supabase avec son propre jeton : la notification n'en porte aucun.
+
+Pas de notification pour le choix posé par défaut : l'automatisation de 22 h 30 (ou à la mise en charge) l'applique. Voir `docs/raccourcis.md`, paragraphe 12, et la décision 026.
 
 ## 6. Réappairer
 

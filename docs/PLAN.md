@@ -1,6 +1,6 @@
 # Totem, plan de construction
 
-Version du 7 décembre 2026. État : **validé le 7 décembre 2026, construction en cours**.
+Version du 7 décembre 2026. État : **validé le 7 décembre 2026 ; V1 fusionnée dans `dev`, V2 en finition sur `v2`** (section 6).
 
 Décisions prises le 7 décembre 2026 :
 - Runtime iOS 17.5 installé ; simulateur de référence « Totem iPad 6 (17.5) » (iPad 6e génération, 1024x768 pt) créé.
@@ -65,13 +65,13 @@ Totem/
     House/                     HouseActions (façade pour Claude et les automatisations)
   Automations/                 moteur, règles horaires, présence, modes
   Features/
-    Shell/                     pager 6 pages, barre commune (engrenage, profil), bandeaux
+    Shell/                     barre de navigation verticale et pager des 8 pages (décision 021), bandeaux
     Home/                      mise en page de l'accueil, assemble les cartes des domaines
     Lights/  Plan/  Music/  Recipes/  Kitchen/  Weather/  Agenda/  Energy/
     HomeReturn/  GoodNight/  Guest/  WifiQR/  Settings/  Sport/
   DesignSystem/                Theme, ThemeStore, jetons, composants partagés
 TotemTests/                    un dossier par domaine
-supabase/migrations/           0001_init.sql
+supabase/migrations/           0001 à 0006 (0004 réservée, non écrite) et README.md (ordre d'application)
 docs/                          CDC, cadrage, PLAN, spec/, decisions/, raccourcis.md, commandes-claude.md
 .github/workflows/             CI (lot 9)
 ```
@@ -125,11 +125,11 @@ Critère de fin commun à tous les lots : build sans avertissement, tests verts 
 | 2 | Hue | sous-agent Hue | 1 | 1 | `Services/Hue/`, `Core/Hue/`, `Features/Lights/`, `Features/Plan/`, `TotemTests/Hue/` | découverte Bonjour et IP manuelle, appairage, épinglage du certificat, CLIP v2, flux d'événements (parseur SSE testé, reconnexion avec backoff), files 100 ms et 1 s avec fusion, mapping et couleurs testés avec les valeurs de `docs/spec/hue.md`, accueil (pièces, scènes, tout éteindre), page Plan et mode « Placer les lampes » |
 | 3 | Son | sous-agent Son | 1 | 1 | `Services/Music/`, `Services/AirPlay/`, `Core/Music/`, `Features/Music/` (dont `CinemaModeHandler`), `TotemTests/Music/` | volume `MPVolumeView` (contournement isolé dans un fichier), `AVRoutePickerView` habillé, pastille Geneva par Bonjour, lecture, playlists en affiches, mode cinéma (snapshot et restauration via `HueService`), visuel de repli, démo complète dans le simulateur |
 | 4 | Météo et agenda | sous-agent Météo-Agenda | 1 | 1 | `Services/Weather/`, `Services/Calendar/`, `Services/Contacts/`, `Services/Holidays/`, `Core/Weather/`, `Core/Calendar/`, `Features/Weather/`, `Features/Agenda/`, `TotemTests/Weather/`, `TotemTests/Agenda/` | Open-Meteo (forecast, `minutely_15`, air-quality avec pollens), cache hors ligne avec heure, pluie dans l'heure, page Météo avec mention Open-Meteo, EventKit (agenda du jour, calendrier de sa copine en couleur, statut du jour dans le calendrier « Totem »), jours fériés, anniversaires, poubelles, tests des règles (fenêtres, fériés, changement d'heure) |
-| 6 | Supabase et cuisine | sous-agent Supabase-Cuisine | 1 | 1 | `Services/Supabase/` (dont `CommandRunner`), `Core/{Commands,Kitchen,Presence,Supabase}/`, `Features/{Recipes,Kitchen,Supabase}/`, `TotemTests/Supabase/`, `TotemTests/Kitchen/`, `supabase/migrations/`, `docs/commandes-claude.md` | migration écrite (sans projet créé), connexion e-mail et mot de passe, Realtime sur les 5 tables, recettes, mode cuisine, minuteurs parallèles (son, clignotement, notification locale, ntfy via protocole), courses, commandes de Claude (liste blanche, expiration 10 min, statut et résultat) exécutées via `HouseActions`, présence tenue à jour |
+| 6 | Supabase et cuisine | sous-agent Supabase-Cuisine | 1 | 1 | `Services/Supabase/` (dont `CommandRunner`), `Core/{Commands,Kitchen,Presence,Supabase}/`, `Features/{Recipes,Kitchen,Supabase}/`, `TotemTests/Supabase/`, `TotemTests/Kitchen/`, `supabase/migrations/`, `docs/commandes-claude.md` | migration écrite (sans projet créé), connexion e-mail et mot de passe, Realtime sur les 5 tables, recettes, mode cuisine, minuteurs parallèles (son, clignotement, notification locale, notification iPhone via protocole : ntfy à l'époque, PWA depuis le lot 10, ntfy seulement en secours), courses, commandes de Claude (liste blanche, expiration 10 min, statut et résultat) exécutées via `HouseActions`, présence tenue à jour |
 | 8 | Énergie | sous-agent Énergie | 2 | 1 | `Services/Energy/`, `Core/Energy/`, `Features/Energy/`, `TotemTests/Energy/` | routes Conso API vérifiées dans sa documentation, courbe demi-heure, kWh, coût, Pmax, comparaison J-7, mention « données de la veille », carte d'accueil et écran plein écran |
 | 9 | Signature et CI | sous-agent Signature-CI | 2 | 1 | `Services/Signing/`, `Core/Signing/`, `Features/Signing/`, `.github/workflows/`, `scripts/`, `sidestore/` | lecture de `embedded.mobileprovision` testée, date dans les Réglages, bandeau à J-2, workflow GitHub Actions (`.ipa` non signé sur push `main`) et source SideStore JSON, rien de poussé |
 | 5 | Automatisations | sous-agent Automatisations | 2 | 2, 4, 6 fusionnés | `Automations/`, `Services/Device/`, `Features/Automations/`, `TotemTests/Automations/` | moteur à la minute sur horloge injectée, lumière du matin, luminosité selon le soleil, écran noir en absence, batterie et prise Hue (alerte si injoignable), écran toujours allumé, réactions d'arrivée et de départ, lampes oubliées, pense-bête ; tests jours fériés, statuts, week-end, changement d'heure |
-| 7 | Notifications et écrans dédiés | sous-agent Écrans | 2 | 3, 6 fusionnés | `Services/Notifications/`, `Core/Notifications/`, `Features/{HomeReturn,GoodNight,Guest,WifiQR,Waze,Notifications}/`, `TotemTests/Notifications/`, `docs/raccourcis.md` | ntfy (Title, Priority, Tags, Click, Actions), notifications locales, retour à l'accueil après N min (Veille remplacée, décision 020), Bonne nuit en étapes, Invité avec sortie par code, QR du Wi-Fi par Core Image, boutons Waze, recette des raccourcis iPhone |
+| 7 | Notifications et écrans dédiés | sous-agent Écrans | 2 | 3, 6 fusionnés | `Services/Notifications/`, `Core/Notifications/`, `Features/{HomeReturn,GoodNight,Guest,WifiQR,Waze,Notifications}/`, `TotemTests/Notifications/`, `docs/raccourcis.md` | ntfy (Title, Priority, Tags, Click, Actions), remplacé par la PWA au lot 10 (décision 008) et gardé seulement en secours ; notifications locales, retour à l'accueil après N min (Veille remplacée, décision 020), Bonne nuit en étapes, Invité avec sortie par code, QR du Wi-Fi par Core Image, boutons Waze, recette des raccourcis iPhone |
 
 Vague 1 : 4 lots en parallèle (2, 3, 4, 6). Vague 2 : 8 et 9 tout de suite, 5 et 7 dès que leurs dépendances sont fusionnées. Je limite à 4 builds simultanés pour ne pas saturer le Mac. Après chaque lot : un sous-agent de revue distinct (lecture au regard du CDC et de `CLAUDE.md`, build et tests relancés, liste d'écarts), correction par le sous-agent du lot, fusion par moi.
 
@@ -150,14 +150,34 @@ Le mode Bonne nuit et le mode Invité (lot 7) et le mode cinéma (lot 3) s'enreg
 | 9 Signature et CI | Signature-CI | fait, relu, fusionné (412 tests verts) | `lot/signature` | oui |
 | 10 Notifications par PWA (décision 008) | PWA | fait, relu, fusionné (618 tests verts, 13 tests node) | `lot/pwa` | oui |
 
-Hors périmètre : V1 bis (chat), V2, backlog. Aucun push sur `main`, aucun projet Supabase créé.
+### V2 (branche `v2`)
+
+Plan et suivi des lots V2-1 à V2-10 : `docs/V2.md`. Viennent ensuite les décisions du 8 décembre (`docs/A-INTEGRER-2026-12-08.md`), traitées en lots D, puis la finition, en lots F. Même méthode que la V1 : un worktree par lot, partant de `v2`, relu par un sous-agent distinct, fusionné dans `v2`. `v2` ne rejoint `dev` que sur demande d'Erki.
+
+| Lot | État | Branche |
+| --- | --- | --- |
+| Socle V2, V2-1 à V2-10 | faits, relus, fusionnés (détail dans `docs/V2.md`) | `v2`, `lot2/<lot>` |
+| D0 Docs ntfy | fusionné | `lot2/docs-ntfy` |
+| D1 Socle verre | fusionné (décision 019) | `lot2/verre` |
+| D2 Veille retirée | fusionné (décision 020) | `lot2/veille` |
+| D3 Navigation et accueil Pont | fusionné (décision 021) | `lot2/nav` |
+| D4 Pictos | fusionné | `lot2/pictos` |
+| D5 Profils | fusionné (décision 024) | `lot2/profils` |
+| D6 Écrans plein écran | fusionné (décision 023) | `lot2/ecrans` |
+| D7 Raccourcis iPhone | fusionné (décision 025) | `lot2/raccourcis` |
+| D8 Réveils de demain | fusionné (1359 tests, 19 tests PWA ; décision 026) | `lot2/reveils` |
+| F1 Finition des croisements | en cours | `lot2/finition` |
+| F2 Finition de l'accueil | en cours | `lot2/accueil` |
+| F3 Docs à jour | en cours | `lot2/docs-final` |
+
+Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par Erki le 8 décembre). Aucun push sur `main`, aucun projet Supabase créé par les lots.
 
 ## 7. Risques
 
 | Risque | Effet | Parade |
 | --- | --- | --- |
-| Simulateur en 17.5, iPad en 17.7.10 | écarts mineurs possibles | test tôt sur l'iPad |
-| Xcode 26.6 et iPad sous 17.7.10 | installation par câble à vérifier | premier essai dès la fin du socle ; repli SideStore avec un `.ipa` |
+| Simulateur en 17.5, iPad en 17.7.11 | écarts mineurs possibles | test tôt sur l'iPad |
+| Xcode 26.6 et iPad sous 17.7.11 | installation par câble à vérifier | premier essai dès la fin du socle ; repli SideStore avec un `.ipa` |
 | Simulateur sans Musique, sans volume réel, sans Bonjour réel vers le pont, sans batterie | ces fonctions ne sont prouvées qu'en démo | liste de tests à faire sur l'iPad à chaque vague |
 | `MPVolumeView` piloté par code | astuce non documentée | isolée dans un fichier, repli : curseur système seul |
 | Pochette absente en streaming | carte vide | visuel de repli |
@@ -165,7 +185,7 @@ Hors périmètre : V1 bis (chat), V2, backlog. Aucun push sur `main`, aucun proj
 | Realtime Supabase coupé après une veille réseau | commandes ou recettes manquées | resynchronisation (lecture des lignes `pending` et récentes) à chaque reconnexion et retour au premier plan |
 | Horloge de l'iPad décalée de celle du serveur | expiration des commandes à 10 min faussée | tolérance de 60 s, comparaison sur `created_at` serveur |
 | Conso API : routes et conditions à confirmer | lot 8 bloqué | vérification de la documentation en premier ; démo en attendant le consentement Enedis |
-| A10, 2 Go | saccades | pas de flou, pas de `repeatForever`, une `TimelineView` par minute pour l'heure, listes paresseuses, images redimensionnées |
+| A10, 2 Go | saccades | verre sobre (décision 019) : un seul matériau par carte, jamais animé ni empilé, cartes en aplat dans les contenus qui défilent, repli automatique en aplat (Réduire la transparence, économie d'énergie, chauffe) ; pas de `repeatForever`, une `TimelineView` par minute pour l'heure, listes paresseuses, images redimensionnées |
 | Compte gratuit | profil de 7 jours, 3 apps, 10 App ID par semaine | bundle id stable, bandeau J-2 |
 | Batterie lue par pas de 5 % | seuils 80 et 30 % approximatifs | hystérésis, documentée |
 
@@ -187,11 +207,11 @@ Hors périmètre : V1 bis (chat), V2, backlog. Aucun push sur `main`, aucun proj
 
 ## 9. Ce qu'Erki devra tester sur l'iPad (cumulé au fil des vagues)
 
-État au 8 décembre 2026 : les 9 lots sont fusionnés dans `dev`, 572 tests verts, tout tourne en démo dans le simulateur. Rien n'a été exécuté contre un vrai service.
+État au 8 décembre 2026 : la V1 (lots 1 à 10) est fusionnée dans `dev` ; la V2 (lots V2-1 à V2-10, D0 à D8) est fusionnée dans `v2`, 1359 tests Swift et 19 tests de la PWA verts au dernier lot fusionné (D8). Tout tourne en démo dans le simulateur. Rien n'a été exécuté contre un vrai service. Ce qui reste à vérifier pour la V2 est noté dans chaque décision (016, 018, 025, 026 notamment) et dans `docs/raccourcis.md`, paragraphes 11 et 12.
 
 ### À fournir ou décider
 
-- Projet Supabase sur le bon compte, `supabase/migrations/0001_init.sql` appliqué, membre ajouté, jetons des raccourcis (empreintes seules en base).
+- Projet Supabase sur le bon compte, migrations appliquées dans l'ordre de `supabase/migrations/README.md` (0001, 0002, 0003, 0005, 0006), membre ajouté, jetons des raccourcis `presence`, `all_off`, `share` et `wake` (empreintes seules en base).
 - Jeton Conso API, PRM, collecte horaire activée chez Enedis.
 - PWA Totem ajoutée à l'écran d'accueil de l'iPhone et appairée (`docs/notifications-iphone.md`).
 - Wi-Fi invités (SSID, mot de passe), code de sortie du mode Invité, scènes invitées, lampe de chevet, destinations Waze.

@@ -19,7 +19,7 @@ Rien de secret ne quitte l'iPad : le bouton « Éteindre » de la notification o
 
 ## 1. Ce qu'il te faut
 
-- Le projet Supabase créé, avec `supabase/migrations/0001_init.sql` appliqué (voir Réglages de Totem, section Supabase).
+- Le projet Supabase créé, avec `supabase/migrations/0001_init.sql` appliqué (voir Réglages de Totem, section Supabase), et les migrations suivantes selon les raccourcis voulus (0003 pour ceux de sa copine, 0006 pour les réveils ; ordre dans `supabase/migrations/README.md`).
 - L'app **Raccourcis** de l'iPhone (installée d'office) et la **PWA Totem** installée et appairée (voir `docs/notifications-iphone.md`). En secours seulement, jusqu'à la validation de la PWA : l'app **ntfy** (App Store) abonnée au sujet saisi dans Totem, Réglages, Notifications iPhone, canal ntfy.
 - Le Mac, pour générer les jetons.
 
@@ -204,9 +204,9 @@ En cas de doute : révoque (paragraphe 7), c'est instantané et sans effet sur l
 
 ## 9. Mode Invité : verrouiller vraiment l'iPad avec l'Accès guidé
 
-Le code de sortie du mode Invité (Réglages de Totem, Wi-Fi invités) ne verrouille que l'écran de Totem. Sans Accès guidé, un invité peut appuyer sur le bouton principal, ouvrir une autre app, le Centre de contrôle ou les Réglages de l'iPad. Totem rouvre bien le mode Invité s'il est relancé, mais tout ce qui est hors de Totem reste accessible. L'Accès guidé, intégré à iPadOS, enferme l'iPad dans Totem jusqu'à ce qu'on tape son propre code.
+Le code de sortie du mode Invité (Réglages de Totem, Mode invité) ne verrouille que l'écran de Totem. Sans Accès guidé, un invité peut appuyer sur le bouton principal, ouvrir une autre app, le Centre de contrôle ou les Réglages de l'iPad. Totem rouvre bien le mode Invité s'il est relancé, mais tout ce qui est hors de Totem reste accessible. L'Accès guidé, intégré à iPadOS, enferme l'iPad dans Totem jusqu'à ce qu'on tape son propre code.
 
-Le mode Invité refuse d'ailleurs de s'ouvrir tant qu'aucun code de sortie n'est réglé.
+Sans code de sortie réglé, Totem n'ouvre pas le mode Invité : il renvoie vers la saisie du code (Réglages, Mode invité), et le bouton d'activation reste grisé tant que le code manque (décision 024).
 
 ### Activer l'Accès guidé (une fois)
 

@@ -1,6 +1,6 @@
 # Totem, cahier des charges
 
-Version du 7 décembre 2026. Source de vérité fonctionnelle : ce fichier. Le cadrage complet (comparatifs, sources, 66 usages) est dans `docs/cadrage.md`. Le projet Next.js de `reference/web-spec/` sert de spécification de comportement, pas de code à porter ligne à ligne.
+Version du 7 décembre 2026, mise à jour le 8 décembre 2026 avec la V2 livrée sur la branche `v2` (`docs/V2.md`). Source de vérité fonctionnelle : ce fichier. Le cadrage complet (comparatifs, sources, 66 usages) est dans `docs/cadrage.md`. Le projet Next.js de `reference/web-spec/` sert de spécification de comportement, pas de code à porter ligne à ligne.
 
 ## 1. Objectif
 
@@ -16,7 +16,7 @@ Un seul utilisateur (Erki). Interface en français.
 | Cible | Deployment target iPadOS 17.0, iPad uniquement, paysage uniquement |
 | Langage | Swift 5.10 ou plus, SwiftUI, framework Observation (`@Observable`), Swift Concurrency |
 | Serveur | Aucun. L'app appelle directement chaque service |
-| Signature | Compte développeur gratuit et SideStore au départ, compte payant possible plus tard. Donc : pas de notifications push APNs, pas de MusicKit (catalogue), pas de WeatherKit, pas d'App Groups exotiques. HealthKit et HomeKit sont à confirmer au premier build (V2, pas en V1) |
+| Signature | Compte développeur gratuit et SideStore au départ, compte payant possible plus tard. Donc : pas de notifications push APNs, pas de MusicKit (catalogue), pas de WeatherKit, pas d'App Groups exotiques. HealthKit et HomeKit ne sont pas accordés par SideStore : Santé et Maison connectée restent en démo (décisions 016 et 018) |
 | Mode borne | L'app tourne en permanence au premier plan, en Accès guidé, branchée. Elle ne doit jamais dépendre d'un travail en arrière-plan |
 | Performances | A10 et 2 Go : pas d'animation lourde en continu, pas de blur plein écran animé, listes paresseuses, images dimensionnées |
 | Dépendances | Le moins possible. Autorisé : `supabase-swift`. Tout le reste en frameworks Apple. Toute autre dépendance se justifie par écrit dans `docs/decisions/` |
@@ -35,6 +35,8 @@ Totem (app SwiftUI, iPad)
 ├── Supabase (recettes, messages, courses, commandes de Claude, présence, journal)
 ├── Conso API (Linky, veille)
 ├── API jours fériés (calendrier.api.gouv.fr)
+├── Sources V2 (docs/V2.md) : Jolpica et API-Sports, Tisséo, MapKit, RainViewer,
+│   vacances scolaires (data.education.gouv.fr), OpenAgenda, RDAP
 └── PWA Totem sur l'iPhone (Web Push, notifications)
 ```
 
@@ -44,8 +46,8 @@ Organisation du code, à affiner dans le plan :
 - `Core/` : modèles, erreurs, journalisation, horloge injectable, règles métier pures (testables sans réseau).
 - `Services/` : un service par source (Hue, Musique, Météo, Agenda, Contacts, Supabase, Énergie, Notifications, Présence, Alimentation, Jours fériés). Chaque service expose un protocole et une implémentation de démonstration (données factices) pour le simulateur et pour travailler sans matériel.
 - `Automations/` : moteur des automatisations horaires (lumière du matin, poubelles, luminosité, batterie, écran en absence).
-- `Features/` : un dossier par page ou écran (Accueil, Plan, Musique, Recettes, Météo, BonneNuit, Invité, Réglages, Cuisine).
-- `DesignSystem/` : thèmes, jetons de couleur, typographie, composants partagés.
+- `Features/` : un dossier par page ou écran (Accueil, Plan, Musique, Recettes, Météo, Sport, Trajets, Quotidien, Bonne nuit, Invité, Énergie, Cheminée, Réveils, Réglages, Cuisine).
+- `DesignSystem/` : thèmes (palette, typographie, matériaux, mise en page), verre, composants partagés.
 - `Tests/` : tests unitaires des règles et des mappings.
 
 Le projet Xcode est généré par XcodeGen (`project.yml` versionné, `.xcodeproj` ignoré), pour garder un fichier de projet lisible et sans conflit.
@@ -54,20 +56,22 @@ Chaque service a un mode démo activable dans les Réglages. Le simulateur déma
 
 ## 4. Navigation
 
-Six pages côte à côte, balayage horizontal façon CarPlay, l'accueil en premier, indicateur de page discret. Les écrans dédiés s'ouvrent par-dessus en plein écran et ramènent à la page d'origine.
+Huit pages côte à côte, l'accueil en premier. On passe de l'une à l'autre par le balayage horizontal façon CarPlay ou par la barre de navigation verticale en verre, à gauche de l'écran (décision 021) : un rond par page, la page affichée en blanc, puis, après un filet, le menu lune (Bonne nuit, Cheminée, Invité, Réveils de demain), le bouton Wi-Fi et l'engrenage des Réglages. Plus d'indicateur de page. Les écrans dédiés s'ouvrent par-dessus en plein écran et ramènent à la page d'origine.
 
 | Page | Contenu | Version |
 | --- | --- | --- |
-| 1. Accueil | Heure, volume général, météo et pluie dans l'heure, pièces à allumer ou éteindre, musique en cours, agenda du jour (le sien et celui de sa copine), anniversaires proches, bac à sortir, consommation de la veille | V1 |
+| 1. Accueil | Heure, volume général, météo et pluie dans l'heure, pièces à allumer ou éteindre, musique en cours, agenda du jour (le sien et celui de sa copine), anniversaires proches, bac à sortir, consommation de la veille. En V2 : cartes choisies selon le moment de la journée (décision 012), ciel du soir, match en direct, métro, pas et calories, dates importantes, sorties du week-end | V1, enrichie en V2 |
 | 2. Plan | Plan de l'appartement avec chaque lampe à sa place. Toucher : allume ou éteint. Appui long : réglage (luminosité, couleur). Mode édition « Placer les lampes » (positions en mètres) | V1 |
 | 3. Musique | Volume, bouton AirPlay, pastille « Geneva prête », titre et pochette en cours, lecture, pause, piste suivante et précédente, playlists en affiches, mode cinéma | V1 |
-| 4. Recettes | Recettes envoyées par Claude, liste de courses ; une recette ouvre le mode cuisine | V1 |
-| 5. Météo | Heure par heure, 7 jours, pluie dans l'heure, qualité de l'air et pollens, lever et coucher du soleil | V1 |
-| 6. Sport | F1 et rugby | V2, ne pas construire |
+| 4. Recettes | Recettes envoyées par Claude, liste de courses ; une recette ouvre le mode cuisine. En V2 : calories, favorites, idées repas | V1, enrichie en V2 |
+| 5. Météo | Heure par heure, 7 jours, pluie dans l'heure, qualité de l'air et pollens, lever et coucher du soleil. En V2 : radar de pluie et météo des destinations | V1, enrichie en V2 |
+| 6. Sport | F1 (calendrier, compte à rebours, classements, résultats), rugby Stade Toulousain et UBB | V2 |
+| 7. Trajets | Métro Tisséo (prochains passages, perturbations), carte du trafic et temps de trajet | V2 |
+| 8. Quotidien | Travail (RTT, CP, JTT, Limoges, ponts, état des sites), vie administrative (abonnements, échéances, épargne, vacances scolaires), dates importantes, rapports, mails importants, sorties du week-end | V2 |
 
-Toujours visibles sur chaque page : un engrenage (Réglages) et un bouton Wi-Fi. En mode Erki, aucun QR code n'est affiché en permanence : le bouton Wi-Fi ouvre le QR code dans une fenêtre surgissante.
+Toujours visibles sur chaque page, dans la barre de navigation : l'engrenage (Réglages) et le bouton Wi-Fi. En mode Erki, aucun QR code n'est affiché en permanence : le bouton Wi-Fi ouvre le QR code dans une fenêtre surgissante, fermée d'un toucher à côté.
 
-Écrans dédiés en V1 : Bonne nuit, Invité, Mode cuisine, Réglages, fenêtre QR code du Wi-Fi.
+Écrans dédiés : Bonne nuit, Invité, Mode cuisine, Énergie, Réglages, et en V2 Courses, Cheminée et Réveils de demain. Le QR code du Wi-Fi n'est pas un écran : c'est une fenêtre surgissante posée par-dessus la page (décision 021).
 
 ## 5. Fonctionnalités V1
 
@@ -134,7 +138,7 @@ Moteur unique, piloté par une horloge injectable (testable), qui évalue les r�
 - Au départ : tout s'éteint, musique en pause, écran éteint ; si des lampes restent allumées malgré tout, notification « Lampes oubliées » avec une action « Éteindre » (PWA, voir 5.10).
 - Pense-bête au départ le matin : notification avec ce qu'il ne faut pas oublier (parapluie si pluie prévue, éléments notés pour le jour).
 - Livrer dans `docs/raccourcis.md` la recette pas à pas des raccourcis iPhone à créer.
-- Installation des raccourcis depuis Totem : section « Raccourcis iPhone » dans les Réglages, qui liste chaque raccourci (présence, et plus tard réveils, mot, courses) avec son QR code et un bouton « Envoyer sur l'iPhone » (notification de la PWA Totem dont le lien ouvre l'import dans Raccourcis). Les liens sont des liens de partage iCloud des raccourcis, saisis une fois dans les Réglages. Piste à tester pour s'en passer : générer les fichiers `.shortcut` depuis le dépôt et les signer sur le Mac avec `shortcuts sign --mode anyone`, puis les servir par un lien. Les valeurs propres à Erki (URL et clé Supabase, jeton de raccourci) passent par les questions d'import du raccourci, jamais en dur dans le dépôt.
+- Installation des raccourcis depuis Totem : section « Raccourcis iPhone » dans les Réglages, qui liste chaque raccourci (arrivée, départ, Éteindre, mot, courses, réveils) avec son QR code, et un bouton « Envoyer la liste à l'iPhone » : la notification « Raccourcis Totem » dépose la liste dans la PWA, qui affiche un bouton « Ajouter le raccourci » par lien (décision 025). Les liens sont des liens de partage iCloud des raccourcis, saisis une fois dans les Réglages. Piste à tester pour s'en passer : générer les fichiers `.shortcut` depuis le dépôt et les signer sur le Mac avec `shortcuts sign --mode anyone`, puis les servir par un lien. Les valeurs propres à Erki (URL et clé Supabase, jeton de raccourci) passent par les questions d'import du raccourci, jamais en dur dans le dépôt.
 
 ### 5.7 Énergie (Linky)
 
@@ -169,13 +173,19 @@ Moteur unique, piloté par une horloge injectable (testable), qui évalue les r�
 
 - Pas d'écran de veille : l'accueil reste affiché en permanence et sert de vue de repos, heure en haut à gauche (mise en page Pont · Accueil). Après N minutes sans interaction (réglable), l'app revient seule sur l'accueil ; seule la luminosité change (selon l'heure et en absence).
 - Bonne nuit : routine en étapes (fondu des lumières, chevet, musique en pause, écran sombre) et résumé du lendemain (agenda, météo, bac).
-- Mode invité : deux profils, Erki et Invité. Le mode invité s'active depuis les Réglages du profil Erki et se désactive depuis les Réglages du profil Invité, avec un code à 4 chiffres (choisi par Erki, gardé dans le trousseau). En mode invité : QR code du Wi-Fi visible à l'écran, 2 scènes, lecteur simplifié, infos pratiques ; agenda, messages, énergie, statut du jour, santé et épargne masqués ; Réglages réduits à la sortie du mode invité. Le mode invité survit à un redémarrage de l'app.
+- Mode invité : deux profils, Erki et Invité. Le mode invité s'active depuis les Réglages du profil Erki et se désactive depuis les Réglages du profil Invité, avec un code à 4 chiffres (choisi par Erki, gardé dans le trousseau). Sans code réglé, l'activation renvoie vers sa saisie (décision 024). En mode invité : QR code du Wi-Fi visible à l'écran, 2 scènes, lecteur simplifié, infos pratiques ; agenda, messages, énergie, statut du jour, santé et épargne masqués ; Réglages réduits à la sortie du mode invité. Le mode invité survit à un redémarrage de l'app.
 - QR code du Wi-Fi : en mode Erki, bouton Wi-Fi qui ouvre le QR code dans une fenêtre surgissante (fermée d'un toucher à côté). Format `WIFI:T:WPA;S:<ssid>;P:<mot de passe>;;`, généré par Core Image, mot de passe dans le trousseau.
 
 ### 5.12 Réglages et styles
 
-- Engrenage sur chaque page. Sections : Pont Hue, Pièces et scènes, Musique (nom du Mac, playlists favorites), Météo (coordonnées), Agenda (calendriers), Poubelles, Automatisations, Présence, Énergie (jeton, PRM, prix du kWh), Supabase (URL, clé publishable, connexion), Notifications iPhone (appairage de la PWA), Raccourcis iPhone (liens d'installation), Wi-Fi invités, Mode invité (activation, code à 4 chiffres), Destinations Waze, Style, Démo, État des services, Signature (date d'expiration du profil, lue dans `embedded.mobileprovision`, bandeau d'alerte à J-2).
-- Style : liste des styles réalisés avec aperçu, changement immédiat, choix gardé sur l'iPad. Un seul style en V1 : « liquid glass noir » (voir section 8). Le système de thèmes porte couleurs, typographie et mise en page, pour que chaque style futur ait sa propre disposition.
+- Engrenage dans la barre de navigation, sur chaque page. Les sections sont rangées par thème ; les groupes et leur ordre peuvent encore bouger, les voici par thème :
+  - maison : Pont Hue, Pièces et scènes, Automatisations, Présence, Inactivité et Bonne nuit (délai du retour à l'accueil), Ambiances, Maison connectée ;
+  - musique et télé : Musique (nom du Mac, playlists favorites), Télé ;
+  - informations : Météo (coordonnées), Agenda (calendriers), Poubelles, Cuisine (minuteurs), Énergie (jeton, PRM, prix du kWh), Trajets, Sport, Travail, Vie administrative, Partage et dates ;
+  - iPhone et Supabase : Supabase (URL, clé publishable, connexion), Notifications iPhone (appairage de la PWA), Raccourcis iPhone (liens iCloud et QR codes), Réveils (alarmes déclarées, réveil habituel), Destinations Waze ;
+  - invités : Mode invité (activation, code à 4 chiffres, scènes, infos pratiques), Wi-Fi invités ;
+  - système : Style, Démo, État des services, Signature (date d'expiration du profil, lue dans `embedded.mobileprovision`, bandeau d'alerte à J-2).
+- Style : liste des styles réalisés avec aperçu, changement immédiat, choix gardé sur l'iPad. Un seul style pour l'instant : « Verre noir », le « liquid glass noir » de la section 8, avec un rendu du verre au choix : Automatique, Dépoli ou Aplat (décision 019). Le système de thèmes porte couleurs, typographie et mise en page, pour que chaque style futur ait sa propre disposition.
 
 ## 6. V1 bis : le chat
 
@@ -186,9 +196,10 @@ Moteur unique, piloté par une horloge injectable (testable), qui évalue les r�
 
 ## 7. Hors périmètre V1
 
+- V2 : n'est plus hors périmètre. Elle est construite sur la branche `v2` (plan et suivi dans `docs/V2.md`) : réveils de demain, accueil qui change selon le moment, page Sport, métro Tisséo, carte du trafic, radar de pluie, météo de destination, pas et calories, calories des recettes, idées repas, recettes favorites, courses partagées, mot depuis son téléphone, dates importantes, compteur RTT et CP, ponts à poser, état des sites, Totem sur la télé, ambiance cheminée, socle HomeKit, abonnements, échéances, épargne, vacances scolaires, rapports, mails importants, ciel du soir, sorties du week-end. Les vélos VélôToulouse ont été écartés par Erki le 8 décembre.
+
 Ne pas construire, mais ne rien fermer qui les empêcherait :
 
-- V2 : réveils de demain (bouton sur Totem qui choisit les alarmes prédéfinies de l'iPhone, appliquées par un raccourci) ; accueil qui change selon le moment ; page Sport (F1 via Jolpica et agenda, rugby Stade Toulousain et UBB via API-Sports) ; métro Tisséo, vélos, carte du trafic (MapKit), radar de pluie (RainViewer), météo de destination ; pas et calories (HealthKit, Yazio), calories des recettes, idées repas, recettes favorites ; courses partagées, mot depuis son téléphone, dates importantes ; compteur RTT et CP, ponts à poser, état des sites ; Totem sur la télé, ambiance cheminée ; socle HomeKit ; abonnements, échéances, épargne, vacances scolaires ; rapports, mails importants, ciel du soir, sorties du week-end.
 - Backlog : Mercedes, absence prolongée, écran réveillé par la caméra, mini-Totem, Shazam, fond qui vit, cadre photo, lumière accordée à la musique, lampe de départ, signal de déploiement, température intérieure, annonces Jinka, encart Batteries.
 - Abandonnés : réveil lumineux, concentration, résumé du matin, mode visio, suivi de colis.
 
@@ -199,8 +210,8 @@ Ne pas construire, mais ne rien fermer qui les empêcherait :
 - Couleur : le seul vrai relief coloré vient des données (couleur réelle des lampes Hue en pastilles lumineuses, pochette de l'album). Pas d'accent de marque.
 - Verre dépoli sur l'A10 : matériaux SwiftUI (`.ultraThinMaterial` et voisins) sur fond statique, jamais animés ni empilés en couches ; prévoir un repli en aplat translucide si le rendu rame.
 - Écrans dédiés : reprendre la mise en page des maquettes Bonne nuit, Invité, Énergie, Courses et Placer les lampes (page « V1 · Base »), restylées en liquid glass noir.
-- Jetons de base, repris de `reference/web-spec/src/app/globals.css` (`maison-sombre`) : fond `#000000`, surfaces `#1c1c1e`, `#2c2c2e`, `#3a3a3c`, texte `#ffffff`, texte secondaire `#a1a1a8`, positif `#30d158`, alerte `#ff9f0a`, danger `#ff453a`.
-- Typographie système (SF Pro), chiffres tabulaires pour l'heure et les mesures.
+- Jetons : ceux du thème « Verre noir », fixés par la décision 019 et sa révision, qui applique la spécification « liquid glass noir » (palette, verre, fond, typographie, espacements). Fond `#000000`, textes `#FFFFFF`, `#ADADB3` et `#8E8E94`, surfaces en blancs translucides, aplat de repli `#1C1C1F` à 86 %, positif et alerte aux couleurs système sombres, danger `#FF6961`. Les anciens jetons `maison-sombre` de la référence web ne s'appliquent plus.
+- Typographie système (SF Pro), cinq tailles fixes (décision 019), chiffres tabulaires pour l'heure et les mesures.
 - Lisible à 2 m : heure et valeurs clés en très grand, cibles tactiles d'au moins 60 pt. Contraste AA minimum, y compris sur le verre.
 
 ### Peu de texte, des pictos
@@ -220,18 +231,19 @@ Règle valable pour tous les styles : l'écran se lit d'un coup d'oeil, sans phr
 
 ## 9. Données
 
-### Supabase (projet à créer sur le bon compte, pas encore disponible)
+### Supabase
 
-Tables V1 : `recipes`, `shopping_items`, `messages`, `commands`, `presence_events`, `daily_log`. Tables V2 déjà décrites dans le cadrage : `meal_ideas`, `food_preferences`.
+Projet sur le compte d'Erki (section 13). Tables V1 (`0001_init.sql`) : `recipes`, `shopping_items`, `messages`, `commands`, `presence_events`, `daily_log`, plus `members` et `device_tokens`. Tables V2 : `meal_ideas` et `food_preferences` (0002), `mail_digests` (0005), `wake_alarm_choices` (0006) ; 0003 ajoute l'auteur des articles de courses et le nom affiché des jetons de partage.
 
-- RLS activée partout, lecture et écriture réservées au compte d'Erki (fonction `is_member()` reprise de `reference/web-spec/supabase/migrations/0001_init.sql`).
-- Migration à écrire dans `supabase/migrations/`, en partant de `0001_init.sql` de la référence : retirer `hue_auth`, `lamps`, `mode_settings` et `parcels` ; ajouter `commands` et `presence_events` ; activer Realtime sur `recipes`, `shopping_items`, `messages`, `commands`, `presence_events`.
+- RLS activée partout, lecture et écriture réservées au compte d'Erki (fonction `is_member()`).
+- Migrations écrites dans `supabase/migrations/`, rejouables, à appliquer dans l'ordre donné par `supabase/migrations/README.md` (0004 réservée, non écrite). Realtime sur `recipes`, `shopping_items`, `messages`, `commands`, `presence_events`, et en V2 `meal_ideas`, `food_preferences`, `mail_digests`.
+- Raccourcis iPhone et PWA : fonctions RPC `security definer` appelées avec la clé publishable et un jeton dédié par pouvoir (`presence`, `all_off`, `share`, `wake`) ; seule l'empreinte du jeton est en base (`docs/raccourcis.md`).
 - L'app se connecte avec la clé publishable et une session utilisateur (connexion par e-mail et mot de passe dans les Réglages, session dans le trousseau).
-- Tant que le projet n'existe pas, le service Supabase tourne en démo : l'app doit être entièrement utilisable sans lui.
+- Tant que Supabase n'est pas configuré dans les Réglages, le service tourne en démo : l'app reste entièrement utilisable sans lui.
 
-### Sur l'iPad (SwiftData)
+### Sur l'iPad (fichiers JSON, décision 001)
 
-`lamps` (position sur le plan), réglages des modes, cache météo, état des automatisations, historique local des minuteurs.
+Fichiers JSON `Codable` dans Application Support, derrière le protocole `LocalStore`, pas de SwiftData : réglages, positions des lampes sur le plan, cache météo, état des automatisations, historique local des minuteurs ; en V2, caches des sources (sport, vacances scolaires...), vie administrative et dates importantes. Les secrets restent dans le trousseau.
 
 ## 10. Qualité
 
@@ -240,7 +252,7 @@ Tables V1 : `recipes`, `shopping_items`, `messages`, `commands`, `presence_event
 - Aucun avertissement de compilation, concurrence stricte activée.
 - Journalisation par `os.Logger`, sobre : niveau, contexte, valeur utile. Pas d'emoji.
 - Commentaires seulement pour les points non évidents (contournement `MPVolumeView`, épinglage du certificat Hue, limites de cadence).
-- Accessibilité : Dynamic Type respecté là où c'est possible, libellés VoiceOver sur les commandes.
+- Accessibilité : pas de Dynamic Type, volontairement (décision 019 : écran mural lu à distance, échelle fixe, accueil sans défilement) ; libellés VoiceOver sur les commandes, contraste AA, cibles tactiles de 60 pt.
 
 ## 11. Livraison et signature
 
@@ -260,7 +272,7 @@ Tables V1 : `recipes`, `shopping_items`, `messages`, `commands`, `presence_event
 8. Énergie Linky.
 9. Signature (date d'expiration), GitHub Actions, source SideStore.
 
-Les lots 3, 4 et 8 sont parallélisables une fois le socle posé.
+Les lots 3, 4 et 8 sont parallélisables une fois le socle posé. La V2 suit son propre plan : `docs/V2.md`.
 
 ## 13. Ce qu'Erki doit fournir
 
@@ -273,3 +285,4 @@ Les lots 3, 4 et 8 sont parallélisables une fois le socle posé.
 - Coordonnées des destinations Waze.
 - Équipe de signature Xcode (Apple ID).
 - Prise Hue pour le chargeur de l'iPad.
+- Pour la V2 : clé API-Sports, clé Tisséo, liste des sites à surveiller, jetons des raccourcis (`share` pour sa copine, `wake` pour les réveils), alarmes « Totem » créées dans l'app Horloge de l'iPhone (`docs/raccourcis.md`, paragraphe 12).
