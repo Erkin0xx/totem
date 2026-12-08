@@ -85,6 +85,7 @@ enum SupabaseRealtime {
     static let channels = [
         RealtimeChannelPlan(name: "totem", tables: ["recipes", "shopping_items", "messages", "commands", "presence_events"]),
         RealtimeChannelPlan(name: "totem-repas", tables: ["meal_ideas", "food_preferences"]),
+        RealtimeChannelPlan(name: "totem-rapports", tables: ["mail_digests"]),
     ]
 
     static var primary: RealtimeChannelPlan { channels[0] }

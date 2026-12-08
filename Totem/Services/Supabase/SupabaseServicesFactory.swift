@@ -4,7 +4,7 @@ import Foundation
 enum SupabaseServicesFactory {
     static let isLiveAvailable = true
 
-    /// En Réel, un seul client Supabase (`SupabaseBackend`) est partagé par les cinq services.
+    /// En Réel, un seul client Supabase (`SupabaseBackend`) est partagé par tous les services.
     /// Projet non configuré : les services Live tournent à vide avec `health = .notConfigured`.
     static func make(mode: ServiceMode, environment: ServiceEnvironment, settings: SettingsStore) -> SupabaseServices {
         switch mode {
@@ -16,7 +16,8 @@ enum SupabaseServicesFactory {
                 recipes: LiveRecipesService(backend: backend, clock: environment.clock),
                 messages: LiveMessagesService(backend: backend, clock: environment.clock),
                 commands: LiveCommandsService(backend: backend, clock: environment.clock),
-                presence: LivePresenceService(backend: backend)
+                presence: LivePresenceService(backend: backend),
+                reports: LiveReportsSupabaseService(backend: backend, time: environment.time)
             )
         case .demo:
             return SupabaseServices(
@@ -24,7 +25,8 @@ enum SupabaseServicesFactory {
                 recipes: DemoRecipesService(clock: environment.clock),
                 messages: DemoMessagesService(clock: environment.clock),
                 commands: DemoCommandsService(clock: environment.clock),
-                presence: DemoPresenceService(clock: environment.clock)
+                presence: DemoPresenceService(clock: environment.clock),
+                reports: DemoReportsSupabaseService(clock: environment.clock, time: environment.time)
             )
         }
     }
