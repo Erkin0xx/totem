@@ -39,6 +39,7 @@ final class AppServices {
     @ObservationIgnored private(set) var admin: AdminController!
     @ObservationIgnored private(set) var importantDates: ImportantDatesCenter!
     @ObservationIgnored private(set) var reports: ReportsController!
+    @ObservationIgnored private(set) var wakeAlarms: WakeAlarmsController!
     @ObservationIgnored private var commandRunner: CommandRunner?
     private(set) var automations: AutomationEngine?
     @ObservationIgnored private var homeReturn: HomeReturnMonitor?
@@ -84,6 +85,7 @@ final class AppServices {
         admin = AdminController(services: self)
         importantDates = ImportantDatesCenter(services: self)
         reports = ReportsController(services: self)
+        wakeAlarms = WakeAlarmsController(services: self)
         modes.register(CinemaModeHandler(services: self))
         modes.register(GoodNightModeHandler(services: self))
         modes.register(GuestModeHandler(services: self))
@@ -250,6 +252,7 @@ final class AppServices {
         admin.start()
         importantDates.start()
         reports.start()
+        wakeAlarms.start()
     }
 
     /// Retour au premier plan : relance des flux et rafraîchissement.

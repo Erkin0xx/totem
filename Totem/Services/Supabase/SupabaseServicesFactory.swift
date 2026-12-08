@@ -17,7 +17,8 @@ enum SupabaseServicesFactory {
                 messages: LiveMessagesService(backend: backend, clock: environment.clock),
                 commands: LiveCommandsService(backend: backend, clock: environment.clock),
                 presence: LivePresenceService(backend: backend),
-                reports: LiveReportsSupabaseService(backend: backend, time: environment.time)
+                reports: LiveReportsSupabaseService(backend: backend, time: environment.time),
+                wakeAlarms: LiveWakeAlarmsService(backend: backend, time: environment.time)
             )
         case .demo:
             return SupabaseServices(
@@ -26,7 +27,8 @@ enum SupabaseServicesFactory {
                 messages: DemoMessagesService(clock: environment.clock),
                 commands: DemoCommandsService(clock: environment.clock),
                 presence: DemoPresenceService(clock: environment.clock),
-                reports: DemoReportsSupabaseService(clock: environment.clock, time: environment.time)
+                reports: DemoReportsSupabaseService(clock: environment.clock, time: environment.time),
+                wakeAlarms: DemoWakeAlarmsService(time: environment.time)
             )
         }
     }

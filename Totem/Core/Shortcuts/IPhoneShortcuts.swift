@@ -12,8 +12,9 @@ struct IPhoneShortcut: Identifiable, Hashable, Sendable {
 /// Liste fixe des raccourcis décrits dans `docs/raccourcis.md`, dans l'ordre d'affichage. Les identifiants
 /// servent de clés aux liens enregistrés : ne pas les renommer.
 enum ShortcutCatalog {
-    /// Emplacement réservé au lot Réveils de demain, qui le branchera.
+    /// Raccourci des réveils de demain (décision 026), ouvert par la notification de la PWA.
     static let wakeAlarmsID = "reveils-demain"
+    static let wakeAlarmsName = "Réveils de demain"
     static let allOffID = "eteindre"
 
     static let all: [IPhoneShortcut] = [
@@ -27,8 +28,8 @@ enum ShortcutCatalog {
                        summary: "Affiche un mot signé sur l'accueil pendant 24 h."),
         IPhoneShortcut(id: "courses", name: "Ajouter aux courses",
                        summary: "Ajoute un article à la liste de courses."),
-        IPhoneShortcut(id: wakeAlarmsID, name: "Réveils de demain",
-                       summary: "Active les alarmes choisies sur Totem pour le lendemain. Arrive avec les réveils de demain."),
+        IPhoneShortcut(id: wakeAlarmsID, name: wakeAlarmsName,
+                       summary: "Active les alarmes « Totem » cochées sur l'iPad et coupe les autres. Ouvert par la notification des réveils, et à 22 h 30."),
     ]
 
     /// Le catalogue avec les liens enregistrés et le nom réglé du raccourci « Éteindre » (Réglages,

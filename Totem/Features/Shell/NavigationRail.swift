@@ -78,10 +78,12 @@ struct NavigationRail: View {
             Button("Invité", systemImage: "person.2") {
                 Task { await GuestModeHandler.activateOrAskForCode(services) }
             }
+            Divider()
+            Button("Réveils de demain", systemImage: "alarm") { services.router.present(.wakeAlarms) }
         } label: {
             RailIcon(systemImage: "moon.fill", isSelected: false, isPressed: false)
         }
-        .accessibilityLabel("Modes : Bonne nuit, Cheminée, Invité")
+        .accessibilityLabel("Modes : Bonne nuit, Cheminée, Invité, et réveils de demain")
     }
 
     private func activate(_ mode: HouseMode) {

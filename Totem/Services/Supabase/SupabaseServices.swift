@@ -105,4 +105,5 @@ struct SupabaseServices {
     var commands: any CommandsService
     var presence: any PresenceService
     var reports: any ReportsSupabaseService
+    var wakeAlarms: any WakeAlarmsService
 }
