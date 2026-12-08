@@ -24,7 +24,7 @@ struct WeatherPage: View {
                                 AirCard(airQuality: weather.airQuality)
                                     .frame(width: 220)
                                 SunCard(today: snapshot.daily.first, tomorrow: snapshot.daily.dropFirst().first,
-                                        now: context.date, format: format)
+                                        sky: snapshot.sunsetSky, now: context.date, format: format)
                                     .frame(width: 140)
                             }
                             .fixedSize(horizontal: false, vertical: true)
@@ -252,6 +252,7 @@ private struct SunCard: View {
     @Environment(\.theme) private var theme
     let today: DayForecast?
     let tomorrow: DayForecast?
+    let sky: SunsetSky?
     let now: Date
     let format: FrenchFormat
 
@@ -262,6 +263,7 @@ private struct SunCard: View {
                 CardLabel("Soleil")
                 row(symbol: "sunrise.fill", label: "Lever", date: day?.sunrise)
                 row(symbol: "sunset.fill", label: "Coucher", date: day?.sunset)
+                SunsetSkyLine(sky: sky)
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
