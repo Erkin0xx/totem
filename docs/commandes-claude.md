@@ -205,3 +205,65 @@ Totem lit la réponse en temps réel (ou dans l'heure au plus tard), l'affiche s
 
 Une tâche planifiée de Claude, par exemple chaque matin, suffit : « regarde les demandes de Totem en attente dans Supabase et réponds-y ».
 
+
+# Mails importants et rapports de la maison
+
+Table de `supabase/migrations/0005_rapports.sql`, plus `daily_log` (0001). Totem lit en temps réel (canal `totem-rapports`) et ignore une ligne qui n'a rien à montrer plutôt que de vider la carte.
+
+## Mails importants : `public.mail_digests`
+
+Chaque matin par exemple, Claude lit Gmail et dépose les deux ou trois mails qui demandent une action (payer, répondre, signer, prendre rendez-vous). Pas les newsletters, pas les notifications sans suite, pas le contenu complet du mail : un résumé.
+
+| Colonne | Type | Rôle |
+| --- | --- | --- |
+| `sender` | texte, 1 à 200 caractères | expéditeur, « Nom <adresse> » accepté (Totem n'affiche que le nom) |
+| `subject` | texte, 1 à 300 caractères | objet du mail |
+| `summary` | texte, 1000 caractères au plus | une ou deux phrases : ce que dit le mail |
+| `action` | texte, 300 caractères au plus, facultatif | ce qu'il faut faire, à l'infinitif : « Payer la facture » |
+| `due_on` | date (`2026-12-15`), facultative | échéance, si le mail en donne une |
+| `message_id` | texte, facultatif, unique | identifiant Gmail du message, pour ne pas le déposer deux fois |
+| `received_at` | horodatage, facultatif | réception du mail |
+| `status` | `todo`, `done`, `ignored` | posé à `todo` par la base, puis changé par Totem |
+
+`status`, `created_at` et `updated_at` sont posés par la base (trigger) : ne pas les écrire. Totem affiche les mails `todo`, l'échéance la plus proche d'abord (trois sur la carte, « et N de plus » au-delà), et les passe à `done` ou `ignored` d'un toucher. Rien n'est affiché en mode Invité.
+
+Déposer sans doublon :
+
+```sql
+insert into public.mail_digests (sender, subject, summary, action, due_on, message_id, received_at)
+values ('impots.gouv <ne-pas-repondre@dgfip.finances.gouv.fr>', 'Votre avis de taxe foncière est disponible',
+        'Avis 2026 de 1 214 €, le prélèvement n''est pas activé pour ce montant.',
+        'Payer ou activer le prélèvement', '2026-12-15', '18c2f0a9b7e4d123', '2026-12-08T07:12:00+01:00')
+on conflict (message_id) do nothing;
+```
+
+Ce qu'Erki a déjà traité ou écarté (à ne pas redéposer) :
+
+```sql
+select subject, status, updated_at from public.mail_digests
+where status <> 'todo' order by updated_at desc limit 20;
+```
+
+Un mail devenu sans objet (facture payée ailleurs) peut être passé à `done` par Claude : `update public.mail_digests set status = 'done' where message_id = '<id>';`.
+
+## Rapports de la semaine et du mois : `public.daily_log`
+
+Totem tient son journal sur l'iPad et, si Supabase est connecté, dépose chaque rapport une fois dans `daily_log` le lundi matin et le 1er du mois :
+
+| Colonne | Valeur |
+| --- | --- |
+| `day` | dernier jour de la période |
+| `kind` | `report.week` ou `report.month` |
+| `source` | `totem` |
+| `payload` | `{"period": "week-2026-11-30", "from": "2026-11-30", "to": "2026-12-06", "title": "Du lundi 30 novembre au dimanche 6 décembre", "totals": {...}, "previous": {...}, "energyChangePercent": -12.4, "highlights": ["..."]}` |
+
+`totals` et `previous` (période précédente) : `loggedDays`, `energyKWh` (absent si inconnu), `energyDays`, `presentHours`, `absentHours`, `lightsAwayMinutes` (lampes allumées maison vide), `recipes` (titres), `timers`, `goodNights`, `fireplaceSessions`, `siteIncidents`, `siteDownMinutes`. `energyChangePercent` compare la consommation journalière moyenne, absent s'il manque des jours.
+
+Lire le dernier rapport :
+
+```sql
+select day, kind, payload from public.daily_log
+where kind in ('report.week', 'report.month') order by created_at desc limit 2;
+```
+
+Pour le commenter, écrire un mot dans `public.messages` (affiché sur l'accueil), par exemple : `insert into public.messages (text, author) values ('Belle semaine : 12 % d''électricité en moins. Pense au chauffage du bureau, resté allumé mardi.', 'Claude');`. Totem n'attend rien : sans commentaire, le rapport reste affiché sur la page Quotidien.
