@@ -37,12 +37,8 @@ struct CookingView: View {
 
     private func header(_ recipe: Recipe?) -> some View {
         HStack(spacing: 16) {
-            Button {
-                services.router.dismiss()
-            } label: {
-                Label("Fermer", systemImage: "xmark")
-            }
-            .buttonStyle(SurfaceButtonStyle(minHeight: 60))
+            // Ouvert depuis la page Recettes, qui reste dessous : le retour la nomme, comme celui des Courses.
+            BackPill(title: "Recettes") { services.router.dismiss(.cooking(recipeId)) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(recipe?.title ?? "Recette introuvable")
                     .font(TotemFont.pageTitle)

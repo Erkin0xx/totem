@@ -16,7 +16,8 @@ struct WakeAlarmsScreen: View {
     var body: some View {
         FullScreenScaffold {
             FullScreenHeader(title: "Réveils de demain") {
-                BackPill { services.router.dismiss(.wakeAlarms) }
+                // Ouvert depuis le menu lune de n'importe quelle page ou depuis les Réglages : il rend la page affichée.
+                BackPill(title: BackPill.back) { services.router.dismiss(.wakeAlarms) }
             }
         } content: {
             if let snapshot {

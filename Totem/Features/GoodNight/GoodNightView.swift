@@ -12,7 +12,7 @@ struct GoodNightView: View {
             content(handler)
         } else {
             FullScreenScaffold {
-                BackPill { services.router.dismiss(.goodNight) }
+                BackPill(title: BackPill.back) { services.router.dismiss(.goodNight) }
             } content: {
                 EmptyView()
             }
@@ -31,9 +31,13 @@ struct GoodNightView: View {
                 .accessibilityAddTraits(.isButton)
         } else {
             let isAwake = routine.phase == .awake
+            // En mode Invité, la fin de Bonne nuit rend l'écran Invité, pas l'accueil.
+            let isGuest = services.modes.isActive(.guest)
+            let destination = isGuest ? "l'écran Invité" : "l'accueil"
             FullScreenScaffold {
-                BackPill(accessibilityLabel: isAwake ? "Terminer la nuit et revenir à l'accueil"
-                                                     : "Arrêter Bonne nuit et revenir à l'accueil") {
+                BackPill(title: isGuest ? BackPill.back : "Accueil",
+                         accessibilityLabel: isAwake ? "Terminer la nuit et revenir à \(destination)"
+                                                     : "Arrêter Bonne nuit et revenir à \(destination)") {
                     Task {
                         try? await services.modes.deactivate(.goodNight)
                         // La page seule : `show(.home)` fermerait aussi l'écran Invité que la désactivation vient de remettre.

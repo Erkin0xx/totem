@@ -12,14 +12,13 @@ struct FireplaceView: View {
             // Quand la télé montre déjà le feu, l'iPad le fige : deux Canvas à 15 i/s pèsent sur l'A10.
             FireAnimation(isPaused: reduceMotion || services.externalDisplay.isShowingFireplace)
                 .ignoresSafeArea()
-            VStack {
-                FireplaceTopBar(phase: session.phase) {
+            FullScreenScaffold {
+                FireplaceHeader(phase: session.phase, closesToSettings: services.ambiance.fireplaceOpenedFromSettings) {
                     close()
                 }
-                Spacer()
+            } content: {
+                EmptyView()
             }
-            .padding(.horizontal, 28)
-            .padding(.top, 20)
         }
         // Le feu se regarde le soir, quel que soit le style choisi.
         .environment(\.theme, .base)
@@ -44,33 +43,36 @@ struct FireplaceView: View {
     }
 }
 
-private struct FireplaceTopBar: View {
+/// En-tête des écrans plein écran (décision 023) : retour qui éteint le feu, titre, heure ; l'état des lampes dessous.
+/// Le retour est en aplat : un verre posé sur le feu animé recalculerait son flou à chaque image.
+private struct FireplaceHeader: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     let phase: FireplaceSession.Phase
+    let closesToSettings: Bool
     let close: () -> Void
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: theme.space.grid) {
+            FullScreenHeader(title: "Cheminée") {
+                BackPill(title: closesToSettings ? "Réglages" : BackPill.back,
+                         accessibilityLabel: closesToSettings ? "Éteindre le feu et revenir aux Réglages"
+                                                              : "Éteindre le feu et fermer la cheminée",
+                         action: close)
+            } trailing: {
                 TimelineView(.everyMinute) { context in
                     Text(FrenchFormat(time: services.environment.time).clock(context.date))
-                        .font(TotemFont.pageTitle.monospacedDigit())
-                        .foregroundStyle(theme.colors.text.opacity(0.7))
+                        .font(TotemFont.title.monospacedDigit())
+                        .foregroundStyle(theme.colors.textMuted)
                 }
-                Text(status)
-                    .font(TotemFont.status)
-                    .foregroundStyle(isWarning ? theme.colors.warning : theme.colors.textMuted)
-                    .lineLimit(2)
             }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 16)
-            Button(action: close) {
-                Label("Éteindre le feu", systemImage: "xmark")
-            }
-            .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface.opacity(0.7), minHeight: theme.space.minTouch))
-            .accessibilityHint("Ferme la cheminée et rend l'éclairage d'avant")
+            Text(status)
+                .font(TotemFont.body)
+                .foregroundStyle(isWarning ? theme.colors.warning : theme.colors.textMuted)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .environment(\.flattensGlass, true)
     }
 
     private var status: String {

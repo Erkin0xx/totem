@@ -1,8 +1,11 @@
 import SwiftUI
 
-/// Bouton retour des écrans plein écran : pastille de verre de 56 pt, chevron et nom de l'écran d'origine.
-/// Zone tactile de 60 pt.
+/// Bouton retour des écrans plein écran : pastille de verre de 56 pt, chevron et nom de ce que l'on retrouve
+/// (« Accueil », « Recettes », « Réglages »), ou « Retour » quand cela dépend d'où l'écran a été ouvert : un
+/// libellé ne doit jamais promettre l'accueil s'il rend une autre page. Zone tactile de 60 pt.
 struct BackPill: View {
+    static let back = "Retour"
+
     @Environment(\.theme) private var theme
     var title = "Accueil"
     /// Libellé VoiceOver quand le retour fait plus que revenir (Bonne nuit l'arrête).
@@ -28,7 +31,7 @@ struct BackPill: View {
         .buttonStyle(GlassPressStyle(shape: shape))
         .frame(minHeight: theme.space.minTouch)
         .contentShape(Rectangle())
-        .accessibilityLabel(accessibilityLabel ?? "Retour : \(title)")
+        .accessibilityLabel(accessibilityLabel ?? (title == Self.back ? title : "Retour : \(title)"))
     }
 }
 
