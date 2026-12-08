@@ -58,11 +58,19 @@ final class ExternalDisplayHost {
             self.window = window
             Log.app.info("Vue de la télé posée")
         } else if let window {
-            window.isHidden = true
+            Self.release(window)
             self.window = nil
-            Log.app.info("Vue de la télé retirée")
+            Log.app.info("Vue de la télé retirée, fenêtres restantes sur la scène : \(self.scene?.windows.count ?? 0)")
         }
         services.externalDisplay.hasWindow = window != nil
+    }
+
+    /// La scène garde ses fenêtres tant qu'on ne les détache pas : sans cela, la vue et sa TimelineView
+    /// restent en mémoire à chaque coupure du réglage.
+    static func release(_ window: UIWindow) {
+        window.isHidden = true
+        window.rootViewController = nil
+        window.windowScene = nil
     }
 
     private func followSetting() {
