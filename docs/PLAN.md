@@ -166,7 +166,7 @@ Plan et suivi des lots V2-1 à V2-10 : `docs/V2.md`. Viennent ensuite les décis
 | D6 Écrans plein écran | fusionné (décision 023) | `lot2/ecrans` |
 | D7 Raccourcis iPhone | fusionné (décision 025) | `lot2/raccourcis` |
 | D8 Réveils de demain | fusionné (1359 tests, 19 tests PWA ; décision 026) | `lot2/reveils` |
-| F1 Finition des croisements | en cours | `lot2/finition` |
+| F1 Finition des croisements | fusionné | `lot2/finition` |
 | F2 Finition de l'accueil | fusionné (1379 tests) | `lot2/accueil` |
 | F3 Docs à jour | fusionné | `lot2/docs-final` |
 

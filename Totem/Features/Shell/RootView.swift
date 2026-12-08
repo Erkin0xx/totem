@@ -3,6 +3,8 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    /// Écran présenté, qui suit `router.screen` ; voir `ScreenSwap`.
+    @State private var presented: Screen?
 
     var body: some View {
         let router = services.router
@@ -29,13 +31,20 @@ struct RootView: View {
             router.noteInteraction(at: services.environment.clock.now)
         })
         .fullScreenCover(item: Binding(
-            get: { router.screen },
-            set: { if $0 == nil { router.dismiss() } }
-        )) { screen in
+            get: { presented },
+            // Seulement l'écran qui était affiché : jamais celui qui le remplace (Invité, Bonne nuit).
+            set: { if $0 == nil, let shown = presented { router.dismiss(shown) } }
+        ), onDismiss: {
+            presented = router.screen
+        }) { screen in
             ScreenHost(screen: screen)
+                .environment(\.hostScreen, screen)
                 .environment(services)
                 .environment(\.theme, theme)
                 .preferredColorScheme(theme.colorScheme)
+        }
+        .onChange(of: router.screen, initial: true) { _, screen in
+            presented = ScreenSwap.next(presented: presented, requested: screen)
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)

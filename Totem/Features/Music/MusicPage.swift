@@ -232,12 +232,10 @@ private struct PlaylistPoster: View {
     }
 }
 
+/// Pression d'une affiche : légèrement assombrie, instantanément, sans échelle ni animation (spécification, 5).
 private struct PosterButtonStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

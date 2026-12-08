@@ -113,6 +113,7 @@ struct HueBridgeSettingsView: View {
                 pairing = .idle
             }
         }
+        .onHomeReturnOrCover { confirmForget = false }
         .onAppear {
             if hostText.isEmpty { hostText = services.settings.value.hue.bridgeHost ?? "" }
         }

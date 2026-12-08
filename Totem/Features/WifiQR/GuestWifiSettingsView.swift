@@ -50,6 +50,10 @@ struct GuestWifiFields: View {
                     .preferredColorScheme(theme.colorScheme)
                     .statusBarHidden()
                 }
+                .onHomeReturnOrCover { showsQR = false }
+                .onAppear {
+                    if DebugLaunch.opensSettingsWifiQR, GuestWifi.current(services).payload != nil { showsQR = true }
+                }
         } header: {
             Text("Wi-Fi invités")
         } footer: {

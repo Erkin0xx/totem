@@ -202,13 +202,15 @@ struct KitchenTimerRulesTests {
         #expect(KitchenFormat.countdown(659.2) == "11:00")
         #expect(KitchenFormat.countdown(3600) == "1:00:00")
         #expect(KitchenFormat.countdown(0) == "0:00")
-        #expect(KitchenFormat.duration(45) == "45 s")
-        #expect(KitchenFormat.duration(660) == "11 min")
-        #expect(KitchenFormat.duration(3600) == "1 h")
-        #expect(KitchenFormat.duration(5400) == "1 h 30")
-        #expect(KitchenFormat.duration(1e20) == "0 s")
-        #expect(KitchenFormat.count(1, "personne") == "1 personne")
-        #expect(KitchenFormat.count(4, "personne") == "4 personnes")
-        #expect(KitchenFormat.count(0, "étape") == "0 étape")
+        // Espaces insécables : « 1 h » ne se coupe jamais entre le chiffre et l'unité.
+        #expect(KitchenFormat.duration(45) == "45\u{00A0}s")
+        #expect(KitchenFormat.duration(660) == "11\u{00A0}min")
+        #expect(KitchenFormat.duration(3600) == "1\u{00A0}h")
+        #expect(KitchenFormat.duration(5400) == "1\u{00A0}h\u{00A0}30")
+        #expect(KitchenFormat.duration(1e20) == "0\u{00A0}s")
+        #expect(!KitchenFormat.duration(5400).contains(" "))
+        #expect(KitchenFormat.count(1, "personne") == "1\u{00A0}personne")
+        #expect(KitchenFormat.count(4, "personne") == "4\u{00A0}personnes")
+        #expect(KitchenFormat.count(0, "étape") == "0\u{00A0}étape")
     }
 }

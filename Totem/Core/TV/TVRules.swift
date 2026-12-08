@@ -65,10 +65,12 @@ enum TVRules {
         switch inputs.screen {
         case .fireplace:
             return .fireplace
-        case .cooking(let id) where !inputs.isGuest:
-            let index = inputs.cookingStep?.recipeId == id ? max(0, inputs.cookingStep?.index ?? 0) : 0
-            return .cooking(CookingStep(recipeId: id, index: index))
-        default:
+        case .cooking(let id):
+            if !inputs.isGuest {
+                let index = inputs.cookingStep?.recipeId == id ? max(0, inputs.cookingStep?.index ?? 0) : 0
+                return .cooking(CookingStep(recipeId: id, index: index))
+            }
+        case .settings, .goodNight, .guest, .energy, .shopping, .wakeAlarms, nil:
             break
         }
         if !inputs.liveGames.isEmpty { return .liveMatch(Array(inputs.liveGames.prefix(2))) }

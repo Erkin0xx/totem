@@ -303,16 +303,23 @@ struct RecipeCaloriesLine: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "flame")
                     .font(.system(size: 13, weight: .semibold))
+                // Pas de réduction de taille sur des chiffres : dans une colonne étroite, le texte passe à la ligne.
                 VStack(alignment: .leading, spacing: 2) {
                     if let calories = recipe.calories {
-                        Text(calories.text)
+                        ViewThatFits(in: .horizontal) {
+                            Text(calories.text)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(calories.perServingText)
+                                Text(calories.totalText)
+                            }
+                        }
                     }
                     if let consumed {
                         Text("Déjà \(HealthFormat.kcal(consumed)) consommées aujourd'hui")
                     }
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             }
             .font(TotemFont.status)
             .foregroundStyle(theme.colors.textMuted)

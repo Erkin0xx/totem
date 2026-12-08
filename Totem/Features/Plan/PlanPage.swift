@@ -32,7 +32,9 @@ struct PlanPage: View {
                 }
             }
         }
+        // Le mode placement ne s'arrête qu'au retour à l'accueil, pas sous un écran ouvert par-dessus (décision 021).
         .onHomeReturn { setPlacing(false) }
+        .onHomeReturnOrCover { panelLightId = nil }
         .task(id: hue.mode) {
             layoutStore.load(from: services.environment.store)
             if hue.mode == .demo { layoutStore.seedIfEmpty(DemoHueService.planPositions) }

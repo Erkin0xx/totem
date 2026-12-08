@@ -19,3 +19,9 @@ Décisions du 8 décembre (`docs/A-INTEGRER-2026-12-08.md`, section 4) : garder 
 
 - `AppRouter` gagne un cas ; `HomeReturnRules` et l'aiguillage `ThemedScreen` (dossier Shell) en tiennent compte. Ajouter un cas au milieu de `Screen` a fait passer une compilation incrémentale avec un ancien numéro de cas (test TV en échec) : un build propre l'a réglé.
 - `SharingRules.shoppingDetail` ne sert plus qu'à VoiceOver ; l'affichage passe par `ShoppingListSummary.tags`.
+
+## Mise à jour du 9 décembre (lot F1)
+
+- **Libellé du retour** : `BackPill` nomme ce que l'on retrouve (« Accueil » pour Énergie et Bonne nuit, « Recettes » pour Courses et la cuisine, « Réglages » pour la cheminée ouverte depuis eux), et dit « Retour » quand cela dépend d'où l'écran a été ouvert : Réveils de demain (menu lune de toute page, ou Réglages), cheminée ouverte depuis la barre, Bonne nuit en mode Invité (la fin rend l'écran Invité). La cuisine perd son bouton « Fermer » au profit de la pastille.
+- **Cheminée** : en-tête des écrans plein écran (retour qui éteint le feu, titre, heure en gris secondaire, état des lampes dessous) en couleurs du thème. Le retour y est en aplat (`flattensGlass`) : un verre posé sur le feu animé recalculerait son flou à chaque image.
+- **Debug** : `-TotemScreen fireplace`, `-TotemScreen cooking` (recette la plus récente), `-TotemGuestWifiSSID <nom>` (réseau de démo s'il n'y en a pas) et `-TotemSettingsWifiQR YES` (QR en grand dans Réglages, Wi-Fi invités).

@@ -284,4 +284,11 @@ struct WakeAlarmRowTests {
         #expect(choice.isDefault)
         #expect(choice.reason == "RTT")
     }
+
+    @Test func newAlarmProposesSevenOClockThenTheNextFreeQuarter() {
+        #expect(WakeAlarmRules.suggestedNewAlarm(existing: []) == WallClock(hour: 7, minute: 0))
+        #expect(WakeAlarmRules.suggestedNewAlarm(existing: [WallClock(hour: 6, minute: 30)]) == WallClock(hour: 7, minute: 0))
+        #expect(WakeAlarmRules.suggestedNewAlarm(existing: [WallClock(hour: 7, minute: 0), WallClock(hour: 7, minute: 15)])
+                == WallClock(hour: 7, minute: 30))
+    }
 }

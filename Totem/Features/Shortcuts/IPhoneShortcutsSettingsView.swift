@@ -63,6 +63,7 @@ struct IPhoneShortcutsSettingsView: View {
             .preferredColorScheme(theme.colorScheme)
             .statusBarHidden()
         }
+        .onHomeReturnOrCover { shownID = nil }
         .onAppear(perform: showRequestedQR)
     }
 
