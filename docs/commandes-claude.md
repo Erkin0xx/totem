@@ -79,3 +79,87 @@ Dernières commandes :
 select action, params, status, result, created_at
 from public.commands order by created_at desc limit 10;
 ```
+
+# Recettes, idées repas et préférences
+
+Tables de `supabase/migrations/0002_sante_repas.sql`, en plus de `recipes` (0001). Mêmes règles d'écriture : Totem lit tout en temps réel et ignore une ligne mal formée plutôt que de vider la page.
+
+## Recettes : calories et favorites
+
+Deux colonnes facultatives à remplir quand Claude écrit une recette, avec une estimation honnête (arrondie à 10 kcal près) :
+
+| Colonne | Type | Rôle |
+| --- | --- | --- |
+| `kcal_per_serving` | entier de 1 à 5000, ou absent | calories d'une portion |
+| `kcal_total` | entier de 1 à 50000, ou absent | calories de toute la recette |
+
+Une seule suffit : Totem calcule l'autre avec `servings`. Sans aucune, la recette s'affiche comme avant. Totem montre les calories sur la recette et dans le mode cuisine, à côté du total consommé du jour (Santé, saisi dans Yazio).
+
+`is_favorite` (booléen, `false` par défaut) est posé par Totem avec l'étoile. Une favorite n'est jamais supprimée : un `delete` qui la vise l'ignore en silence (trigger). Pour en supprimer une, la retirer d'abord des favorites. Pour reproposer une recette aimée :
+
+```sql
+select title, servings, kcal_per_serving, created_at from public.recipes
+where is_favorite order by created_at desc;
+```
+
+Exemple d'insertion avec calories :
+
+```sql
+insert into public.recipes (title, servings, ingredients, steps, kcal_per_serving)
+values ('Gratin dauphinois', 4,
+  '[{"name": "Pommes de terre", "quantity": "1 kg"}, {"name": "Crème entière", "quantity": "40 cl"}]',
+  '[{"text": "Préchauffer le four à 180 degrés."}, {"text": "Cuire au four.", "durationSec": 3600}]',
+  410);
+```
+
+## Idées repas : `public.meal_ideas`
+
+Claude propose, Totem répond. Insérer seulement le contenu : `status` vaut toujours `proposed` à l'insertion, et `rejection_reason`, `recipe_id`, `responded_at`, `created_at` sont posés par la base (un trigger écrase ce qu'on y mettrait).
+
+| Colonne | Type | Rôle |
+| --- | --- | --- |
+| `title` | texte, 1 à 160 caractères | nom du plat |
+| `description` | texte, 1000 caractères au plus, facultatif | une ou deux phrases : pourquoi ce plat, temps de préparation |
+| `servings` | entier de 1 à 50, 2 par défaut | portions |
+| `ingredients` | même forme que `recipes.ingredients` | ajoutés à la liste de courses si l'idée est acceptée |
+| `steps` | même forme que `recipes.steps`, ou `[]` | si présentes, Totem peut créer la recette à l'acceptation |
+| `kcal_per_serving` | entier de 1 à 5000, facultatif | calories d'une portion |
+| `status` | `proposed`, puis `accepted` ou `rejected` (posé par Totem) | réponse |
+| `rejection_reason` | texte, posé par Totem, facultatif | raison du refus choisie sur Totem |
+| `recipe_id` | posé par Totem | recette créée à l'acceptation |
+
+Sur Totem (page Recettes, filtre « Idées repas ») : accepter ajoute les ingrédients à la liste de courses, sans doublon avec ce qui reste à acheter, et crée la recette si les étapes sont là. Refuser demande une raison facultative : « Pas envie en ce moment », « Déjà mangé récemment », « Trop long à préparer », « Trop calorique », « Je n'aime pas ce plat », « Je n'aime pas : <ingrédient> ».
+
+```sql
+insert into public.meal_ideas (title, description, servings, ingredients, steps, kcal_per_serving)
+values ('Curry de pois chiches aux épinards', 'Végétarien, prêt en 30 minutes.', 4,
+  '[{"name": "Pois chiches", "quantity": "2 boîtes"}, {"name": "Lait de coco", "quantity": "40 cl"}]',
+  '[{"text": "Faire revenir l''oignon avec la pâte de curry.", "durationSec": 300}, {"text": "Ajouter pois chiches et lait de coco, laisser mijoter.", "durationSec": 900}]',
+  540);
+```
+
+Avant de proposer, lire les réponses récentes et les préférences :
+
+```sql
+select title, status, rejection_reason, responded_at from public.meal_ideas
+where status <> 'proposed' order by responded_at desc limit 20;
+```
+
+Trois ou quatre idées en attente suffisent : ne pas en ajouter tant que les précédentes n'ont pas de réponse. Ne pas reproposer un plat refusé avec « Je n'aime pas ce plat », ni un plat qui contient un ingrédient de `food_preferences` en `dislike`.
+
+## Préférences alimentaires : `public.food_preferences`
+
+| Colonne | Type | Rôle |
+| --- | --- | --- |
+| `kind` | `like`, `dislike`, `diet` ou `note` | aimé, pas aimé, régime ou contrainte, remarque |
+| `value` | texte, 1 à 200 caractères | « Coriandre », « Moins de viande rouge en semaine » |
+| `source` | `claude` (défaut) ou `totem` | Totem ajoute les préférences tirées des refus |
+| `meal_idea_id` | posé par Totem | idée dont vient la préférence |
+
+Une préférence n'existe qu'une fois par `kind` (casse et espaces ignorés) : insérer avec `on conflict do nothing`.
+
+```sql
+insert into public.food_preferences (kind, value) values ('dislike', 'Coriandre') on conflict do nothing;
+
+select kind, value, source from public.food_preferences order by kind, created_at;
+```
