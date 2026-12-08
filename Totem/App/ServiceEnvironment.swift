@@ -16,10 +16,15 @@ struct ServiceEnvironment: Sendable {
         #else
         let defaultMode = ServiceMode.live
         #endif
+        #if DEBUG
+        let secrets = DebugSecretOverlay.wrap(KeychainStore())
+        #else
+        let secrets: any SecretStore = KeychainStore()
+        #endif
         return ServiceEnvironment(
             clock: SystemClock(),
             time: launchTime(),
-            secrets: KeychainStore(),
+            secrets: secrets,
             store: FileLocalStore.applicationSupport(),
             http: URLSessionTransport(),
             defaultMode: defaultMode

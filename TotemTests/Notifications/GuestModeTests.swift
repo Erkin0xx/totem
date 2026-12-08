@@ -108,4 +108,38 @@ struct GuestModeTests {
         #expect(!GuestModeHandler.wasActive(in: store))
         withExtendedLifetime(first) {}
     }
+
+    // MARK: Code de démo en Debug
+
+    #if DEBUG
+    @Test func debugGuestCodeOverridesTheKeychainWithoutWritingIt() throws {
+        let base = InMemorySecretStore()
+        try base.set("9876", for: .guestExitCode)
+        try base.set("motdepasse", for: .guestWifiPassword)
+        let overlay = DebugSecretOverlay(base: base, guestExitCode: "1234")
+        #expect(overlay.string(for: .guestExitCode) == "1234")
+        #expect(overlay.string(for: .guestWifiPassword) == "motdepasse")
+        #expect(base.string(for: .guestExitCode) == "9876")
+        try overlay.set("5555", for: .guestWifiPassword)
+        #expect(base.string(for: .guestWifiPassword) == "5555")
+    }
+
+    @Test func debugGuestCodeIgnoresAnInvalidCode() {
+        let base = InMemorySecretStore()
+        for code in ["123", "12345", "12a4", ""] {
+            #expect(DebugSecretOverlay(base: base, guestExitCode: code).overrides.isEmpty)
+        }
+        #expect(DebugSecretOverlay(base: base, guestExitCode: nil).overrides.isEmpty)
+    }
+
+    @Test func debugGuestCodeIsOnlyWrappedWhenPassed() throws {
+        let defaults = try #require(UserDefaults(suiteName: "GuestModeTests.debug"))
+        defaults.removePersistentDomain(forName: "GuestModeTests.debug")
+        let base = InMemorySecretStore()
+        #expect(DebugSecretOverlay.wrap(base, defaults: defaults) is InMemorySecretStore)
+        defaults.set("4321", forKey: "TotemGuestCode")
+        #expect(DebugSecretOverlay.wrap(base, defaults: defaults).string(for: .guestExitCode) == "4321")
+        defaults.removePersistentDomain(forName: "GuestModeTests.debug")
+    }
+    #endif
 }

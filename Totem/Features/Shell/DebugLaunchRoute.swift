@@ -2,7 +2,7 @@ import SwiftUI
 
 extension View {
     /// En Debug, ouvre une page ou un écran passé en argument de lancement, pour les captures du simulateur :
-    /// `-TotemPage weather`, `-TotemScreen settings` (ou `energy`, `shopping`, `goodNight`),
+    /// `-TotemPage weather`, `-TotemScreen settings` (ou `energy`, `shopping`, `goodNight`, `guest`),
     /// `-TotemSettingsSection style`, `-TotemPlanPlacing YES`. Sans effet en Release.
     /// Voir aussi `DebugLaunch`.
     /// L'heure murale se change avec `-TotemTimeZone` (voir `ServiceEnvironment.live()`).
@@ -16,12 +16,23 @@ extension View {
 }
 
 /// Fenêtres ouvertes au lancement en Debug, pour les captures : `-TotemWifiQR YES` (QR du Wi-Fi),
-/// `-TotemFoldedSheet YES` (feuille des cartes repliées de l'accueil, dès qu'une carte est repliée).
+/// `-TotemFoldedSheet YES` (feuille des cartes repliées de l'accueil, dès qu'une carte est repliée),
+/// `-TotemGuestExit YES` (sortie du mode Invité). `-TotemGuestCode 1234` pose un code de sortie de démo
+/// (`DebugSecretOverlay`).
 /// Voir aussi `-TotemModeAfter` dans `DebugLaunchRoute`.
 enum DebugLaunch {
     static var opensWifiQR: Bool {
         #if DEBUG
         UserDefaults.standard.bool(forKey: "TotemWifiQR")
+        #else
+        false
+        #endif
+    }
+
+    /// `-TotemGuestExit YES` : l'écran Invité s'ouvre avec la fenêtre de sortie et son clavier.
+    static var opensGuestExit: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "TotemGuestExit")
         #else
         false
         #endif
@@ -72,6 +83,8 @@ private struct DebugLaunchRoute: ViewModifier {
             case "energy": services.router.present(.energy)
             case "shopping": services.router.present(.shopping)
             case "goodNight": try? await services.house.activateMode(.goodNight)
+            // Avec `-TotemGuestCode 1234` : sans code, ouvre les Réglages sur la section Mode invité.
+            case "guest": await GuestModeHandler.activateOrAskForCode(services)
             default: break
             }
             // `-TotemModeAfter invite` : le mode s'active 12 s après le lancement, comme s'il venait de l'iPhone,
