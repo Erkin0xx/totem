@@ -117,6 +117,7 @@ private struct ExtraPlaceSection: View {
     @Binding var query: String
     @Binding var results: [WeatherPlace]
     @Binding var message: String?
+    @State private var searchTask: Task<Void, Never>?
 
     var body: some View {
         Section {
@@ -132,7 +133,9 @@ private struct ExtraPlaceSection: View {
                 TextField("Nom de la ville", text: $query)
                     .autocorrectionDisabled()
                     .onSubmit { search() }
+                // Sans style sans bordure, toute la ligne du formulaire réagirait au toucher.
                 Button("Chercher") { search() }
+                    .buttonStyle(.borderless)
                     .disabled(query.trimmingCharacters(in: .whitespaces).count < 2)
             }
             .frame(minHeight: theme.space.minTouch)
@@ -141,7 +144,7 @@ private struct ExtraPlaceSection: View {
                     services.settings.value.weather.extraPlace = place
                     results = []
                     query = ""
-                    message = "\(place.name) ajoutée à l'onglet Radar et destinations."
+                    message = exclusionNote(place) ?? "\(place.name) ajoutée à l'onglet Radar et destinations."
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(place.name).foregroundStyle(theme.colors.text)
@@ -155,18 +158,27 @@ private struct ExtraPlaceSection: View {
         } header: {
             Text("Ville en plus")
         } footer: {
-            Text(message ?? "Prévisions du jour et du lendemain, à côté des destinations Waze, dans l'onglet Radar et destinations.")
+            Text(message ?? services.settings.value.weather.extraPlace.flatMap(exclusionNote) ?? "Prévisions du jour et du lendemain, à côté des destinations Waze, dans l'onglet Radar et destinations.")
         }
     }
 
+    private func exclusionNote(_ place: WeatherPlace) -> String? {
+        DestinationPlaces.exclusionNote(extra: place, destinations: services.settings.value.screens.wazeDestinations)
+    }
+
+    /// Une nouvelle recherche annule la précédente : une réponse lente ne remplace pas la plus récente.
     private func search() {
         let name = query
         message = nil
-        Task {
+        searchTask?.cancel()
+        searchTask = Task {
             do {
-                results = try await services.weatherExtras.destinations.search(name)
-                if results.isEmpty { message = "Aucune ville trouvée pour « \(name) »." }
+                let found = try await services.weatherExtras.destinations.search(name)
+                guard !Task.isCancelled else { return }
+                results = found
+                if found.isEmpty { message = "Aucune ville trouvée pour « \(name) »." }
             } catch {
+                guard !Task.isCancelled else { return }
                 results = []
                 message = "Recherche impossible : \(error.localizedDescription)"
             }

@@ -48,7 +48,7 @@ enum RadarParseError: LocalizedError, Equatable {
 /// API publique RainViewer (voir docs/decisions/011-radar-et-meteo-de-destination.md).
 /// Offre gratuite depuis le 1er janvier 2026 : zoom 7 au plus, schéma Universal Blue seul,
 /// 2 heures d'images passées toutes les 10 minutes, plus de prévision immédiate ni de satellite,
-/// 100 requêtes par minute et par adresse IP, usage personnel.
+/// usage personnel. Aucune limite de requêtes n'est publiée officiellement : voir `RadarRequestBudget`.
 enum RainViewer {
     static let catalogURL = URL(string: "https://api.rainviewer.com/public/weather-maps.json")!
     static let defaultHost = "https://tilecache.rainviewer.com"
@@ -168,11 +168,12 @@ enum RadarTiles {
     }
 }
 
-/// Fenêtre glissante d'appels de tuiles, sous la limite de RainViewer (100 par minute et par IP).
-/// Non persistée : la limite porte sur la minute en cours, un relancement ne la contourne pas.
+/// Fenêtre glissante d'appels de tuiles. RainViewer ne publie pas de limite officielle ; le chiffre
+/// de 100 par minute et par IP qui circule n'est pas garanti, d'où une marge nette en dessous.
+/// Non persistée : elle porte sur la minute en cours, un relancement ne la contourne pas.
 struct RadarRequestBudget: Sendable {
     static let window: TimeInterval = 60
-    /// Marge sous les 100 autorisés : l'iPad partage parfois l'IP de la maison avec d'autres appareils.
+    /// L'iPad partage l'IP de la maison avec d'autres appareils.
     static let limit = 60
 
     private(set) var stamps: [Date] = []
@@ -189,12 +190,16 @@ struct RadarRequestBudget: Sendable {
     func remaining(now: Date) -> Int {
         limit - stamps.filter { now.timeIntervalSince($0) < Self.window }.count
     }
+}
 
-    /// Secondes avant qu'une place se libère (au moins une, pour ne jamais boucler sans attendre).
-    func wait(now: Date) -> Double {
-        let active = stamps.filter { now.timeIntervalSince($0) < Self.window }
-        guard active.count >= limit, let oldest = active.min() else { return 1 }
-        return max(1, (Self.window - now.timeIntervalSince(oldest)).rounded(.up))
+/// Radar troué : des tuiles ont échoué ou ont été refusées par le budget il y a peu.
+enum RadarTileHealth {
+    /// Deux minutes : la légende est relue chaque minute, une seule minute ferait clignoter l'avis.
+    static let recentWindow: TimeInterval = 2 * 60
+
+    static func isIncomplete(lastFailure: Date?, now: Date) -> Bool {
+        guard let lastFailure else { return false }
+        return now.timeIntervalSince(lastFailure) < recentWindow
     }
 }
 

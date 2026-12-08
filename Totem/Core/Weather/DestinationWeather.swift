@@ -68,10 +68,39 @@ enum DestinationPlaces {
         abs(a.latitude - b.latitude) < 0.01 && abs(a.longitude - b.longitude) < 0.01
     }
 
+    /// Pourquoi la ville choisie dans les Réglages n'apparaît pas ; nil quand elle apparaît.
+    static func exclusionNote(extra: WeatherPlace, destinations: [WazeDestination]) -> String? {
+        if let twin = destinations.first(where: { isSamePlace($0.coordinates, extra.coordinates) }) {
+            return "\(extra.name) est à moins d'un kilomètre environ de la destination Waze « \(twin.name) » : "
+                + "elle n'apparaît qu'une fois, sous ce nom."
+        }
+        guard !places(destinations: destinations, extra: extra).contains(where: { $0.id == extra.id }) else { return nil }
+        return "\(extra.name) n'apparaît pas : les destinations Waze occupent déjà les \(maxCount) places."
+    }
+
     /// Aujourd'hui et demain à Paris.
     static func visibleDays(_ days: [PlaceDayForecast], now: Date, time: TimeContext) -> [PlaceDayForecast] {
         let today = time.startOfDay(now)
         return Array(days.filter { $0.date >= today }.sorted { $0.date < $1.date }.prefix(2))
+    }
+}
+
+/// Contenu d'une ligne de destination. Sans prévision exploitable et sans appel en cours, la ligne
+/// le dit au lieu d'attendre sans fin (cache trop ancien hors ligne, lieu ajouté pendant une panne).
+enum DestinationRowContent: Equatable {
+    case days([PlaceDayForecast])
+    case loading
+    case unavailable
+
+    static let unavailableText = "Pas de prévision récente"
+
+    static func state(forecast: PlaceForecast?, status: FetchStatus, now: Date, time: TimeContext) -> DestinationRowContent {
+        let days = forecast.map { DestinationPlaces.visibleDays($0.days, now: now, time: time) } ?? []
+        if !days.isEmpty { return .days(days) }
+        switch status {
+        case .idle, .loading: return .loading
+        default: return .unavailable
+        }
     }
 }
 

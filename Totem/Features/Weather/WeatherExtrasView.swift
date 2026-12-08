@@ -62,12 +62,24 @@ struct WeatherExtrasView: View {
                     .frame(width: 370)
             }
             .frame(maxHeight: .infinity)
-            Text("\(RainViewer.attribution) · Weather data by Open-Meteo.com")
-                .font(TotemFont.caption)
-                .foregroundStyle(theme.colors.textMuted)
-                .frame(maxWidth: .infinity, alignment: .center)
+            HStack(spacing: 4) {
+                Link(RainViewer.attribution, destination: RainViewer.attributionURL)
+                    .foregroundStyle(theme.colors.accent)
+                Text("· Weather data by Open-Meteo.com")
+                    .foregroundStyle(theme.colors.textMuted)
+            }
+            .font(TotemFont.caption)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            Task { await extras.radar.tiles.purge() }
+        }
+        .onDisappear {
+            Task { await extras.radar.tiles.setActive(false) }
         }
         .task(id: RefreshKey(isActive: isActive, places: places)) {
+            // Page inactive : plus aucune tuile ne part, celles en cours sont annulées et le cache vidé.
+            await extras.radar.tiles.setActive(isActive)
             guard isActive else { return }
             while !Task.isCancelled {
                 await extras.radar.refresh(isVisible: true, force: false)
@@ -100,6 +112,7 @@ private struct RadarCard: View {
     let isActive: Bool
     @State private var playback = RadarPlayback(frameCount: 0)
     @State private var playTask: Task<Void, Never>?
+    @State private var retryNote: String?
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -109,14 +122,20 @@ private struct RadarCard: View {
                 VStack(alignment: .leading, spacing: 12) {
                     header(frames: frames, now: context.date, format: format)
                     if let catalog = radar.catalog, !frames.isEmpty {
-                        RadarMapView(home: home, host: catalog.host, frames: frames, index: playback.index,
-                                     source: radar.tiles, isDark: theme.colorScheme == .dark)
-                            .clipShape(.rect(cornerRadius: theme.shape.controlRadius))
-                            .accessibilityLabel("Carte du radar de pluie autour de la maison")
+                        // Aucune MKMapView ne reste en vie sous la Veille, Bonne nuit, l'écran noir ou en arrière-plan.
+                        if isActive {
+                            RadarMapView(home: home, host: catalog.host, frames: frames, index: playback.index,
+                                         source: radar.tiles, isDark: theme.colorScheme == .dark)
+                                .clipShape(.rect(cornerRadius: theme.shape.controlRadius))
+                                .accessibilityLabel("Carte du radar de pluie autour de la maison")
+                        } else {
+                            RoundedRectangle(cornerRadius: theme.shape.controlRadius)
+                                .fill(theme.colors.surface2)
+                        }
                         timeline(frames: frames, format: format)
                     } else if case .failed(let message) = radar.status {
-                        ErrorNote(message: "Radar indisponible. \(message)") {
-                            Task { await radar.refresh(isVisible: isActive, force: true) }
+                        ErrorNote(message: "Radar indisponible. \(message)" + (retryNote.map { " \($0)." } ?? "")) {
+                            retry()
                         }
                         Spacer()
                     } else {
@@ -155,6 +174,11 @@ private struct RadarCard: View {
                         .monospacedDigit()
                         .foregroundStyle(stale ? theme.colors.warning : theme.colors.text)
                 }
+                if RadarTileHealth.isIncomplete(lastFailure: radar.lastTileFailure, now: now) {
+                    Text("Radar incomplet")
+                        .font(TotemFont.caption)
+                        .foregroundStyle(theme.colors.warning)
+                }
             }
             Spacer()
             Button {
@@ -185,6 +209,15 @@ private struct RadarCard: View {
         .accessibilityHidden(true)
     }
 
+    private func retry() {
+        retryNote = WeatherFreshness.retryText(retryAt: radar.retryAt, now: services.environment.clock.now)
+        Task {
+            await radar.refresh(isVisible: isActive, force: true)
+            try? await Task.sleep(for: .seconds(4))
+            retryNote = nil
+        }
+    }
+
     private func toggle(frameCount: Int) {
         playTask?.cancel()
         if playback.isPlaying {
@@ -213,6 +246,7 @@ private struct DestinationsCard: View {
     let service: any DestinationWeatherService
     let places: [WeatherPlace]
     let isActive: Bool
+    @State private var retryNote: String?
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -250,8 +284,8 @@ private struct DestinationsCard: View {
             Button("Ouvrir les Réglages") { services.router.present(.settings) }
                 .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
         } else if service.forecasts == nil, case .failed(let message) = service.status {
-            ErrorNote(message: "Prévisions indisponibles. \(message)") {
-                Task { await service.refresh(places: places, isVisible: isActive, force: true) }
+            ErrorNote(message: "Prévisions indisponibles. \(message)" + (retryNote.map { " \($0)." } ?? "")) {
+                retry()
             }
         } else {
             ScrollView(.vertical) {
@@ -259,7 +293,7 @@ private struct DestinationsCard: View {
                     ForEach(places) { place in
                         let forecast = service.forecasts?.places.first { $0.place == place }
                         PlaceRow(place: place,
-                                 days: forecast.map { DestinationPlaces.visibleDays($0.days, now: now, time: format.time) },
+                                 row: DestinationRowContent.state(forecast: forecast, status: service.status, now: now, time: format.time),
                                  now: now, format: format)
                         if place != places.last {
                             Divider().overlay(theme.colors.border)
@@ -270,12 +304,21 @@ private struct DestinationsCard: View {
             .scrollIndicators(.hidden)
         }
     }
+
+    private func retry() {
+        retryNote = WeatherFreshness.retryText(retryAt: service.retryAt, now: services.environment.clock.now)
+        Task {
+            await service.refresh(places: places, isVisible: isActive, force: true)
+            try? await Task.sleep(for: .seconds(4))
+            retryNote = nil
+        }
+    }
 }
 
 private struct PlaceRow: View {
     @Environment(\.theme) private var theme
     let place: WeatherPlace
-    let days: [PlaceDayForecast]?
+    let row: DestinationRowContent
     let now: Date
     let format: FrenchFormat
 
@@ -285,15 +328,20 @@ private struct PlaceRow: View {
                 .font(TotemFont.tileName)
                 .foregroundStyle(theme.colors.text)
                 .lineLimit(1)
-            if let days, !days.isEmpty {
+            switch row {
+            case .days(let days):
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(days) { day in
                         DayBlock(day: day, now: now, format: format)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-            } else {
+            case .loading:
                 Skeleton(height: 60)
+            case .unavailable:
+                Text(DestinationRowContent.unavailableText)
+                    .font(TotemFont.body)
+                    .foregroundStyle(theme.colors.textMuted)
             }
         }
         .accessibilityElement(children: .combine)

@@ -10,6 +10,8 @@ final class DemoRadarService: RadarService {
     let health = ServiceHealth.ok
     private(set) var catalog: RadarCatalog?
     private(set) var status = FetchStatus.idle
+    let lastTileFailure: Date? = nil
+    let retryAt: Date? = nil
     let tiles: any RadarTileSource
 
     private let clock: any AppClock
@@ -59,6 +61,10 @@ struct DemoRadarTileSource: RadarTileSource {
         Cell(eastKm: -95, northKm: 30, lengthKm: 55, widthKm: 26, intensity: 0.35),
         Cell(eastKm: 70, northKm: 60, lengthKm: 30, widthKm: 14, intensity: 0.25),
     ]
+
+    func setActive(_ active: Bool) async {}
+
+    func purge() async {}
 
     func tile(_ path: RadarTilePath, frame: RadarFrame, host: String) async -> Data? {
         let minutesAgo = Double(frame.path.split(separator: "/").last.flatMap { Int($0) } ?? 0) * 10

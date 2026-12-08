@@ -30,24 +30,17 @@ struct RadarMapView: UIViewRepresentable {
         map.isPitchEnabled = false
         map.showsCompass = false
         map.showsUserLocation = false
-        let center = CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)
-        map.setRegion(MKCoordinateRegion(center: center, latitudinalMeters: Self.initialSpanMeters,
-                                         longitudinalMeters: Self.initialSpanMeters), animated: false)
         // Au plus près, environ zoom 10 : au-delà, la tuile de zoom 7 agrandie n'apporte plus rien.
         map.cameraZoomRange = MKMapView.CameraZoomRange(minCenterCoordinateDistance: 40_000,
                                                         maxCenterCoordinateDistance: 2_000_000)
-        map.cameraBoundary = MKMapView.CameraBoundary(coordinateRegion: MKCoordinateRegion(
-            center: center, latitudinalMeters: 1_200_000, longitudinalMeters: 1_200_000))
-        let annotation = MKPointAnnotation()
-        annotation.coordinate = center
-        annotation.title = "Maison"
-        map.addAnnotation(annotation)
+        context.coordinator.center(map, on: home)
         context.coordinator.update(map, host: host, frames: frames, index: index, source: source)
         return map
     }
 
     func updateUIView(_ map: MKMapView, context: Context) {
         map.overrideUserInterfaceStyle = isDark ? .dark : .light
+        context.coordinator.center(map, on: home)
         context.coordinator.update(map, host: host, frames: frames, index: index, source: source)
     }
 
@@ -62,6 +55,23 @@ struct RadarMapView: UIViewRepresentable {
         private var renderers: [String: MKTileOverlayRenderer] = [:]
         private var visiblePath: String?
         private var host: String?
+        private var home: Coordinates?
+        private let annotation = MKPointAnnotation()
+
+        /// Recentre la carte et déplace la maison quand elle change dans les Réglages.
+        func center(_ map: MKMapView, on home: Coordinates) {
+            guard self.home != home else { return }
+            self.home = home
+            let center = CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)
+            // La borne d'abord : l'ancienne empêcherait la carte d'aller sur la nouvelle maison.
+            map.cameraBoundary = MKMapView.CameraBoundary(coordinateRegion: MKCoordinateRegion(
+                center: center, latitudinalMeters: 1_200_000, longitudinalMeters: 1_200_000))
+            map.setRegion(MKCoordinateRegion(center: center, latitudinalMeters: RadarMapView.initialSpanMeters,
+                                             longitudinalMeters: RadarMapView.initialSpanMeters), animated: false)
+            annotation.coordinate = center
+            annotation.title = "Maison"
+            if map.annotations.isEmpty { map.addAnnotation(annotation) }
+        }
 
         func update(_ map: MKMapView, host: String, frames: [RadarFrame], index: Int, source: any RadarTileSource) {
             if self.host != host {

@@ -8,6 +8,10 @@ import UniformTypeIdentifiers
 protocol RadarService: TotemService {
     var catalog: RadarCatalog? { get }
     var status: FetchStatus { get }
+    /// Dernière tuile en échec ou refusée par le budget, pour signaler un radar troué.
+    var lastTileFailure: Date? { get }
+    /// Fin de l'attente après un échec de la liste d'images, annoncée par « Réessayer ».
+    var retryAt: Date? { get }
     /// Source des tuiles, appelée par MapKit hors du fil principal.
     var tiles: any RadarTileSource { get }
 
@@ -18,37 +22,71 @@ protocol RadarService: TotemService {
 /// Tuiles PNG du radar à tout zoom : au-delà du zoom servi, la tuile parente est découpée et agrandie.
 protocol RadarTileSource: Sendable {
     func tile(_ path: RadarTilePath, frame: RadarFrame, host: String) async -> Data?
+    /// Page inactive : plus aucun appel, appels en cours annulés, cache vidé.
+    func setActive(_ active: Bool) async
+    /// Avertissement mémoire : cache vidé.
+    func purge() async
 }
 
-/// Tuiles RainViewer : cache mémoire borné, appels dédoublonnés et budget par minute.
+/// Tuiles RainViewer : cache mémoire borné en octets, appels dédoublonnés et budget par minute.
 actor RainViewerTileLoader: RadarTileSource {
-    /// Tuiles de 512 px du radar : quelques kilo-octets chacune, une centaine tient dans moins de 2 Mo.
-    static let cacheLimit = 160
+    /// Tuiles de 512 px de quelques kilo-octets : 8 Mo couvrent largement 6 images de la carte.
+    static let cacheByteLimit = 8 * 1024 * 1024
+    /// MapKit redemande une tuile en échec à chaque redessin : l'échec est retenu une minute.
+    static let failureMemory: TimeInterval = 60
+    /// Les échecs sont remontés à l'interface au plus toutes les 30 secondes.
+    static let reportInterval: TimeInterval = 30
 
     private let transport: any HTTPTransport
     private let clock: any AppClock
+    private let byteLimit: Int
+    private let onFailure: @Sendable (Date) -> Void
     private var budget = RadarRequestBudget()
     private var cache: [String: Data] = [:]
     private var order: [String] = []
+    private(set) var cachedBytes = 0
     private var inFlight: [String: Task<Data?, Never>] = [:]
-    private var lastBudgetWarning: Date?
     private var failures: [String: Date] = [:]
-    static let failureMemory: TimeInterval = 60
+    private var lastBudgetWarning: Date?
+    private var lastReport: Date?
+    private var isActive = true
 
-    init(transport: any HTTPTransport, clock: any AppClock) {
+    init(transport: any HTTPTransport, clock: any AppClock, byteLimit: Int = cacheByteLimit,
+         onFailure: @escaping @Sendable (Date) -> Void = { _ in }) {
         self.transport = transport
         self.clock = clock
+        self.byteLimit = byteLimit
+        self.onFailure = onFailure
     }
 
     func tile(_ path: RadarTilePath, frame: RadarFrame, host: String) async -> Data? {
+        guard isActive else { return nil }
         let (source, crop) = RadarTiles.source(for: path)
-        guard let sourceData = await sourceTile(source, frame: frame, host: host) else { return nil }
-        guard crop != .whole else { return sourceData }
-        let key = "\(frame.path)/\(path.z)/\(path.x)/\(path.y)"
+        guard crop != .whole else { return await sourceTile(source, frame: frame, host: host) }
+        let key = "\(host)\(frame.path)/crop/\(path.z)/\(path.x)/\(path.y)"
         if let cached = cached(key) { return cached }
-        guard let scaled = RadarImage.crop(sourceData, crop: crop, size: RainViewer.tileSize) else { return nil }
+        guard let sourceData = await sourceTile(source, frame: frame, host: host), isActive,
+              let scaled = RadarImage.crop(sourceData, crop: crop, size: RainViewer.tileSize) else { return nil }
         store(scaled, key: key)
         return scaled
+    }
+
+    func setActive(_ active: Bool) {
+        isActive = active
+        guard !active else { return }
+        for task in inFlight.values { task.cancel() }
+        clear()
+    }
+
+    func purge() {
+        clear()
+    }
+
+    private func clear() {
+        cache = [:]
+        order = []
+        cachedBytes = 0
+        failures = [:]
     }
 
     private func sourceTile(_ path: RadarTilePath, frame: RadarFrame, host: String) async -> Data? {
@@ -56,31 +94,39 @@ actor RainViewerTileLoader: RadarTileSource {
         let key = url.absoluteString
         if let cached = cached(key) { return cached }
         if let running = inFlight[key] { return await running.value }
-        // MapKit redemande une tuile en échec à chaque redessin : l'échec est retenu une minute.
-        if let failure = failures[key], clock.now.timeIntervalSince(failure) < Self.failureMemory { return nil }
+        let now = clock.now
+        if let failure = failures[key], now.timeIntervalSince(failure) < Self.failureMemory { return nil }
+        // Au-delà du budget, la tuile reste vide : MapKit la redemandera au prochain déplacement de la carte.
+        guard budget.take(now: now) else {
+            if lastBudgetWarning.map({ now.timeIntervalSince($0) >= RadarRequestBudget.window }) ?? true {
+                lastBudgetWarning = now
+                Log.weather.notice("Radar : budget de tuiles atteint pour la minute, tuiles suivantes laissées vides")
+            }
+            report(now)
+            return nil
+        }
         let task = Task<Data?, Never> { await self.download(url) }
         inFlight[key] = task
         let data = await task.value
         inFlight[key] = nil
+        guard isActive else { return nil }
         if let data {
             store(data, key: key)
             failures[key] = nil
         } else {
             failures[key] = clock.now
+            report(clock.now)
         }
         return data
     }
 
-    /// Au-delà du budget de la minute, l'appel attend une place au lieu d'échouer.
+    private func report(_ now: Date) {
+        guard lastReport.map({ now.timeIntervalSince($0) >= Self.reportInterval }) ?? true else { return }
+        lastReport = now
+        onFailure(now)
+    }
+
     private func download(_ url: URL) async -> Data? {
-        while !budget.take(now: clock.now) {
-            let now = clock.now
-            if lastBudgetWarning.map({ now.timeIntervalSince($0) >= RadarRequestBudget.window }) ?? true {
-                lastBudgetWarning = now
-                Log.weather.notice("Radar : budget de tuiles atteint pour la minute, tuiles suivantes différées")
-            }
-            do { try await clock.sleep(for: .seconds(budget.wait(now: now))) } catch { return nil }
-        }
         do {
             let (data, response) = try await transport.data(for: RainViewer.request(url))
             guard (200..<300).contains(response.statusCode), !data.isEmpty else {
@@ -89,7 +135,9 @@ actor RainViewerTileLoader: RadarTileSource {
             }
             return data
         } catch {
-            Log.weather.error("Tuile radar indisponible : \(error.localizedDescription, privacy: .public)")
+            if !Task.isCancelled {
+                Log.weather.error("Tuile radar indisponible : \(error.localizedDescription, privacy: .public)")
+            }
             return nil
         }
     }
@@ -104,10 +152,16 @@ actor RainViewerTileLoader: RadarTileSource {
     }
 
     private func store(_ data: Data, key: String) {
-        if cache[key] == nil { order.append(key) }
+        if let old = cache[key] {
+            cachedBytes -= old.count
+        } else {
+            order.append(key)
+        }
         cache[key] = data
-        while order.count > Self.cacheLimit {
-            cache[order.removeFirst()] = nil
+        cachedBytes += data.count
+        while cachedBytes > byteLimit, !order.isEmpty {
+            let oldest = order.removeFirst()
+            cachedBytes -= cache.removeValue(forKey: oldest)?.count ?? 0
         }
     }
 }
@@ -152,6 +206,7 @@ final class LiveRadarService: RadarService {
     private(set) var health = ServiceHealth.loading
     private(set) var catalog: RadarCatalog?
     private(set) var status = FetchStatus.idle
+    fileprivate(set) var lastTileFailure: Date?
     let tiles: any RadarTileSource
 
     @ObservationIgnored private var lastFailure: Date?
@@ -160,10 +215,18 @@ final class LiveRadarService: RadarService {
     private let transport: any HTTPTransport
     private let clock: any AppClock
 
+    var retryAt: Date? {
+        lastFailure.map { $0.addingTimeInterval(RadarRefreshPolicy.failureBackoff) }
+    }
+
     init(transport: any HTTPTransport, clock: any AppClock, tiles: (any RadarTileSource)? = nil) {
         self.transport = transport
         self.clock = clock
-        self.tiles = tiles ?? RainViewerTileLoader(transport: transport, clock: clock)
+        let relay = TileFailureRelay()
+        self.tiles = tiles ?? RainViewerTileLoader(transport: transport, clock: clock) { date in
+            Task { @MainActor in relay.service?.lastTileFailure = date }
+        }
+        relay.service = self
     }
 
     func refresh(isVisible: Bool, force: Bool) async {
@@ -204,4 +267,10 @@ final class LiveRadarService: RadarService {
             }
         }
     }
+}
+
+/// Le chargeur de tuiles est créé avant que le service existe : il le rejoint par ce relais.
+@MainActor
+private final class TileFailureRelay {
+    weak var service: LiveRadarService?
 }

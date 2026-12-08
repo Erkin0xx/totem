@@ -5,6 +5,8 @@ import Foundation
 protocol DestinationWeatherService: TotemService {
     var forecasts: DestinationForecasts? { get }
     var status: FetchStatus { get }
+    /// Fin de l'attente après un échec, annoncée par « Réessayer ».
+    var retryAt: Date? { get }
 
     /// Un seul appel pour tous les lieux, selon `DestinationRefreshPolicy` : jamais page cachée.
     func refresh(places: [WeatherPlace], isVisible: Bool, force: Bool) async
@@ -25,11 +27,16 @@ final class LiveDestinationWeatherService: DestinationWeatherService {
 
     @ObservationIgnored private var lastFailure: Date?
     @ObservationIgnored private var running: Task<Void, Never>?
+    @ObservationIgnored private var runningPlaces: [WeatherPlace]?
 
     private let transport: any HTTPTransport
     private let clock: any AppClock
     private let time: TimeContext
     private let store: any LocalStore
+
+    var retryAt: Date? {
+        lastFailure.map { $0.addingTimeInterval(DestinationRefreshPolicy.failureBackoff) }
+    }
 
     init(transport: any HTTPTransport, clock: any AppClock, time: TimeContext, store: any LocalStore) {
         self.transport = transport
@@ -43,16 +50,24 @@ final class LiveDestinationWeatherService: DestinationWeatherService {
     }
 
     func refresh(places: [WeatherPlace], isVisible: Bool, force: Bool) async {
-        if let running {
+        // Un appel est en cours : pour les mêmes lieux, on s'y joint ; pour d'autres lieux (Réglages
+        // changés pendant l'appel), on attend sa fin puis on refait un tour. La tâche se retire elle-même
+        // de `running` avant que ceux qui l'attendent reprennent la main.
+        while let running {
+            let joined = runningPlaces == places
             await running.value
-            return
+            if joined { return }
         }
         guard DestinationRefreshPolicy.shouldFetch(cached: forecasts, places: places, lastFailure: lastFailure,
                                                    now: clock.now, isVisible: isVisible, force: force) else { return }
-        let task = Task { await self.fetch(places) }
+        runningPlaces = places
+        let task = Task {
+            await self.fetch(places)
+            self.running = nil
+            self.runningPlaces = nil
+        }
         running = task
         await task.value
-        running = nil
     }
 
     func search(_ name: String) async throws -> [WeatherPlace] {
@@ -116,6 +131,7 @@ final class DemoDestinationWeatherService: DestinationWeatherService {
 
     let mode = ServiceMode.demo
     let health = ServiceHealth.ok
+    let retryAt: Date? = nil
     private(set) var forecasts: DestinationForecasts?
     private(set) var status = FetchStatus.idle
 
