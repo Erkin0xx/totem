@@ -1,45 +1,60 @@
 import SwiftUI
 
-/// En-tête de l'accueil : ciel, température, maximum et minimum ; pluie avec son heure de début, seulement quand
-/// il va pleuvoir dans l'heure ; air et pollen seulement à partir d'un niveau gênant. Un toucher ouvre la page Météo.
-struct HomeWeatherPills: View {
+/// Pastilles de l'en-tête de l'accueil, dans l'ordre de `HomeHeaderRules` (quatre au plus) : ciel, température,
+/// maximum et minimum ; pluie avec son heure de début, seulement quand il va pleuvoir dans l'heure ; air et pollen
+/// réunis dans une pastille, seulement à partir d'un niveau gênant ; puis la pastille des cartes repliées, que
+/// fournit l'accueil. Un toucher sur une pastille météo ouvre la page Météo.
+struct HomeHeaderPills<Folded: View>: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    var foldedCount = 0
+    @ViewBuilder var folded: (Int) -> Folded
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             let weather = services.weather
             let time = services.environment.time
             let format = FrenchFormat(time: time)
+            let alert = HomeHeaderRules.airAlert(air: HomeAirBadges.air(weather.airQuality),
+                                                 pollen: HomeAirBadges.pollen(weather.airQuality))
+            let pills = HomeHeaderRules.pills(rain: RainOutlook.evaluate(weather.nowcast, now: context.date),
+                                              air: alert, foldedCount: foldedCount)
             HStack(spacing: theme.space.grid) {
-                weatherPill(weather, now: context.date, format: format, time: time)
-
-                if let rain = RainOutlook.evaluate(weather.nowcast, now: context.date) {
-                    pill(label: rain.text(format: format)) {
-                        switch rain {
-                        case .ongoing:
-                            InfoPill(value: "maintenant", systemImage: "umbrella.fill", symbolTint: theme.colors.text,
-                                     compactValue: true)
-                        case .startsAt(let start):
-                            InfoPill(value: format.clock(start), systemImage: "umbrella.fill", symbolTint: theme.colors.text)
+                ForEach(pills, id: \.self) { pill in
+                    switch pill {
+                    case .weather:
+                        weatherPill(weather, now: context.date, format: format, time: time)
+                    case .rain(let rain):
+                        self.pill(label: rain.text(format: format)) {
+                            switch rain {
+                            case .ongoing:
+                                InfoPill(value: "maintenant", systemImage: "umbrella.fill", symbolTint: theme.colors.text,
+                                         compactValue: true)
+                            case .startsAt(let start):
+                                InfoPill(value: format.clock(start), systemImage: "umbrella.fill",
+                                         symbolTint: theme.colors.text)
+                            }
                         }
-                    }
-                }
-
-                if let level = HomeAirBadges.air(weather.airQuality) {
-                    pill(label: "Qualité de l'air : \(level.label.lowercased())") {
-                        InfoPill(value: "", systemImage: "aqi.medium", symbolTint: theme.airTint(level))
-                    }
-                }
-
-                if let pollen = HomeAirBadges.pollen(weather.airQuality) {
-                    pill(label: "Pollen : \(pollen.kind.label.lowercased()), risque \(pollen.risk.label.lowercased())") {
-                        InfoPill(value: "", systemImage: "allergens", symbolTint: theme.tint(pollen.risk))
+                    case .air(let alert):
+                        self.pill(label: spoken(alert)) {
+                            HomeAirPill(alert: alert)
+                        }
+                    case .folded(let count):
+                        folded(count)
                     }
                 }
             }
             .fixedSize()
         }
+    }
+
+    private func spoken(_ alert: HomeAirAlert) -> String {
+        var parts: [String] = []
+        if let air = alert.air { parts.append("Qualité de l'air : \(air.label.lowercased())") }
+        if let pollen = alert.pollen {
+            parts.append("Pollen : \(pollen.kind.label.lowercased()), risque \(pollen.risk.label.lowercased())")
+        }
+        return parts.joined(separator: ". ")
     }
 
     @ViewBuilder
@@ -89,5 +104,25 @@ struct HomeWeatherPills: View {
             text += ", maximum \(format.temperature(today.maxC)), minimum \(format.temperature(today.minC))"
         }
         return text + (offline ? ", hors ligne" : "")
+    }
+}
+
+/// Air et pollen dans une même pastille : un picto pour chacun, la couleur du plus grave.
+private struct HomeAirPill: View {
+    @Environment(\.theme) private var theme
+    let alert: HomeAirAlert
+
+    var body: some View {
+        let tint = alert.level == .danger ? theme.colors.danger : theme.colors.warning
+        HStack(spacing: theme.space.iconGap) {
+            if alert.air != nil { Image(systemName: "aqi.medium") }
+            if alert.pollen != nil { Image(systemName: "allergens") }
+        }
+        .font(.system(size: 28, weight: .semibold))
+        .foregroundStyle(tint)
+        .padding(.horizontal, theme.space.cardPaddingCompact)
+        .frame(minWidth: 64, minHeight: 64, maxHeight: 64)
+        .glass(RoundedRectangle(cornerRadius: theme.shape.pillRadius, style: .continuous))
+        .fixedSize()
     }
 }

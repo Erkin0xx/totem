@@ -164,7 +164,7 @@ private struct HomeFoldedSheet<CardView: View>: View {
     }
 }
 
-/// Date et heure, lisibles à 3 m, puis les pastilles météo et la pastille « +N » des cartes repliées.
+/// Date et heure, lisibles à 3 m, puis quatre pastilles au plus : météo, pluie, air et pollen, « +N » (`HomeHeaderRules`).
 struct HomeHeader: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -187,9 +187,8 @@ struct HomeHeader: View {
                 }
             }
             Spacer(minLength: 8)
-            HStack(spacing: theme.space.grid) {
-                HomeWeatherPills()
-                HomeFoldedPill(count: foldedCount, open: openFolded)
+            HomeHeaderPills(foldedCount: foldedCount) { count in
+                HomeFoldedPill(count: count, open: openFolded)
             }
         }
         .frame(maxHeight: .infinity, alignment: .bottom)
