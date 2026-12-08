@@ -122,6 +122,14 @@
       .slice(0, MAX_SHORTCUTS);
   }
 
+  // Une liste vide envoyée exprès retire les raccourcis ; une liste dont rien n'a survécu au filtre est
+  // ignorée (null), pour ne pas effacer la liste enregistrée.
+  function payloadShortcuts(raw) {
+    var list = normalizeShortcuts(raw);
+    if (list && list.length === 0 && raw.length > 0) return null;
+    return list;
+  }
+
   // Charge utile de Totem (title, body, url, tag, actions, shortcuts) ; tout ce qui manque ou déroute est écarté.
   function normalizePayload(raw) {
     var data = raw;
@@ -149,7 +157,7 @@
         })
         .filter(Boolean)
         .slice(0, MAX_ACTIONS),
-      shortcuts: normalizeShortcuts(data.shortcuts),
+      shortcuts: payloadShortcuts(data.shortcuts),
     };
   }
 

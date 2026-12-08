@@ -136,6 +136,14 @@ test('un message ordinaire ne touche pas à la liste de raccourcis', () => {
   assert.equal(L.normalizePayload({ shortcuts: [] }).shortcuts.length, 0);
 });
 
+test('une liste dont aucun lien n’est valable n’efface pas la liste enregistrée', () => {
+  assert.equal(L.normalizePayload({ shortcuts: [{ name: 'Piège', url: 'javascript:alert(1)' }, null] }).shortcuts, null);
+  const kept = L.normalizePayload({
+    shortcuts: [{ name: 'Piège', url: 'javascript:alert(1)' }, { name: 'Bon', url: 'https://www.icloud.com/shortcuts/00000000000000000000000000000001' }],
+  });
+  assert.equal(kept.shortcuts.length, 1);
+});
+
 test('seuls les liens de partage iCloud de Raccourcis passent', () => {
   const id = '1a2b3c4d5e6f708192a3b4c5d6e7f809';
   const canonical = 'https://www.icloud.com/shortcuts/' + id;

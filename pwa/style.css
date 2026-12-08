@@ -312,7 +312,12 @@ summary {
   font-size: 15px;
 }
 
-.shortcuts .button {
+.shortcuts .row {
+  gap: 8px;
+}
+
+.shortcuts .button,
+.shortcuts button {
   margin: 0;
 }
 
