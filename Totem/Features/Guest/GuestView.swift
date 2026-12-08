@@ -1,135 +1,228 @@
 import SwiftUI
 
-/// Écran Invité : Wi-Fi, deux scènes, lecteur simplifié, infos pratiques. Ni agenda, ni messages,
-/// ni énergie, ni Réglages. Sortie par code.
+/// Écran Invité (maquette U4, en verre noir) : QR du Wi-Fi visible en permanence à gauche ; à droite deux scènes,
+/// le lecteur simplifié et les infos pratiques. Ni agenda, ni messages, ni énergie, ni statut du jour, ni santé,
+/// ni épargne, et rien ici ne mène à une page d'Erki. L'engrenage n'ouvre que la sortie, avec le code.
 struct GuestView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
-    @State private var isExiting = false
+    @State private var isExiting = DebugLaunch.opensGuestExit
+
+    static let wifiPanelWidth: CGFloat = 340
 
     var body: some View {
-        let wifi = GuestWifi.current(services)
         let info = services.settings.value.screens.guestInfoText.nonEmptyTrimmed
-        VStack(alignment: .leading, spacing: theme.space.section) {
-            header
-            HStack(alignment: .top, spacing: theme.space.column) {
-                Card {
-                    if let payload = wifi.payload {
-                        VStack(alignment: .leading, spacing: 18) {
-                            QRCodeView(payload: payload, side: 250)
-                            WifiCredentials(wifi: wifi)
-                        }
-                    } else {
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionTitle("Wi-Fi invités")
-                            Text("Demande le code du Wi-Fi à ton hôte.")
-                                .font(TotemFont.body)
-                                .foregroundStyle(theme.colors.textMuted)
-                        }
-                    }
-                }
-                .frame(width: 330)
-                .frame(maxHeight: .infinity, alignment: .top)
-
-                VStack(spacing: 16) {
-                    GuestScenesCard()
+        FullScreenScaffold {
+            GuestHeader { isExiting = true }
+        } content: {
+            HStack(alignment: .top, spacing: theme.space.gutter) {
+                GuestWifiPanel()
+                    .frame(width: Self.wifiPanelWidth)
+                    .frame(maxHeight: .infinity)
+                VStack(spacing: theme.space.gutter) {
+                    GuestScenesRow()
+                        .frame(maxHeight: .infinity)
                     GuestPlayerCard()
+                        .frame(maxHeight: .infinity)
                     if let info {
-                        Card {
-                            VStack(alignment: .leading, spacing: 10) {
-                                SectionTitle("Infos pratiques")
-                                Text(info)
-                                    .font(.system(size: 17))
-                                    .foregroundStyle(theme.colors.text)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+                        GuestInfoCard(text: info)
+                            .frame(maxHeight: .infinity)
                     }
-                    Spacer(minLength: 0)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .environment(\.cardFillsHeight, true)
             }
         }
-        .padding(.horizontal, theme.space.screen)
-        .padding(.vertical, 24)
         .overlay {
             if isExiting {
                 GuestExitPanel { isExiting = false }
             }
         }
     }
+}
 
-    private var header: some View {
-        HStack(alignment: .center, spacing: 16) {
+/// « Mode invité », « Bienvenue » en grand ; l'heure, la météo et l'engrenage à droite.
+private struct GuestHeader: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
+    let openExit: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: theme.space.grid) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("MODE INVITÉ")
+                    .font(TotemFont.caption)
+                    .foregroundStyle(theme.colors.textMuted)
+                    .accessibilityHidden(true)
+                Text("Bienvenue")
+                    .font(TotemFont.displayLight)
+                    .tracking(theme.typography.displayTracking)
+                    .foregroundStyle(theme.colors.text)
+                    .accessibilityLabel("Bienvenue, mode invité")
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Spacer(minLength: theme.space.grid)
             TimelineView(.everyMinute) { context in
                 let format = FrenchFormat(time: services.environment.time)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Bienvenue")
-                        .font(.system(size: 40, weight: .bold))
-                        .foregroundStyle(theme.colors.text)
-                        .accessibilityAddTraits(.isHeader)
-                    Text("\(format.longDate(context.date)), \(format.clock(context.date))")
-                        .font(TotemFont.bodyBold.monospacedDigit())
-                        .foregroundStyle(theme.colors.textMuted)
-                }
+                Text(format.clock(context.date))
+                    .font(TotemFont.value)
+                    .tracking(theme.typography.valueTracking)
+                    .foregroundStyle(theme.colors.text)
+                    .padding(.trailing, theme.space.iconGap)
+                    .accessibilityLabel("Il est \(format.clock(context.date))")
             }
-            Spacer()
             CurrentWeatherPill()
-            RoundIconButton(systemImage: "lock.fill", label: "Quitter le mode invité") {
-                isExiting = true
-            }
+            RoundIconButton(systemImage: "gearshape.fill", label: "Quitter le mode invité", diameter: 56,
+                            action: openExit)
+                .accessibilityHint("Demande le code à 4 chiffres")
         }
     }
 }
 
-private struct GuestScenesCard: View {
+/// QR du Wi-Fi invités, toujours affiché ; sans réseau réglé, une phrase pour demander à l'hôte.
+private struct GuestWifiPanel: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+
+    var body: some View {
+        let wifi = GuestWifi.current(services)
+        Card(padding: 28) {
+            VStack(spacing: theme.space.section) {
+                HStack(spacing: theme.space.iconGap) {
+                    Image(systemName: "wifi")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(theme.colors.textMuted)
+                        .accessibilityHidden(true)
+                    Text("Wi-Fi")
+                        .font(TotemFont.title)
+                        .foregroundStyle(theme.colors.text)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                if let payload = wifi.payload {
+                    QRCodeView(payload: payload, side: 240,
+                               label: "QR code du Wi-Fi \(wifi.ssid), à viser avec l'appareil photo du téléphone")
+                    VStack(spacing: theme.space.grid) {
+                        field("Réseau", wifi.ssid)
+                        field("Mot de passe", wifi.password?.nonEmptyTrimmed ?? "Aucun")
+                    }
+                } else {
+                    Image(systemName: "wifi.exclamationmark")
+                        .font(.system(size: 64, weight: .medium))
+                        .foregroundStyle(theme.colors.textTertiary)
+                        .accessibilityHidden(true)
+                    Text("Demande le code du Wi-Fi à ton hôte.")
+                        .font(TotemFont.body)
+                        .foregroundStyle(theme.colors.textMuted)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func field(_ label: String, _ value: String) -> some View {
+        VStack(spacing: 2) {
+            Text(label)
+                .font(TotemFont.caption)
+                .foregroundStyle(theme.colors.textMuted)
+            Text(value)
+                .font(TotemFont.title.monospacedDigit())
+                .foregroundStyle(theme.colors.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Les deux scènes choisies dans les Réglages, en grands boutons. La dernière lancée porte un rond blanc.
+private struct GuestScenesRow: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
+    @State private var activeId: String?
     @State private var feedback: String?
 
     var body: some View {
         let hue = services.hue
         let scenes = GuestRules.scenes(hue.scenes, chosenIds: services.settings.value.screens.guestSceneIds)
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                SectionTitle(title: "Lumières") { DemoBadgeIfNeeded(mode: hue.mode) }
-                if scenes.isEmpty {
+        if scenes.isEmpty {
+            Card {
+                HStack(spacing: theme.space.grid) {
+                    Image(systemName: "lightbulb.slash")
+                        .font(.system(size: 28, weight: .semibold))
+                        .foregroundStyle(theme.colors.textTertiary)
+                        .accessibilityHidden(true)
                     Text("Aucune ambiance disponible.")
                         .font(TotemFont.body)
                         .foregroundStyle(theme.colors.textMuted)
-                } else {
-                    HStack(spacing: 12) {
-                        ForEach(scenes) { scene in
-                            Button {
-                                Task { await activate(scene) }
-                            } label: {
-                                Label(scene.name, systemImage: "sparkles")
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
-                            .accessibilityLabel("Ambiance \(scene.name)")
-                        }
-                    }
                 }
-                if let feedback {
-                    Text(feedback)
-                        .font(TotemFont.status)
-                        .foregroundStyle(theme.colors.warning)
+            }
+        } else {
+            HStack(spacing: theme.space.gutter) {
+                ForEach(scenes) { scene in
+                    sceneButton(scene, isActive: scene.id == activeId, mode: hue.mode)
                 }
             }
         }
     }
 
+    private func sceneButton(_ scene: HueScene, isActive: Bool, mode: ServiceMode) -> some View {
+        Button {
+            Task { await activate(scene) }
+        } label: {
+            Card {
+                VStack(alignment: .leading, spacing: theme.space.grid) {
+                    HStack(alignment: .top) {
+                        IconCircle(systemImage: isActive ? "checkmark" : "sparkles",
+                                   fill: isActive ? theme.colors.primary : theme.materials.control,
+                                   foreground: isActive ? theme.colors.primaryText : theme.colors.text,
+                                   diameter: 44)
+                        Spacer(minLength: theme.space.grid)
+                        DemoBadgeIfNeeded(mode: mode)
+                    }
+                    Spacer(minLength: 0)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(scene.name)
+                            .font(TotemFont.title)
+                            .foregroundStyle(theme.colors.text)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        if let feedback, isActive {
+                            Text(feedback)
+                                .font(TotemFont.body)
+                                .foregroundStyle(theme.colors.warning)
+                                .lineLimit(1)
+                        } else if let room = scene.roomName {
+                            Text(room)
+                                .font(TotemFont.body)
+                                .foregroundStyle(theme.colors.textMuted)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+        .buttonStyle(CardButtonStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Ambiance \(scene.name)" + (scene.roomName.map { ", \($0)" } ?? ""))
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+    }
+
     private func activate(_ scene: HueScene) async {
+        activeId = scene.id
         do {
             try await services.hue.activateScene(scene.id)
             feedback = nil
         } catch {
-            feedback = error.localizedDescription
+            feedback = "Ambiance non lancée"
+            Log.app.error("Invité : scène non lancée, \(error.localizedDescription, privacy: .public)")
         }
     }
 }
 
+/// Lecteur simplifié : pochette, titre, lecture ou pause, suivant, volume.
 private struct GuestPlayerCard: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -138,23 +231,33 @@ private struct GuestPlayerCard: View {
         let music = services.music
         let item = music.nowPlaying
         Card {
-            VStack(alignment: .leading, spacing: 12) {
-                SectionTitle(title: "Musique") { DemoBadgeIfNeeded(mode: music.mode) }
-                HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: theme.space.grid) {
+                HStack(spacing: theme.space.group) {
                     MusicArtwork(image: item?.artwork, seed: item?.title ?? "", colorHex: item?.colorHex, side: 64)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item?.title ?? "Rien en lecture")
-                            .font(TotemFont.tileName)
-                            .foregroundStyle(theme.colors.text)
-                            .lineLimit(1)
-                        Text(item?.artist ?? " ")
-                            .font(TotemFont.body)
-                            .foregroundStyle(theme.colors.textMuted)
-                            .lineLimit(1)
+                        HStack(spacing: theme.space.iconGap) {
+                            Text(item?.title ?? "Rien en lecture")
+                                .font(TotemFont.title)
+                                .foregroundStyle(theme.colors.text)
+                                .lineLimit(1)
+                            DemoBadgeIfNeeded(mode: music.mode)
+                        }
+                        if let artist = item?.artist {
+                            Text(artist)
+                                .font(TotemFont.body)
+                                .foregroundStyle(theme.colors.textMuted)
+                                .lineLimit(1)
+                        }
                     }
                     .accessibilityElement(children: .combine)
-                    Spacer(minLength: 8)
-                    TransportControls(music: music)
+                    Spacer(minLength: theme.space.iconGap)
+                    RoundIconButton(systemImage: music.isPlaying ? "pause.fill" : "play.fill",
+                                    label: music.isPlaying ? "Pause" : "Lecture", kind: .primary, diameter: 60) {
+                        Task { await (music.isPlaying ? music.pause() : music.play()) }
+                    }
+                    RoundIconButton(systemImage: "forward.fill", label: "Morceau suivant", kind: .secondary) {
+                        Task { await music.next() }
+                    }
                 }
                 VolumeControl(showsValue: false)
             }
@@ -162,144 +265,31 @@ private struct GuestPlayerCard: View {
     }
 }
 
-/// Clavier de sortie. Le mode ne s'ouvre pas sans code ; la confirmation simple ne sert que si le
-/// code a disparu du trousseau pendant le mode, pour ne jamais enfermer l'écran.
-private struct GuestExitPanel: View {
-    @Environment(AppServices.self) private var services
+/// Infos pratiques saisies par Erki (digicode, poubelles, numéro utile).
+private struct GuestInfoCard: View {
     @Environment(\.theme) private var theme
-    let close: () -> Void
-    @State private var code = ""
-    @State private var message: String?
-    @State private var isChecking = false
+    let text: String
 
     var body: some View {
-        let handler = GuestModeHandler.current(services)
-        ZStack {
-            Color.black.opacity(0.75)
-                .ignoresSafeArea()
-                .onTapGesture(perform: close)
-                .accessibilityHidden(true)
-            Card(padding: 28) {
-                VStack(spacing: 20) {
-                    Text(handler?.requiresCode == true ? "Code de sortie" : "Quitter le mode invité ?")
-                        .font(TotemFont.pageTitle)
+        Card(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: theme.space.grid) {
+                HStack(spacing: theme.space.iconGap) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(theme.colors.textMuted)
+                        .accessibilityHidden(true)
+                    Text("Infos pratiques")
+                        .font(TotemFont.title)
                         .foregroundStyle(theme.colors.text)
                         .accessibilityAddTraits(.isHeader)
-                    if handler?.requiresCode == true, let handler {
-                        dots
-                        status(handler)
-                        keypad(handler)
-                    } else {
-                        HStack(spacing: 14) {
-                            Button("Annuler", action: close)
-                                .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
-                            Button("Quitter") { Task { await submit(handler) } }
-                                .buttonStyle(PrimaryButtonStyle(minHeight: theme.space.minTouch))
-                        }
-                    }
                 }
-                .frame(maxWidth: .infinity)
+                Text(text)
+                    .font(TotemFont.body)
+                    .foregroundStyle(theme.colors.text)
+                    .lineSpacing(4)
+                    .minimumScaleFactor(0.85)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .frame(width: 400)
-        }
-    }
-
-    private var dots: some View {
-        HStack(spacing: 18) {
-            ForEach(0..<GuestRules.exitCodeLength, id: \.self) { index in
-                Circle()
-                    .fill(index < code.count ? theme.colors.text : theme.colors.surface3)
-                    .frame(width: 18, height: 18)
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("\(code.count) chiffres saisis sur \(GuestRules.exitCodeLength)")
-    }
-
-    @ViewBuilder
-    private func status(_ handler: GuestModeHandler) -> some View {
-        let lockedFor = handler.exitGuard.lockRemaining(at: services.environment.clock.now)
-        if lockedFor > 0 {
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                let remaining = Int(handler.exitGuard.lockRemaining(at: services.environment.clock.now).rounded(.up))
-                Text(remaining > 0 ? "Trop d'essais. Réessaie dans \(remaining) s." : "Tu peux réessayer.")
-                    .font(TotemFont.bodyBold.monospacedDigit())
-                    .foregroundStyle(theme.colors.warning)
-            }
-        } else {
-            Text(message ?? " ")
-                .font(TotemFont.bodyBold)
-                .foregroundStyle(theme.colors.warning)
-        }
-    }
-
-    private func keypad(_ handler: GuestModeHandler) -> some View {
-        let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "annuler", "0", "effacer"]
-        return LazyVGrid(columns: Array(repeating: GridItem(.fixed(84), spacing: 18), count: 3), spacing: 14) {
-            ForEach(keys, id: \.self) { key in
-                switch key {
-                case "annuler":
-                    Button("Annuler", action: close)
-                        .font(TotemFont.bodyBold)
-                        .foregroundStyle(theme.colors.textMuted)
-                        .frame(width: 84, height: 72)
-                        .contentShape(Rectangle())
-                        .buttonStyle(.plain)
-                case "effacer":
-                    Button {
-                        if !code.isEmpty { code.removeLast() }
-                    } label: {
-                        Image(systemName: "delete.left")
-                            .font(.system(size: 24))
-                            .foregroundStyle(theme.colors.textMuted)
-                            .frame(width: 84, height: 72)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Effacer")
-                default:
-                    Button {
-                        type(key, handler: handler)
-                    } label: {
-                        Text(key)
-                            .font(.system(size: 30, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(theme.colors.text)
-                            .frame(width: 72, height: 72)
-                            .background(theme.colors.surface2, in: Circle())
-                            .frame(width: 84, height: 72)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isChecking)
-                }
-            }
-        }
-    }
-
-    private func type(_ digit: String, handler: GuestModeHandler) {
-        guard code.count < GuestRules.exitCodeLength else { return }
-        code.append(digit)
-        if code.count == GuestRules.exitCodeLength {
-            Task { await submit(handler) }
-        }
-    }
-
-    private func submit(_ handler: GuestModeHandler?) async {
-        guard let handler else {
-            try? await services.modes.deactivate(.guest)
-            return
-        }
-        isChecking = true
-        defer { isChecking = false }
-        let outcome = await handler.attemptExit(code: code)
-        code = ""
-        switch outcome {
-        case .accepted:
-            close()
-        case .rejected(let remaining):
-            message = remaining == 1 ? "Code faux. Encore 1 essai." : "Code faux. Encore \(remaining) essais."
-        case .locked:
-            message = nil
         }
     }
 }
