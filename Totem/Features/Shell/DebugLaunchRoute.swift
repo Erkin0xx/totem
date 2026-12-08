@@ -2,7 +2,7 @@ import SwiftUI
 
 extension View {
     /// En Debug, ouvre une page ou un écran passé en argument de lancement, pour les captures du simulateur :
-    /// `-TotemPage weather`, `-TotemScreen settings` (ou `energy`, `shopping`, `goodNight`, `guest`),
+    /// `-TotemPage weather`, `-TotemScreen settings` (ou `energy`, `shopping`, `goodNight`, `guest`, `wakeAlarms`),
     /// `-TotemSettingsSection style`, `-TotemPlanPlacing YES`. Sans effet en Release.
     /// Voir aussi `DebugLaunch`.
     /// L'heure murale se change avec `-TotemTimeZone` (voir `ServiceEnvironment.live()`).
@@ -51,6 +51,16 @@ enum DebugLaunch {
     static var shortcutQR: String? {
         #if DEBUG
         UserDefaults.standard.string(forKey: "TotemShortcutQR")
+        #else
+        nil
+        #endif
+    }
+
+    /// `-TotemWakeStatus RTT` : le jour des réveils de demain porte ce statut (RTT, CP, JTT, Limoges), quel que soit
+    /// l'agenda, pour capturer l'écran un jour sans réveil.
+    static var wakeStatus: DayStatusKind? {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "TotemWakeStatus").flatMap(DayStatusKind.init(rawValue:))
         #else
         nil
         #endif
@@ -105,6 +115,12 @@ private struct DebugLaunchRoute: ViewModifier {
     func body(content: Content) -> some View {
         content.task {
             let defaults = UserDefaults.standard
+            // `-TotemDemoWakeAlarms YES` : en démo seulement, déclare les alarmes d'exemple dans les réglages vides,
+            // pour capturer la section Réveils remplie.
+            if defaults.bool(forKey: "TotemDemoWakeAlarms"), services.supabase.wakeAlarms.mode == .demo,
+               services.settings.value.wakeAlarms.isEmpty {
+                services.settings.value.wakeAlarms = .demo
+            }
             if let page = defaults.string(forKey: "TotemPage").flatMap(Page.init(rawValue:)) {
                 services.router.page = page
             }
@@ -112,6 +128,7 @@ private struct DebugLaunchRoute: ViewModifier {
             case "settings": services.router.present(.settings)
             case "energy": services.router.present(.energy)
             case "shopping": services.router.present(.shopping)
+            case "wakeAlarms": services.router.present(.wakeAlarms)
             case "goodNight": try? await services.house.activateMode(.goodNight)
             // Avec `-TotemGuestCode 1234` : sans code, ouvre les Réglages sur la section Mode invité.
             case "guest": await GuestModeHandler.activateOrAskForCode(services)

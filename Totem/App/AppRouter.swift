@@ -29,6 +29,8 @@ enum Screen: Identifiable, Hashable, Sendable {
     /// Liste de courses en plein écran, ouverte depuis la carte de la page Recettes.
     case shopping
     case fireplace
+    /// Réveils de demain, ouverts depuis le menu lune de la barre de navigation.
+    case wakeAlarms
 
     var id: String {
         switch self {
@@ -39,6 +41,7 @@ enum Screen: Identifiable, Hashable, Sendable {
         case .energy: "energy"
         case .shopping: "shopping"
         case .fireplace: "fireplace"
+        case .wakeAlarms: "wakeAlarms"
         }
     }
 
@@ -47,7 +50,7 @@ enum Screen: Identifiable, Hashable, Sendable {
         switch self {
         case .goodNight: 4
         case .guest: 3
-        case .settings, .cooking, .energy, .shopping, .fireplace: 1
+        case .settings, .cooking, .energy, .shopping, .fireplace, .wakeAlarms: 1
         }
     }
 }

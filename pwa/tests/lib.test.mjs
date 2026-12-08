@@ -129,6 +129,22 @@ test('la liste de raccourcis envoyée par l’iPad est relue', () => {
   assert.equal(message.shortcuts[0].url, 'https://www.icloud.com/shortcuts/00000000000000000000000000000004');
 });
 
+// Même JSON que WakeAlarmMessageTests.payloadMatchesTheFixtureReadByThePWA côté Swift.
+const wakeAlarmsFixture =
+  '{"actions":[{"label":"Régler les alarmes","url":"shortcuts://run-shortcut?name=R%C3%A9veils%20de%20demain"}],"body":"Mercredi 9 décembre : Aucun réveil. Touche pour régler les alarmes de l\'iPhone.","tag":"reveils","title":"Réveils de demain"}';
+
+test('la notification des réveils propose d’exécuter le raccourci', () => {
+  const message = L.normalizePayload(wakeAlarmsFixture);
+  assert.equal(message.title, 'Réveils de demain');
+  assert.equal(message.tag, 'reveils');
+  assert.equal(message.url, null);
+  assert.equal(message.shortcuts, null);
+  assert.equal(message.actions.length, 1);
+  assert.equal(message.actions[0].label, 'Régler les alarmes');
+  assert.equal(message.actions[0].kind, null);
+  assert.equal(message.actions[0].url, 'shortcuts://run-shortcut?name=R%C3%A9veils%20de%20demain');
+});
+
 test('un message ordinaire ne touche pas à la liste de raccourcis', () => {
   assert.equal(L.normalizePayload({ title: 'T', body: 'B' }).shortcuts, null);
   assert.equal(L.normalizePayload('pas du JSON').shortcuts, null);

@@ -62,6 +62,7 @@ struct TotemSettings: Codable, Equatable, Sendable {
     var admin = AdminSettings()
     var tv = TVSettings()
     var shortcuts = ShortcutSettings()
+    var wakeAlarms = WakeAlarmSettings()
     var style = StyleSettings()
     var demo = DemoSettings()
 
@@ -86,6 +87,7 @@ struct TotemSettings: Codable, Equatable, Sendable {
         admin = c.value(.admin, default: AdminSettings())
         tv = c.value(.tv, default: TVSettings())
         shortcuts = c.value(.shortcuts, default: ShortcutSettings())
+        wakeAlarms = c.value(.wakeAlarms, default: WakeAlarmSettings())
         style = c.value(.style, default: StyleSettings())
         demo = c.value(.demo, default: DemoSettings())
     }

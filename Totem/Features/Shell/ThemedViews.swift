@@ -58,6 +58,7 @@ enum BaseLayout {
             case .energy: EnergyDetailView()
             case .shopping: ShoppingScreen()
             case .fireplace: FireplaceView()
+            case .wakeAlarms: WakeAlarmsScreen()
             }
         }
     }

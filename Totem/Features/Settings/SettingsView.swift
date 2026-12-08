@@ -6,7 +6,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
     case admin
     case sharing
     case homeKit, tv
-    case supabase, notifications, iPhoneShortcuts, screens, guestMode, guestWifi, waze, style, demo, status, signing
+    case supabase, notifications, iPhoneShortcuts, wakeAlarms, screens, guestMode, guestWifi, waze, style, demo, status, signing
 
     var id: String { rawValue }
 
@@ -33,6 +33,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .supabase: "Supabase"
         case .notifications: "Notifications iPhone"
         case .iPhoneShortcuts: "Raccourcis iPhone"
+        case .wakeAlarms: "Réveils"
         case .screens: "Inactivité et Bonne nuit"
         case .guestMode: "Mode invité"
         case .guestWifi: "Wi-Fi invités"
@@ -67,6 +68,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .supabase: "externaldrive.connected.to.line.below"
         case .notifications: "bell.badge"
         case .iPhoneShortcuts: "square.2.layers.3d"
+        case .wakeAlarms: "alarm"
         case .screens: "moon.zzz"
         case .guestMode: "person.2"
         case .guestWifi: "wifi"
@@ -140,6 +142,7 @@ struct SettingsView: View {
         case .supabase: SupabaseSettingsView()
         case .notifications: PushSettingsView()
         case .iPhoneShortcuts: IPhoneShortcutsSettingsView()
+        case .wakeAlarms: WakeAlarmsSettingsView()
         case .screens: ScreensSettingsView()
         case .guestMode: GuestModeSettingsView()
         case .guestWifi: GuestWifiSettingsView()
