@@ -363,6 +363,37 @@ struct HomeGridFitTests {
         #expect(result.first == [0, 884])
     }
 
+    @Test func noMoreThanSevenCardsEvenWhenAnEighthWouldFit() {
+        // Matin ou soir : lampes, message, agenda et cinq demi-cartes qui coulent ; six places, sept cartes au plus.
+        let half: [CGFloat?] = [130, 130, 130]
+        let result = placement(hasWide: true) { _ in
+            HomeGridFit.Ideals(flow: Array(repeating: half, count: 5), main: [[70], [nil]])
+        }
+        let placed = 1 + result.main.columns.joined().count + result.flow.columns.joined().count
+        #expect(placed == HomeGridFit.maxCards)
+        #expect(result.flow.folded == [4])
+        // Sans lampes, une carte de plus coule.
+        let withoutLights = placement(hasWide: false) { _ in
+            HomeGridFit.Ideals(flow: Array(repeating: half, count: 6), main: [[70], [nil]])
+        }
+        #expect(withoutLights.flow.columns.joined().count == 5)
+        #expect(withoutLights.flow.folded == [5])
+    }
+
+    @Test func theLimitFoldsTheLastCardsButKeepsCardsDatedToday() {
+        let ideals = [[CGFloat?]](repeating: [100], count: 3)
+        let fit = HomeGridFit.fit(ideals: ideals, priority: [false, false, true], heights: [400], spacing: 16, limit: 2)
+        #expect(fit.columns[0].map(\.item) == [0, 2])
+        #expect(fit.folded == [1])
+    }
+
+    @Test func emptyCardsDoNotCountAgainstTheLimit() {
+        let ideals: [[CGFloat?]] = [[0], [100], [0], [100]]
+        let fit = HomeGridFit.fit(ideals: ideals, heights: [400], spacing: 16, limit: 2)
+        #expect(fit.columns[0].map(\.item) == [1, 3])
+        #expect(fit.folded.isEmpty)
+    }
+
     @Test func aCardWiderThanEveryColumnIsFolded() {
         // Le gabarit donne une hauteur infinie à une carte plus large que la colonne : elle cherche ailleurs.
         let ideals: [[CGFloat?]] = [[100, .infinity, .infinity], [.infinity, .infinity, .infinity]]
