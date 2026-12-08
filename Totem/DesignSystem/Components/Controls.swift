@@ -36,7 +36,7 @@ struct InfoPill: View {
         }
         .padding(.horizontal, 14)
         .frame(minWidth: 92, minHeight: 76, alignment: .leading)
-        .background(theme.colors.surface, in: .rect(cornerRadius: theme.shape.controlRadius))
+        .glass(RoundedRectangle(cornerRadius: theme.shape.controlRadius, style: .continuous), role: .control)
         .accessibilityElement(children: .combine)
     }
 }

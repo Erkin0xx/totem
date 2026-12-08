@@ -146,7 +146,7 @@ struct LampControlPanel: View {
         }
         .padding(theme.space.cardPadding)
         .frame(width: 400, alignment: .leading)
-        .background(theme.colors.surface)
+        .background(theme.colors.elevated)
     }
 
     private func header(_ light: Light) -> some View {

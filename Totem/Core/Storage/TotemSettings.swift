@@ -2,12 +2,15 @@ import Foundation
 
 struct StyleSettings: Codable, Equatable, Sendable {
     var themeId: String = "maison"
+    /// Repli en aplat translucide : coupe le flou et les ombres des cartes si l'iPad rame.
+    var flatGlass = false
 
     init() {}
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         themeId = c.value(.themeId, default: "maison")
+        flatGlass = c.value(.flatGlass, default: false)
     }
 }
 

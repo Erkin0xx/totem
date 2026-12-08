@@ -40,7 +40,7 @@ final class AppServices {
     @ObservationIgnored private var standby: StandbyMonitor?
     @ObservationIgnored private var isStarted = false
 
-    var theme: Theme { Theme.resolve(settings.value.style.themeId) }
+    var theme: Theme { Theme.resolve(settings.value.style) }
 
     init(environment: ServiceEnvironment) {
         self.environment = environment

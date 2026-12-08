@@ -265,7 +265,8 @@ private struct LampMarker: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            IconCircle(systemImage: light.symbolName, fill: fill, foreground: foreground, diameter: Self.diameter)
+            IconCircle(systemImage: light.symbolName, fill: fill, foreground: foreground, diameter: Self.diameter,
+                       glows: light.isOn && light.isReachable)
                 .overlay {
                     if isSelected || isPlacing {
                         Circle()
@@ -288,7 +289,7 @@ private struct LampMarker: View {
         .onLongPressGesture(minimumDuration: 0.45) { if !isPlacing { onLongPress() } }
         .popover(isPresented: $isPanelPresented, arrowEdge: .leading) {
             LampControlPanel(lightId: light.id)
-                .presentationBackground(theme.colors.surface)
+                .presentationBackground(theme.colors.elevated)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(light.accessibilitySummary)

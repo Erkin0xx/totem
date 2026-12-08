@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Bouton sur fond de surface (scènes, actions secondaires).
+/// Bouton secondaire en verre clair (scènes, actions secondaires). Aplat translucide, jamais de flou.
 struct SurfaceButtonStyle: ButtonStyle {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -13,17 +13,15 @@ struct SurfaceButtonStyle: ButtonStyle {
             .foregroundStyle(theme.colors.text)
             .padding(.horizontal, 18)
             .frame(minWidth: 96, minHeight: minHeight)
-            .background(
-                configuration.isPressed ? theme.colors.surface2 : (fill ?? theme.colors.surface),
-                in: .rect(cornerRadius: theme.shape.controlRadius)
-            )
+            .glass(RoundedRectangle(cornerRadius: theme.shape.controlRadius, style: .continuous),
+                   role: .control, fill: fill, isPressed: configuration.isPressed)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
             .contentShape(.rect(cornerRadius: theme.shape.controlRadius))
     }
 }
 
-/// Bouton principal : fond `primary`.
+/// Bouton principal : blanc plein, texte noir.
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var isEnabled
@@ -36,7 +34,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, 22)
             .frame(minWidth: 96, minHeight: minHeight)
             .background(theme.colors.primary.opacity(configuration.isPressed ? 0.85 : 1),
-                        in: .rect(cornerRadius: theme.shape.controlRadius))
+                        in: .rect(cornerRadius: theme.shape.controlRadius, style: .continuous))
             .opacity(isEnabled ? 1 : 0.4)
             .contentShape(.rect(cornerRadius: theme.shape.controlRadius))
     }
@@ -56,7 +54,7 @@ struct RoundIconButton: View {
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(theme.colors.textMuted)
                 .frame(width: diameter, height: diameter)
-                .background(theme.colors.surface, in: Circle())
+                .glass(Circle(), role: .control)
                 .frame(minWidth: theme.space.minTouch, minHeight: theme.space.minTouch)
                 .contentShape(Rectangle())
         }
@@ -65,20 +63,23 @@ struct RoundIconButton: View {
     }
 }
 
-/// Rond coloré avec icône (tuiles de lampe, pièces).
+/// Rond coloré avec icône (tuiles de lampe, pièces). `glows` ajoute le halo d'une lampe allumée.
 struct IconCircle: View {
     @Environment(\.theme) private var theme
     let systemImage: String
     var fill: Color
     var foreground: Color
     var diameter: CGFloat = 44
+    var glows = false
 
     var body: some View {
         Image(systemName: systemImage)
             .font(.system(size: diameter * 0.42, weight: .semibold))
             .foregroundStyle(foreground)
             .frame(width: diameter, height: diameter)
-            .background(fill, in: Circle())
+            .background {
+                Circle().fill(fill).halo(fill, isOn: glows)
+            }
     }
 }
 

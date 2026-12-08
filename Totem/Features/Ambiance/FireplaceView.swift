@@ -21,7 +21,7 @@ struct FireplaceView: View {
             .padding(.top, 20)
         }
         // Le feu se regarde le soir, quel que soit le style choisi.
-        .environment(\.theme, .maison)
+        .environment(\.theme, .base)
         .preferredColorScheme(.dark)
         .task { await session.begin() }
         .onDisappear {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Carte : fond `surface`, rayon 22, padding 20, ni bordure ni ombre.
+/// Carte en verre : flou d'arrière-plan, liseré clair en haut, ombre douce. Une carte dans une carte devient un aplat.
 struct Card<Content: View>: View {
     @Environment(\.theme) private var theme
     var padding: CGFloat?
@@ -10,7 +10,7 @@ struct Card<Content: View>: View {
         content
             .padding(padding ?? theme.space.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.colors.surface, in: .rect(cornerRadius: theme.shape.cardRadius))
+            .glass(RoundedRectangle(cornerRadius: theme.shape.cardRadius, style: .continuous))
     }
 }
 
@@ -133,7 +133,7 @@ struct Banner: View {
         .foregroundStyle(tint ?? theme.colors.warning)
         .padding(.horizontal, 16)
         .frame(height: 40)
-        .background(theme.colors.surface, in: Capsule())
+        .glass(Capsule(), role: .control, fill: theme.colors.elevated.opacity(0.92))
         .accessibilityElement(children: .combine)
     }
 }

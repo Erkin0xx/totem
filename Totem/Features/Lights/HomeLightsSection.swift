@@ -164,7 +164,8 @@ private struct RoomTile: View {
                 IconCircle(
                     systemImage: reachable ? (isOn ? "lightbulb.fill" : "lightbulb") : "lightbulb.slash",
                     fill: isOn ? (Color(hexString: tint) ?? theme.colors.primary) : theme.colors.tileOffIcon,
-                    foreground: isOn ? (tint.map { theme.ink(for: $0) } ?? theme.colors.primaryText) : theme.colors.tileOffText
+                    foreground: isOn ? (tint.map { theme.ink(for: $0) } ?? theme.colors.primaryText) : theme.colors.tileOffText,
+                    glows: isOn
                 )
                 .frame(width: 68, height: HomeLightsSection.tileHeight)
                 .contentShape(Rectangle())
