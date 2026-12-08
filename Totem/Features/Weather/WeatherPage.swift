@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 
 /// Page Météo, en pictos et en chiffres : maintenant (ciel, température, maximum et minimum), pluie dans l'heure,
@@ -8,12 +9,15 @@ struct WeatherPage: View {
     @Environment(\.theme) private var theme
     @State private var retryNote: String?
     @State private var tab = WeatherTab.initial
+    @State private var geocodedPlace: String?
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             let weather = services.weather
             let format = FrenchFormat(time: services.environment.time)
-            PageScaffold(title: "Météo", mode: weather.mode) {
+            let settings = services.settings.value.weather
+            let place = WeatherPlaceRules.label(placeName: settings.placeName, mode: weather.mode, geocoded: geocodedPlace)
+            PageScaffold(title: "Météo", mode: weather.mode, subtitle: place) {
                 trailing(weather: weather, now: context.date, format: format)
             } content: {
                 if tab == .radar {
@@ -52,6 +56,28 @@ struct WeatherPage: View {
         }
         .onChange(of: services.router.page) { _, page in
             if page != .weather { tab = .forecast }
+        }
+        .task(id: geocodingKey) { await geocodePlace() }
+    }
+
+    /// Le géocodage inverse ne sert que si aucun nom n'est saisi dans les Réglages, en mode réel.
+    private var geocodingKey: Coordinates? {
+        let settings = services.settings.value.weather
+        guard services.weather.mode == .live, settings.placeName.nonEmptyTrimmed == nil else { return nil }
+        return settings.coordinates
+    }
+
+    private func geocodePlace() async {
+        guard let coordinates = geocodingKey else { return }
+        let location = CLLocation(latitude: coordinates.latitude, longitude: coordinates.longitude)
+        do {
+            let marks = try await CLGeocoder().reverseGeocodeLocation(location, preferredLocale: Locale(identifier: "fr_FR"))
+            guard let mark = marks.first else { return }
+            geocodedPlace = WeatherPlaceRules.geocodedName(locality: mark.locality, subLocality: mark.subLocality,
+                                                           administrativeArea: mark.administrativeArea)
+        } catch is CancellationError {
+        } catch {
+            Log.weather.notice("Nom du lieu introuvable : \(error.localizedDescription, privacy: .public)")
         }
     }
 
