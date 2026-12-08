@@ -32,11 +32,16 @@ struct ServiceEnvironment: Sendable {
     }
 
     /// Paris ; en Debug, `-TotemTimeZone America/Los_Angeles` change l'heure murale, pour capturer de jour
-    /// comme de nuit dans le simulateur sans toucher à l'horloge du Mac. Sans effet en Release.
+    /// comme de nuit dans le simulateur sans toucher à l'horloge du Mac. À défaut, `-TotemMoment evening` place
+    /// l'heure murale à une heure réaliste du moment (`DemoWallClock`). Sans effet en Release.
     private static func launchTime() -> TimeContext {
         #if DEBUG
         if let identifier = UserDefaults.standard.string(forKey: "TotemTimeZone"),
            let zone = TimeZone(identifier: identifier) {
+            return TimeContext(timeZone: zone)
+        }
+        if let period = UserDefaults.standard.string(forKey: "TotemMoment").flatMap(DayPeriod.init(rawValue:)),
+           let zone = DemoWallClock.timeZone(for: period, at: Date()) {
             return TimeContext(timeZone: zone)
         }
         #endif
