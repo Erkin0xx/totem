@@ -1,46 +1,28 @@
 import SwiftUI
 
-/// Accueil : pièces à allumer ou éteindre d'un toucher, luminosité de la pièce choisie,
-/// scènes et « Tout éteindre ». Environ 608 x 300 pt.
+/// Accueil, emplacement large : pièces à allumer ou éteindre d'un toucher, luminosité de la pièce choisie,
+/// scènes et « Tout éteindre ». L'état se lit à la couleur des tuiles, pas à un texte.
 struct HomeLightsSection: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     @State private var selectedRoomId: Room.ID?
+    @State private var showsAllScenes = false
 
-    static let tileHeight: CGFloat = 64
-    static let gridSpacing: CGFloat = 10
+    static let tileHeight: CGFloat = 60
+    static let tileMinWidth: CGFloat = 150
+    static let tileSpacing: CGFloat = 10
+    static let controlHeight: CGFloat = 60
 
     var body: some View {
         let hue = services.hue
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "Lumières") {
-                status(hue)
-                DemoBadgeIfNeeded(mode: hue.mode)
-            }
-            if hue.connection == .notConfigured {
-                notConfigured
-            } else {
+        if hue.connection == .notConfigured {
+            HueNotPairedCard()
+        } else {
+            // Remplissage compact : deux rangées de tuiles de 60 pt tiennent entières dans 290 pt.
+            Card(padding: theme.space.cardPaddingCompact) {
                 content(hue)
             }
         }
-    }
-
-    @ViewBuilder
-    private func status(_ hue: any HueService) -> some View {
-        if let error = hue.lastError {
-            Text(error)
-                .font(TotemFont.status)
-                .foregroundStyle(theme.colors.warning)
-                .lineLimit(1)
-        } else if case .unreachable = hue.connection {
-            Label("Pont injoignable", systemImage: "exclamationmark.triangle.fill")
-                .font(TotemFont.status)
-                .foregroundStyle(theme.colors.warning)
-        }
-    }
-
-    private var notConfigured: some View {
-        HueNotPairedCard()
     }
 
     @ViewBuilder
@@ -50,73 +32,112 @@ struct HomeLightsSection: View {
         let scenes = HueSelection.homeScenes(hue.scenes, chosen: settings.homeSceneIds)
         let selected = HueSelection.pick(selectedRoomId, in: rooms) { hue.isRoomOn($0.id) }
 
-        roomGrid(hue, rooms: rooms, selected: selected)
-        if let selected {
-            RoomBrightnessRow(room: selected)
-        }
-        sceneRow(hue, scenes: scenes)
-    }
-
-    private func roomGrid(_ hue: any HueService, rooms: [Room], selected: Room?) -> some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: Self.gridSpacing), count: 3)
-        let rows = max(1, min(2, Int((Double(rooms.count) / 3).rounded(.up))))
-        let height = CGFloat(rows) * Self.tileHeight + CGFloat(rows - 1) * Self.gridSpacing
-        return ScrollView(.vertical) {
-            LazyVGrid(columns: columns, spacing: Self.gridSpacing) {
-                if rooms.isEmpty {
-                    ForEach(0..<3, id: \.self) { _ in Skeleton(height: Self.tileHeight) }
-                }
-                ForEach(rooms) { room in
-                    RoomTile(
-                        room: room,
-                        lights: hue.lights(in: room.id),
-                        isSelected: room.id == selected?.id,
-                        toggle: { toggle(room) },
-                        select: { selectedRoomId = room.id }
-                    )
-                }
+        VStack(alignment: .leading, spacing: theme.space.grid) {
+            roomGrid(hue, rooms: rooms, selected: selected)
+            if let problem = problem(hue) {
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .font(TotemFont.body)
+                    .foregroundStyle(theme.colors.warning)
+                    .lineLimit(1)
+                    .frame(height: 44)
+            } else if let selected {
+                RoomBrightnessRow(room: selected, mode: hue.mode)
             }
+            sceneRow(hue, scenes: scenes)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollIndicators(.hidden)
-        .frame(height: height)
     }
 
-    private func sceneRow(_ hue: any HueService, scenes: [HueScene]) -> some View {
-        let showRooms = Set(scenes.map(\.roomId)).count > 1
-        return HStack(spacing: 10) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 10) {
-                    ForEach(scenes) { scene in
-                        Button {
-                            Task { try? await services.hue.activateScene(scene.id) }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(scene.name)
-                                    .lineLimit(1)
-                                if showRooms, let room = scene.roomName {
-                                    Text(room)
-                                        .font(TotemFont.caption)
-                                        .foregroundStyle(theme.colors.textMuted)
-                                        .lineLimit(1)
-                                }
-                            }
-                        }
-                        .buttonStyle(SurfaceButtonStyle())
-                        .accessibilityLabel("Scène \(scene.name)\(scene.roomName.map { ", \($0)" } ?? "")")
+    private func problem(_ hue: any HueService) -> String? {
+        if let error = hue.lastError { return error }
+        if case .unreachable = hue.connection { return "Pont injoignable" }
+        return nil
+    }
+
+    /// Autant de rangées entières que la carte en laisse ; au-delà, la grille défile rangée par rangée.
+    private func roomGrid(_ hue: any HueService, rooms: [Room], selected: Room?) -> some View {
+        GeometryReader { proxy in
+            let count = rooms.isEmpty ? 3 : rooms.count
+            let grid = HomeLightsFit.tileGrid(count: count, width: proxy.size.width, height: proxy.size.height,
+                                              minWidth: Self.tileMinWidth, tileHeight: Self.tileHeight,
+                                              spacing: Self.tileSpacing)
+            let columns = Array(repeating: GridItem(.flexible(), spacing: Self.tileSpacing), count: grid.columns)
+            ScrollView(.vertical) {
+                LazyVGrid(columns: columns, spacing: Self.tileSpacing) {
+                    if rooms.isEmpty {
+                        ForEach(0..<3, id: \.self) { _ in Skeleton(height: Self.tileHeight) }
+                    }
+                    ForEach(rooms) { room in
+                        let lights = hue.lights(in: room.id)
+                        LampTile(
+                            name: room.name,
+                            state: Self.state(lights),
+                            colorHex: lights.first(where: { $0.isOn && $0.colorHex != nil })?.colorHex,
+                            brightness: HueSelection.roomBrightness(lights.filter(\.isOn)),
+                            isSelected: room.id == selected?.id,
+                            height: Self.tileHeight,
+                            toggle: { toggle(room) },
+                            select: { selectedRoomId = room.id }
+                        )
                     }
                 }
+                .scrollTargetLayout()
             }
+            .scrollTargetBehavior(.viewAligned)
             .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(.hidden)
+            .scrollIndicatorsFlash(onAppear: true)
+            .frame(height: grid.height, alignment: .top)
+        }
+        .frame(minHeight: Self.tileHeight, maxHeight: .infinity)
+    }
+
+    static func state(_ lights: [Light]) -> LampTileState {
+        guard lights.isEmpty || lights.contains(where: \.isReachable) else { return .unreachable }
+        let lit = lights.filter(\.isOn).count
+        if lit == 0 { return .off }
+        return lit == lights.count ? .on : .partial(lit: lit, total: lights.count)
+    }
+
+    /// Les scènes qui tiennent entières, puis « … » qui les propose toutes si certaines manquent.
+    private func sceneRow(_ hue: any HueService, scenes: [HueScene]) -> some View {
+        let showRooms = Set(scenes.map(\.roomId)).count > 1
+        return HStack(spacing: theme.space.grid) {
+            SceneRowLayout(spacing: theme.space.grid) {
+                ForEach(scenes) { scene in
+                    Button(scene.name) { activate(scene) }
+                        .lineLimit(1)
+                        .fixedSize()
+                        .buttonStyle(SurfaceButtonStyle(minHeight: Self.controlHeight))
+                        .accessibilityLabel(sceneLabel(scene, showRooms: showRooms))
+                }
+                Button { showsAllScenes = true } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .buttonStyle(SurfaceButtonStyle(minHeight: Self.controlHeight))
+                .accessibilityLabel("Toutes les scènes")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             Button("Tout éteindre") {
                 Task { try? await services.hue.allOff() }
             }
-            .buttonStyle(PrimaryButtonStyle())
+            .buttonStyle(PrimaryButtonStyle(minHeight: Self.controlHeight))
             .disabled(!hue.hasLightsToTurnOff)
             .accessibilityHint("Éteint toutes les lampes, sauf la prise du chargeur")
         }
-        .frame(height: 56)
+        .frame(height: Self.controlHeight)
+        .confirmationDialog("Scènes", isPresented: $showsAllScenes) {
+            ForEach(scenes) { scene in
+                Button(sceneLabel(scene, showRooms: showRooms)) { activate(scene) }
+            }
+        }
+        .onHomeReturn { showsAllScenes = false }
+    }
+
+    private func activate(_ scene: HueScene) {
+        Task { try? await services.hue.activateScene(scene.id) }
+    }
+
+    private func sceneLabel(_ scene: HueScene, showRooms: Bool) -> String {
+        "Scène \(scene.name)\(showRooms ? scene.roomName.map { ", \($0)" } ?? "" : "")"
     }
 
     private func toggle(_ room: Room) {
@@ -145,110 +166,64 @@ struct HueNotPairedCard: View {
     }
 }
 
-/// Tuile de pièce : la pastille de gauche bascule, le reste choisit la pièce du curseur.
-private struct RoomTile: View {
-    @Environment(\.theme) private var theme
-    let room: Room
-    let lights: [Light]
-    let isSelected: Bool
-    let toggle: () -> Void
-    let select: () -> Void
-
-    var body: some View {
-        let lit = lights.filter(\.isOn)
-        let isOn = !lit.isEmpty
-        let reachable = lights.isEmpty || lights.contains(where: \.isReachable)
-        let tint = lit.first(where: { $0.colorHex != nil })?.colorHex
-        HStack(spacing: 0) {
-            Button(action: toggle) {
-                IconCircle(
-                    systemImage: reachable ? (isOn ? "lightbulb.fill" : "lightbulb") : "lightbulb.slash",
-                    fill: isOn ? (Color(hexString: tint) ?? theme.colors.primary) : theme.colors.tileOffIcon,
-                    foreground: isOn ? (tint.map { theme.ink(for: $0) } ?? theme.colors.primaryText) : theme.colors.tileOffText
-                )
-                .frame(width: 68, height: HomeLightsSection.tileHeight)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(HuePressStyle())
-            .disabled(!reachable)
-            .accessibilityLabel("\(room.name), \(status(lit: lit, reachable: reachable).lowercased())")
-            .accessibilityHint(isOn ? "Toucher pour éteindre la pièce" : "Toucher pour allumer la pièce")
-
-            Button(action: select) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(room.name)
-                        .font(TotemFont.tileName)
-                        .foregroundStyle(isOn ? theme.colors.text : theme.colors.tileOffText)
-                        .lineLimit(1)
-                    Text(status(lit: lit, reachable: reachable))
-                        .font(TotemFont.status)
-                        .foregroundStyle(reachable ? (isOn ? theme.colors.textMuted : theme.colors.tileOffText) : theme.colors.warning)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .padding(.trailing, 10)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Régler la luminosité de \(room.name)")
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-        }
-        .frame(height: HomeLightsSection.tileHeight)
-        .background(isOn ? theme.colors.tileOn : theme.colors.tileOff, in: .rect(cornerRadius: theme.shape.cardRadius))
-        .overlay {
-            if isSelected {
-                RoundedRectangle(cornerRadius: theme.shape.cardRadius).strokeBorder(theme.colors.primary, lineWidth: 2)
-            }
-        }
-    }
-
-    private func status(lit: [Light], reachable: Bool) -> String {
-        guard reachable else { return "Injoignable" }
-        guard !lit.isEmpty else { return lights.isEmpty ? "Aucune lampe" : "Éteinte" }
-        let brightness = HueSelection.roomBrightness(lit).map { " · \($0) %" } ?? ""
-        return lit.count == lights.count ? "Allumée\(brightness)" : "\(lit.count) sur \(lights.count)\(brightness)"
-    }
-}
-
 /// Luminosité de la pièce choisie. Monter le curseur allume la pièce.
 private struct RoomBrightnessRow: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     let room: Room
+    var mode: ServiceMode = .live
 
     var body: some View {
         let lights = services.hue.lights(in: room.id)
         let brightness = HueSelection.roomBrightness(lights)
         let isOn = lights.contains(where: \.isOn)
-        HStack(spacing: 14) {
-            Text(room.name)
-                .font(TotemFont.bodyBold)
-                .foregroundStyle(theme.colors.text)
-                .lineLimit(1)
-                .frame(width: 120, alignment: .leading)
+        // Le nom de la pièce n'est pas répété : l'anneau de la tuile choisie suffit.
+        HStack(spacing: theme.space.grid) {
             ThrottledSlider(value: isOn ? (brightness ?? 100) : 1, range: 1...100, accessibilityLabel: "Luminosité de \(room.name)") { value in
                 let hue = services.hue
                 let id = room.id
                 Task { try? await hue.setRoom(id, LightPatch(on: true, brightness: value)) }
             }
             .disabled(brightness == nil)
-            Text(isOn ? "\(brightness ?? 100) %" : "Éteinte")
-                .font(TotemFont.bodyBold)
-                .monospacedDigit()
+            Text(isOn ? "\(brightness ?? 100)\u{202F}%" : "--")
+                .font(TotemFont.body.monospacedDigit())
                 .foregroundStyle(theme.colors.textMuted)
                 .frame(width: 64, alignment: .trailing)
+                .accessibilityHidden(true)
+            DemoBadgeIfNeeded(mode: mode)
         }
         .frame(height: 44)
     }
 }
 
-/// Appui : légère réduction, neutralisée si « Réduire les animations ».
-struct HuePressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+/// Rangée de scènes : celles qui tiennent entières, dans l'ordre ; la dernière vue (« … ») n'apparaît que s'il
+/// en manque. Les scènes qui ne tiennent pas sont posées hors de la carte, jamais coupées.
+private struct SceneRowLayout: Layout {
+    var spacing: CGFloat
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.9 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        return CGSize(width: proposal.width ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let more = subviews.last else { return }
+        let scenes = subviews.dropLast()
+        let widths = scenes.map { $0.sizeThatFits(.unspecified).width }
+        let moreWidth = more.sizeThatFits(.unspecified).width
+        let shown = HomeLightsFit.visibleScenes(widths: widths, available: bounds.width, spacing: spacing,
+                                                moreWidth: moreWidth)
+        var x = bounds.minX
+        let hidden = CGPoint(x: bounds.maxX + 10_000, y: bounds.minY)
+        for (offset, scene) in scenes.enumerated() {
+            if offset < shown {
+                scene.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading, proposal: .unspecified)
+                x += widths[offset] + spacing
+            } else {
+                scene.place(at: hidden, anchor: .topLeading, proposal: .unspecified)
+            }
+        }
+        more.place(at: shown < widths.count ? CGPoint(x: x, y: bounds.minY) : hidden, anchor: .topLeading,
+                   proposal: .unspecified)
     }
 }

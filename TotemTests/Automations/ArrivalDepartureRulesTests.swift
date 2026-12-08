@@ -90,10 +90,11 @@ struct ArrivalDepartureRulesTests {
         let settings = AutomationSettings()
         let byDay = ArrivalDepartureRules.reminderItems(now: now, settings: settings, weather: weather(daily: 70), nowcast: nil,
                                                         messages: [], time: paris)
-        #expect(byDay == ["Parapluie : pluie prévue (70\u{00A0}%)"])
+        // Sans prévision horaire, seule la probabilité du jour : le parapluie dès maintenant.
+        #expect(byDay == ["Parapluie : pluie dès maintenant"])
         let byHour = ArrivalDepartureRules.reminderItems(now: now, settings: settings, weather: weather(daily: 20, hourly: [10, 55]),
                                                          nowcast: nil, messages: [], time: paris)
-        #expect(byHour == ["Parapluie : pluie prévue (55\u{00A0}%)"])
+        #expect(byHour == ["Parapluie : pluie à 9:00"])
         let dry = ArrivalDepartureRules.reminderItems(now: now, settings: settings, weather: weather(daily: 40, hourly: [10, 20]),
                                                       nowcast: nil, messages: [], time: paris)
         #expect(dry.isEmpty)
@@ -108,7 +109,28 @@ struct ArrivalDepartureRulesTests {
         let items = ArrivalDepartureRules.reminderItems(now: now, settings: AutomationSettings(), weather: nil,
                                                         nowcast: RainNowcast(slots: slots, fetchedAt: now), messages: [],
                                                         time: paris)
-        #expect(items == ["Parapluie : pluie dans 30 min"])
+        #expect(items == ["Parapluie : pluie à 8:30"])
+    }
+
+    @Test func rainNoteGivesTheStartTime() {
+        let now = iso("2026-12-07T08:00:00+01:00")
+        // Heure en cours au-dessus du seuil : dès maintenant ; plus tard : le début de cette heure.
+        #expect(ArrivalDepartureRules.rainNote(now: now, threshold: 50, weather: weather(daily: 20, hourly: [60]),
+                                               nowcast: nil, time: paris) == now)
+        #expect(ArrivalDepartureRules.rainNote(now: now, threshold: 50, weather: weather(daily: 90, hourly: [10, 20, 70]),
+                                               nowcast: nil, time: paris) == iso("2026-12-07T10:00:00+01:00"))
+        // Prévision horaire sèche : la probabilité du jour ne suffit plus.
+        #expect(ArrivalDepartureRules.rainNote(now: now, threshold: 50, weather: weather(daily: 90, hourly: [10, 20]),
+                                               nowcast: nil, time: paris) == nil)
+        // Après 21 h, ou prévision horaire déjà passée : rien, même si le jour était pluvieux.
+        let late = iso("2026-12-07T21:30:00+01:00")
+        #expect(ArrivalDepartureRules.rainNote(now: late, threshold: 50, weather: weather(daily: 90, hourly: []),
+                                               nowcast: nil, time: paris) == nil)
+        let afterHours = iso("2026-12-07T12:00:00+01:00")
+        #expect(ArrivalDepartureRules.rainNote(now: afterHours, threshold: 50, weather: weather(daily: 90, hourly: [10, 20]),
+                                               nowcast: nil, time: paris) == nil)
+        let ongoing = RainNowcast(slots: [RainSlot(start: now, precipitationMm: 0.6)], fetchedAt: now)
+        #expect(ArrivalDepartureRules.rainNote(now: now, threshold: 50, weather: nil, nowcast: ongoing, time: paris) == now)
     }
 
     @Test func messagesOfTheDayFollowTheUmbrella() {

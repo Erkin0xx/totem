@@ -16,12 +16,12 @@ struct SportPage: View {
                                                                      games: sport.data.rugbyGames),
                                       now: now, format: format)
                     HStack(alignment: .top, spacing: theme.space.column) {
-                        ScrollView(.vertical) {
+                        FlatGlassScrollView {
                             F1Column(sport: sport, now: now, format: format)
                                 .padding(.bottom, 8)
                         }
                         .scrollIndicators(.hidden)
-                        ScrollView(.vertical) {
+                        FlatGlassScrollView {
                             RugbyColumn(sport: sport, now: now, format: format)
                                 .padding(.bottom, 8)
                         }

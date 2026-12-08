@@ -1,20 +1,45 @@
 import SwiftUI
 
-/// Carte : fond `surface`, rayon 22, padding 20, ni bordure ni ombre.
+extension EnvironmentValues {
+    /// Vrai dans une grille qui fixe la hauteur des cartes (accueil) : la carte remplit son emplacement.
+    @Entry var cardFillsHeight = false
+}
+
+/// Carte en verre : flou d'arrière-plan, liseré clair en haut, ombre douce. Une carte dans une carte devient un aplat.
+/// Rayon 28 ; padding 20 pour une carte pleine, 16 pour une demi-carte.
 struct Card<Content: View>: View {
     @Environment(\.theme) private var theme
+    @Environment(\.cardFillsHeight) private var fillsHeight
     var padding: CGFloat?
+    /// Position du contenu quand la carte est plus haute que lui ; `.leading` centre une demi-carte.
+    var alignment: Alignment = .topLeading
     @ViewBuilder var content: Content
 
     var body: some View {
         content
             .padding(padding ?? theme.space.cardPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.colors.surface, in: .rect(cornerRadius: theme.shape.cardRadius))
+            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: alignment)
+            .glass(RoundedRectangle(cornerRadius: theme.shape.cardRadius, style: .continuous))
     }
 }
 
-/// Titre de section : 20 bold, badge et statut à droite.
+/// Carte cliquable : le voile de pression couvre toute la carte.
+struct CardButtonStyle: ButtonStyle {
+    @Environment(\.theme) private var theme
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: theme.shape.cardRadius, style: .continuous)
+        configuration.label
+            .overlay {
+                if configuration.isPressed {
+                    shape.fill(theme.materials.pressedVeil).allowsHitTesting(false)
+                }
+            }
+            .contentShape(shape)
+    }
+}
+
+/// Titre de section : 22 semibold, badge et statut à droite.
 struct SectionTitle<Trailing: View>: View {
     @Environment(\.theme) private var theme
     let title: String
@@ -23,8 +48,7 @@ struct SectionTitle<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(title)
-                .font(TotemFont.sectionTitle)
-                .tracking(-0.5)
+                .font(TotemFont.title)
                 .foregroundStyle(theme.colors.text)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
@@ -41,7 +65,7 @@ extension SectionTitle where Trailing == EmptyView {
     }
 }
 
-/// Légende de carte : 13 semibold majuscules, atténuée.
+/// Légende de carte : 13 semibold, texte secondaire. Plus de capitales espacées : le picto tient lieu de titre.
 struct CardLabel: View {
     @Environment(\.theme) private var theme
     let text: String
@@ -51,9 +75,8 @@ struct CardLabel: View {
     }
 
     var body: some View {
-        Text(text.uppercased())
-            .font(TotemFont.captionBold)
-            .tracking(0.33)
+        Text(text)
+            .font(TotemFont.caption)
             .foregroundStyle(theme.colors.textMuted)
     }
 }
@@ -64,11 +87,11 @@ struct DemoBadge: View {
 
     var body: some View {
         Text("DÉMO")
-            .font(TotemFont.badge)
-            .foregroundStyle(theme.colors.warning)
+            .font(TotemFont.caption)
+            .foregroundStyle(theme.colors.textTertiary)
             .padding(.horizontal, 8)
-            .frame(height: 20)
-            .overlay(Capsule().strokeBorder(theme.colors.warning.opacity(0.5), lineWidth: 1))
+            .frame(height: 22)
+            .overlay(Capsule().strokeBorder(theme.colors.textTertiary, lineWidth: 1))
             .accessibilityLabel("Données de démonstration")
     }
 }
@@ -133,7 +156,7 @@ struct Banner: View {
         .foregroundStyle(tint ?? theme.colors.warning)
         .padding(.horizontal, 16)
         .frame(height: 40)
-        .background(theme.colors.surface, in: Capsule())
+        .glass(Capsule(), role: .control, fill: theme.colors.elevated.opacity(0.92))
         .accessibilityElement(children: .combine)
     }
 }

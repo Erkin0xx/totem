@@ -1,0 +1,143 @@
+import SwiftUI
+
+/// État d'une tuile de lampe (une pièce ou une lampe).
+enum LampTileState: Hashable, Sendable {
+    case on
+    /// Une partie des lampes allumées.
+    case partial(lit: Int, total: Int)
+    case off
+    case unreachable
+
+    var isLit: Bool {
+        switch self {
+        case .on, .partial: true
+        case .off, .unreachable: false
+        }
+    }
+}
+
+/// Tuile de lampe : l'état se lit à la couleur. Allumée, le fond prend la couleur réelle de la lampe à 22 %
+/// (au-delà, le texte blanc perd son contraste sur les jaunes pâles), bordure à 45 %, rond plein avec halo.
+/// Le rond à gauche allume ou éteint ; le reste choisit la tuile (curseur de luminosité).
+struct LampTile: View {
+    /// Couleur d'une lampe blanche sans couleur (ambiance blanche).
+    static let warmWhiteHex = "#FFF1DC"
+
+    @Environment(\.theme) private var theme
+    let name: String
+    let state: LampTileState
+    /// `#RRGGBB` de la lampe ; nil : blanc chaud.
+    var colorHex: String?
+    var brightness: Int?
+    var isSelected = false
+    var height: CGFloat = 64
+    let toggle: () -> Void
+    let select: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: theme.shape.controlRadius, style: .continuous)
+        let hex = colorHex ?? Self.warmWhiteHex
+        let tint = Color(hexString: hex) ?? Color(hex: 0xFFF1DC)
+        HStack(spacing: 0) {
+            Button(action: toggle) {
+                IconCircle(systemImage: symbol, fill: state.isLit ? tint : theme.materials.control,
+                           foreground: iconColor(hex: hex), diameter: 40, glows: state.isLit)
+                    .frame(width: height, height: height)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(TileVeilStyle())
+            .disabled(state == .unreachable)
+            .accessibilityLabel("\(name), \(spokenState)")
+            .accessibilityHint(state.isLit ? "Toucher pour éteindre" : "Toucher pour allumer")
+
+            Button(action: select) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name)
+                        .font(TotemFont.body)
+                        .foregroundStyle(state.isLit ? theme.colors.text : theme.colors.textMuted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    detail
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .padding(.trailing, theme.space.grid)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(TileVeilStyle())
+            .accessibilityLabel("Régler la luminosité de \(name)")
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+        }
+        .frame(height: height)
+        .background(state.isLit ? tint.opacity(0.22) : Color.white.opacity(0.04))
+        .clipShape(shape)
+        .overlay {
+            if isSelected {
+                shape.strokeBorder(theme.colors.primary, lineWidth: 2)
+            } else {
+                shape.strokeBorder(state.isLit ? tint.opacity(0.45) : Color.white.opacity(0.06), lineWidth: 1)
+            }
+        }
+    }
+
+    private var symbol: String {
+        switch state {
+        case .on, .partial: "lightbulb.fill"
+        case .off: "lightbulb"
+        case .unreachable: "lightbulb.slash"
+        }
+    }
+
+    private func iconColor(hex: String) -> Color {
+        switch state {
+        case .on, .partial: theme.ink(for: hex)
+        case .off: theme.colors.textTertiary
+        case .unreachable: theme.colors.warning
+        }
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch state {
+        case .on:
+            if let brightness {
+                Text("\(brightness)\u{202F}%")
+                    .font(TotemFont.caption.monospacedDigit())
+                    .foregroundStyle(theme.colors.text)
+            }
+        case .partial(let lit, let total):
+            if total <= 4 {
+                HStack(spacing: 4) {
+                    ForEach(0..<total, id: \.self) { index in
+                        Circle()
+                            .fill(Color.white.opacity(index < lit ? 1 : 0.3))
+                            .frame(width: 6, height: 6)
+                    }
+                }
+                .frame(height: 16)
+            } else {
+                Text("\(lit)/\(total)")
+                    .font(TotemFont.caption.monospacedDigit())
+                    .foregroundStyle(theme.colors.text)
+            }
+        case .off, .unreachable:
+            EmptyView()
+        }
+    }
+
+    private var spokenState: String {
+        switch state {
+        case .on: brightness.map { "allumée à \($0) %" } ?? "allumée"
+        case .partial(let lit, let total): "\(lit) lampes allumées sur \(total)"
+        case .off: "éteinte"
+        case .unreachable: "injoignable"
+        }
+    }
+}
+
+/// Pression d'une zone de tuile : voile blanc à 8 %, instantané.
+private struct TileVeilStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? Color.white.opacity(0.08) : Color.clear)
+    }
+}

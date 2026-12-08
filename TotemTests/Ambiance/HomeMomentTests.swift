@@ -187,34 +187,99 @@ struct HomeLayoutRulesTests {
     }
 }
 
-struct HomeColumnFitTests {
-    @Test func everythingFitsInOrder() {
-        let heights = HomeColumnFit.heights(ideals: [100, 200, nil], available: 600, spacing: 10)
-        #expect(heights == [100, 200, 280])
+struct HomeGridFitTests {
+    typealias Slot = HomeGridFit.Slot
+
+    @Test func cardsFlowInOrderAndStretchToFillTheirColumn() {
+        // Trois colonnes de 290 : deux demi-cartes dans la première, une carte pleine dans la deuxième.
+        let ideals: [[CGFloat?]] = [[100, 100, 100], [120, 120, 120], [250, 250, 250]]
+        let columns = HomeGridFit.columns(ideals: ideals, columnCount: 3, height: 290, spacing: 16)
+        #expect(columns[0] == [Slot(item: 0, y: 0, height: 127), Slot(item: 1, y: 143, height: 147)])
+        #expect(columns[1] == [Slot(item: 2, y: 0, height: 290)])
+        #expect(columns[2].isEmpty)
     }
 
-    @Test func aCardThatDoesNotFitIsFoldedAndSmallerOnesStillShow() {
-        let heights = HomeColumnFit.heights(ideals: [300, 250, 80], available: 420, spacing: 16)
-        #expect(heights == [300, 0, 80])
+    @Test func emptyCardsTakeNoPlace() {
+        let ideals: [[CGFloat?]] = [[0, 0, 0], [100, 100, 100], [0, 0, 0]]
+        let columns = HomeGridFit.columns(ideals: ideals, columnCount: 3, height: 290, spacing: 16)
+        #expect(columns[0] == [Slot(item: 1, y: 0, height: 290)])
+        #expect(columns[1].isEmpty && columns[2].isEmpty)
     }
 
-    @Test func flexibleCardNeedsItsMinimum() {
-        let folded = HomeColumnFit.heights(ideals: [110, 50, 300, nil], available: 560, spacing: 18)
-        #expect(folded == [110, 50, 300, 0])
-        let shown = HomeColumnFit.heights(ideals: [110, nil, 300], available: 712, spacing: 18)
-        #expect(abs(shown[1] - CGFloat(712 - 110 - 300 - 36)) < 0.01)
+    @Test func aCardTooTallForAnEmptyColumnIsFoldedAndTheNextOneTakesThePlace() {
+        let ideals: [[CGFloat?]] = [[400, 400, 400], [80, 80, 80]]
+        let columns = HomeGridFit.columns(ideals: ideals, columnCount: 3, height: 290, spacing: 16)
+        #expect(columns[0] == [Slot(item: 1, y: 0, height: 290)])
     }
 
-    @Test func emptyCardsTakeNoSpacing() {
-        let heights = HomeColumnFit.heights(ideals: [44, 0, 200, 0, 100], available: 400, spacing: 16)
-        #expect(heights == [44, 0, 200, 0, 100])
-        #expect(heights.reduce(0, +) + 2 * 16 <= 400)
+    @Test func whatNoLongerFitsIsFoldedNeverCut() {
+        let ideals = [[CGFloat?]](repeating: [200, 200, 200], count: 5)
+        let columns = HomeGridFit.columns(ideals: ideals, columnCount: 3, height: 290, spacing: 16)
+        #expect(columns.map { $0.map(\.item) } == [[0], [1], [2]])
+        for column in columns {
+            #expect(column.reduce(0) { $0 + $1.height } + CGFloat(max(0, column.count - 1)) * 16 <= 290.5)
+        }
     }
 
-    @Test func totalNeverExceedsTheScreen() {
-        let ideals: [CGFloat?] = [110, 52, nil, 300, 120, 90, 240]
-        let heights = HomeColumnFit.heights(ideals: ideals, available: 712, spacing: 18)
-        let shown = heights.filter { $0 > 0 }
-        #expect(shown.reduce(0, +) + CGFloat(shown.count - 1) * 18 <= 712.5)
+    @Test func theIdealIsReadAtTheWidthOfTheTargetColumn() {
+        // Plus étroite dans la colonne 1, la carte y est trop haute et part dans la colonne 2.
+        let ideals: [[CGFloat?]] = [[150, 150, 150], [200, 120, 120]]
+        let columns = HomeGridFit.columns(ideals: ideals, columnCount: 3, height: 290, spacing: 16)
+        #expect(columns[0].map(\.item) == [0])
+        #expect(columns[1] == [Slot(item: 1, y: 0, height: 290)])
+    }
+
+    @Test func theFlexibleCardTakesTheRestOfItsColumn() {
+        let ideals: [[CGFloat?]] = [[52], [nil]]
+        let column = HomeGridFit.columns(ideals: ideals, columnCount: 1, height: 290, spacing: 16)[0]
+        #expect(column == [Slot(item: 0, y: 0, height: 52), Slot(item: 1, y: 68, height: 222)])
+        let folded = HomeGridFit.columns(ideals: [[200], [nil]], columnCount: 1, height: 290, spacing: 16)[0]
+        #expect(folded.map(\.item) == [0])
+    }
+
+    @Test func aCardGoesToTheFirstColumnWhereItFitsInsteadOfClosingTheColumn() {
+        // Matin : le Soleil (130) laisse 144 pt ; la musique (250) passe à côté, les anniversaires (140) remontent.
+        let ideals: [[CGFloat?]] = [[130, 130, 130], [250, 250, 250], [140, 140, 140]]
+        let fit = HomeGridFit.fit(ideals: ideals, heights: [290, 290, 290], spacing: 16)
+        #expect(fit.columns[0].map(\.item) == [0, 2])
+        #expect(fit.columns[1].map(\.item) == [1])
+        #expect(fit.folded.isEmpty)
+    }
+
+    @Test func aHalfCardIsNotStretchedWhileAnotherCanTakeThePlace() {
+        let ideals: [[CGFloat?]] = [[130, 130, 130], [300, 300, 300], [100, 100, 100]]
+        let fit = HomeGridFit.fit(ideals: ideals, heights: [290, 290, 290], spacing: 16)
+        #expect(fit.columns[0].map(\.item) == [0, 2])
+        #expect(fit.folded == [1])
+    }
+
+    @Test func cardsDatedTodayArePlacedFirstAndKeepTheirOrderInTheColumn() {
+        // Trois cartes de 200 pour deux colonnes : sans priorité, la troisième est repliée ; datée du jour, elle passe.
+        let ideals = [[CGFloat?]](repeating: [200, 200], count: 3)
+        let plain = HomeGridFit.fit(ideals: ideals, heights: [290, 290], spacing: 16)
+        #expect(plain.folded == [2])
+        let dated = HomeGridFit.fit(ideals: ideals, priority: [false, false, true], heights: [290, 290], spacing: 16)
+        #expect(dated.columns.map { $0.map(\.item) } == [[2], [0]])
+        #expect(dated.folded == [1])
+
+        let small: [[CGFloat?]] = [[100], [100], [60]]
+        let ordered = HomeGridFit.fit(ideals: small, priority: [false, false, true], heights: [300], spacing: 16)
+        #expect(ordered.columns[0].map(\.item) == [0, 1, 2])
+    }
+
+    @Test func foldedCardsAreListedButEmptyOnesAreNot() {
+        let ideals: [[CGFloat?]] = [[0, 0], [400, 400], [100, 100]]
+        let fit = HomeGridFit.fit(ideals: ideals, heights: [290, 0], spacing: 16)
+        #expect(fit.folded == [1])
+        #expect(fit.columns[0].map(\.item) == [2])
+        #expect(fit.columns[1].isEmpty)
+    }
+
+    @Test func anUnusedColumnGivesItsWidthToTheOthers() {
+        #expect(HomeGridFit.widths(total: 968, fractions: [1.35, 1], used: [true, true], spacing: 16)
+                .map { ($0 * 10).rounded() / 10 } == [546.9, 405.1])
+        #expect(HomeGridFit.widths(total: 968, fractions: [1.35, 1], used: [true, false], spacing: 16) == [968, 0])
+        #expect(HomeGridFit.widths(total: 968, fractions: [1, 1, 1], used: [true, false, true], spacing: 16) == [476, 0, 476])
+        #expect(HomeGridFit.widths(total: 968, fractions: [1, 1, 1], used: [false, false, false], spacing: 16) == [0, 0, 0])
     }
 }

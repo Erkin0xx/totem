@@ -1,101 +1,187 @@
 import SwiftUI
 
-/// Carte du matin, colonne de droite : le temps de la journée, le parapluie s'il faut, l'heure du coucher.
-struct HomeTodayCard: View {
+/// Carte Soleil de l'accueil (demi-carte) : l'arc du jour, et un seul complément.
+/// Le matin, le parapluie et l'heure de début s'il va pleuvoir ; le soir, de trois heures avant le coucher à une
+/// demi-heure après, une étincelle si le ciel promet un beau coucher. Le reste est sur la page Météo.
+struct HomeSunCard: View {
+    enum Variant {
+        case morning, evening
+    }
+
+    static let eveningLeadTime: TimeInterval = 3 * 3600
+
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    let variant: Variant
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let weather = services.weather
             let time = services.environment.time
-            if let snapshot = weather.snapshot, let today = snapshot.daily.first(where: { time.isSameDay($0.date, context.date) }) {
+            let snapshot = services.weather.snapshot
+            if let snapshot, let today = snapshot.daily.first(where: { time.isSameDay($0.date, context.date) }),
+               let sunrise = today.sunrise, let sunset = today.sunset, isVisible(snapshot, now: context.date) {
                 let format = FrenchFormat(time: time)
-                let rain = ArrivalDepartureRules.rainNote(now: context.date,
-                                                          threshold: services.settings.value.automations.rainThresholdPercent,
-                                                          weather: snapshot, nowcast: weather.nowcast, time: time)
                 Button { services.router.show(.weather) } label: {
-                    Card(padding: 16) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                CardLabel("Aujourd'hui")
-                                Spacer(minLength: 8)
-                                if let sunset = today.sunset {
-                                    Label(format.clock(sunset), systemImage: "sunset.fill")
-                                        .font(TotemFont.captionBold)
-                                        .foregroundStyle(theme.colors.textMuted)
-                                        .accessibilityLabel("Coucher du soleil à \(format.clock(sunset))")
-                                }
-                            }
-                            HStack(spacing: 12) {
-                                Image(systemName: WeatherCode.symbol(today.weatherCode, isDay: true))
-                                    .symbolRenderingMode(.multicolor)
-                                    .font(.system(size: 30))
-                                    .frame(width: 40)
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text("\(format.temperature(today.minC)) à \(format.temperature(today.maxC))")
-                                        .font(TotemFont.sectionTitle.monospacedDigit())
-                                        .foregroundStyle(theme.colors.text)
-                                    Text(WeatherCode.label(today.weatherCode))
-                                        .font(TotemFont.status)
-                                        .foregroundStyle(theme.colors.textMuted)
-                                }
-                            }
-                            Label(rain.map { "Parapluie : \($0)" } ?? "Pas de pluie annoncée",
-                                  systemImage: rain == nil ? "checkmark.circle" : "umbrella.fill")
-                                .font(TotemFont.bodyBold)
-                                .foregroundStyle(rain == nil ? theme.colors.textMuted : theme.colors.accent)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
+                    Card(padding: theme.space.cardPaddingCompact, alignment: .leading) {
+                        HStack(alignment: .center, spacing: theme.space.gutter) {
+                            SunArcView(sunrise: sunrise, sunset: sunset, now: context.date, format: format,
+                                       emphasizesSunset: variant == .evening)
+                            Spacer(minLength: 0)
+                            complement(snapshot, now: context.date, format: format)
                         }
                     }
                 }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
+                .buttonStyle(CardButtonStyle())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spoken(snapshot, sunrise: sunrise, sunset: sunset, now: context.date, format: format))
                 .accessibilityHint("Ouvre la page Météo")
             }
         }
     }
+
+    private func isVisible(_ snapshot: WeatherSnapshot, now: Date) -> Bool {
+        switch variant {
+        case .morning:
+            return true
+        case .evening:
+            guard let sky = snapshot.sunsetSky else { return false }
+            return now >= sky.sunset.addingTimeInterval(-Self.eveningLeadTime)
+                && now < sky.sunset.addingTimeInterval(SunsetSkyRules.afterglow)
+        }
+    }
+
+    /// Pluie de la journée ; rien si la pastille de l'en-tête annonce déjà la pluie dans l'heure.
+    private func rainStart(_ snapshot: WeatherSnapshot, now: Date) -> Date? {
+        guard variant == .morning, RainOutlook.evaluate(services.weather.nowcast, now: now) == nil else { return nil }
+        return ArrivalDepartureRules.rainNote(now: now, threshold: services.settings.value.automations.rainThresholdPercent,
+                                              weather: snapshot, nowcast: services.weather.nowcast,
+                                              time: services.environment.time)
+    }
+
+    /// Prochain lever, seulement quand le soleil est couché (nuit ou matin d'hiver avant le lever).
+    private func nightSunrise(_ snapshot: WeatherSnapshot, now: Date) -> Date? {
+        let time = services.environment.time
+        let today = snapshot.daily.first { time.isSameDay($0.date, now) }
+        guard SunArcRules.progress(now: now, sunrise: today?.sunrise, sunset: today?.sunset) == nil else { return nil }
+        return SunArcRules.nextSunrise(now: now, sunrises: snapshot.daily.compactMap(\.sunrise))
+    }
+
+    @ViewBuilder
+    private func complement(_ snapshot: WeatherSnapshot, now: Date, format: FrenchFormat) -> some View {
+        if let start = rainStart(snapshot, now: now) {
+            HStack(spacing: theme.space.iconGap) {
+                Image(systemName: "umbrella.fill")
+                    .font(.system(size: 28, weight: .semibold))
+                Text(start > now ? format.clock(start) : "maintenant")
+                    .font(start > now ? TotemFont.value : TotemFont.body)
+                    .tracking(start > now ? theme.typography.valueTracking : 0)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(theme.colors.text)
+        } else if let sunrise = nightSunrise(snapshot, now: now) {
+            // Soleil couché : l'arc seul resterait vide ; l'heure du prochain lever se lit de loin.
+            HStack(spacing: theme.space.iconGap) {
+                Image(systemName: "sunrise.fill")
+                    .font(.system(size: 28, weight: .semibold))
+                    .symbolRenderingMode(.multicolor)
+                Text(format.clock(sunrise))
+                    .font(TotemFont.value)
+                    .tracking(theme.typography.valueTracking)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(theme.colors.text)
+        } else if variant == .evening, let sky = snapshot.sunsetSky, sky.quality >= .nice {
+            Image(systemName: "sparkles")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(theme.colors.text)
+        }
+    }
+
+    private func spoken(_ snapshot: WeatherSnapshot, sunrise: Date, sunset: Date, now: Date, format: FrenchFormat) -> String {
+        var parts = ["Lever à \(format.clock(sunrise))", "coucher à \(format.clock(sunset))"]
+        if let start = rainStart(snapshot, now: now) {
+            parts.append(start > now ? "pluie à \(format.clock(start))" : "pluie dès maintenant")
+        }
+        if let next = nightSunrise(snapshot, now: now), next != sunrise {
+            parts.append("prochain lever à \(format.clock(next))")
+        }
+        if variant == .evening, let sky = snapshot.sunsetSky {
+            parts.append(sky.quality.headline.lowercased())
+        }
+        return parts.joined(separator: ", ")
+    }
 }
 
-/// Ciel du soir sur l'accueil, de trois heures avant le coucher à une demi-heure après.
-struct HomeSunsetCard: View {
-    static let leadTime: TimeInterval = 3 * 3600
+/// Arc du soleil : demi-ellipse du lever au coucher, partie parcourue en blanc, soleil à sa place.
+/// La nuit, l'arc est en pointillé et sans soleil. Redessiné une fois par minute, sans animation.
+struct SunArcView: View {
+    static let size = CGSize(width: 200, height: 56)
+    static var sunDiameter: CGFloat { SunArcShape.sunDiameter }
 
-    @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    let sunrise: Date
+    let sunset: Date
+    let now: Date
+    let format: FrenchFormat
+    var emphasizesSunset = false
 
     var body: some View {
-        TimelineView(.everyMinute) { context in
-            if let sky = services.weather.snapshot?.sunsetSky,
-               context.date >= sky.sunset.addingTimeInterval(-Self.leadTime),
-               context.date < sky.sunset.addingTimeInterval(SunsetSkyRules.afterglow) {
-                let format = FrenchFormat(time: services.environment.time)
-                Card(padding: 16) {
-                    HStack(spacing: 14) {
-                        Image(systemName: "sunset.fill")
-                            .symbolRenderingMode(.multicolor)
-                            .font(.system(size: 28))
-                            .frame(width: 40)
-                        VStack(alignment: .leading, spacing: 3) {
-                            CardLabel(context.date < sky.sunset ? "Ciel du soir, coucher à \(format.clock(sky.sunset))"
-                                                                : "Ciel du soir, couché à \(format.clock(sky.sunset))")
-                            Text(sky.quality.headline)
-                                .font(TotemFont.tileName)
-                                .foregroundStyle(theme.colors.text)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                            Text(sky.detail)
-                                .font(TotemFont.status)
-                                .foregroundStyle(theme.colors.textMuted)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        }
-                    }
+        let progress = SunArcRules.progress(now: now, sunrise: sunrise, sunset: sunset)
+        VStack(spacing: 4) {
+            ZStack(alignment: .topLeading) {
+                Rectangle()
+                    .fill(theme.colors.separator)
+                    .frame(height: 1)
+                    .offset(y: Self.size.height - 1)
+                SunArcShape(to: 1)
+                    .stroke(Color.white.opacity(0.20),
+                            style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: progress == nil ? [4, 4] : []))
+                if let progress {
+                    SunArcShape(to: progress)
+                        .stroke(theme.colors.text, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    let point = SunArcShape.point(progress, in: Self.size)
+                    Circle()
+                        .fill(theme.colors.text)
+                        .frame(width: Self.sunDiameter, height: Self.sunDiameter)
+                        .shadow(color: .white.opacity(0.5), radius: 6)
+                        .offset(x: point.x - Self.sunDiameter / 2, y: point.y - Self.sunDiameter / 2)
                 }
-                .accessibilityElement(children: .combine)
             }
+            .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+            HStack {
+                Text(format.clock(sunrise))
+                    .foregroundStyle(theme.colors.textTertiary)
+                Spacer(minLength: 8)
+                Text(format.clock(sunset))
+                    .foregroundStyle(emphasizesSunset ? theme.colors.text : theme.colors.textTertiary)
+            }
+            .font(TotemFont.caption.monospacedDigit())
+            .frame(width: Self.size.width)
         }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Demi-ellipse posée sur l'horizon, du lever jusqu'à la fraction `to`. Marge de la moitié du soleil sur les bords.
+struct SunArcShape: Shape {
+    static let sunDiameter: CGFloat = 12
+    var to: Double
+
+    static func point(_ progress: Double, in size: CGSize) -> CGPoint {
+        let inset = sunDiameter / 2
+        let unit = SunArcRules.point(progress: progress)
+        return CGPoint(x: inset + unit.x * (size.width - 2 * inset),
+                       y: size.height - unit.y * (size.height - inset))
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let steps = max(1, Int((48 * min(1, max(0, to))).rounded(.up)))
+        for step in 0...steps {
+            let point = Self.point(to * Double(step) / Double(steps), in: rect.size)
+            if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        return path
     }
 }
 

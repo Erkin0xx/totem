@@ -1,43 +1,74 @@
 import SwiftUI
 
-/// Pilule d'en-tête : légende, grande valeur, détail.
+/// Pastille d'en-tête, en verre : un picto, une valeur lisible à 3 m, un complément. 64 pt de haut, rayon 22.
+/// Plus de légende : le picto dit de quoi il s'agit (`caption` ne sert qu'à VoiceOver).
 struct InfoPill: View {
     @Environment(\.theme) private var theme
-    let caption: String
+    var caption: String?
     let value: String
+    /// Complément sur une ligne, en texte secondaire.
     var detail: String?
     var systemImage: String?
     var valueTint: Color?
+    /// Teinte du picto ; nil : couleurs du symbole (météo).
+    var symbolTint: Color?
+    /// Complément sur deux lignes : maximum au-dessus, minimum dessous.
+    var range: (high: String, low: String)?
+    /// Picto après la valeur (hors ligne).
+    var trailingSymbol: String?
+    /// Valeur en `corps` plutôt qu'en `valeur` (« maintenant »).
+    var compactValue = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(caption)
-                .font(TotemFont.captionBold)
-                .foregroundStyle(theme.colors.textMuted)
-                .lineLimit(1)
-            HStack(spacing: 6) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .symbolRenderingMode(.multicolor)
-                        .font(.system(size: 20))
-                }
+        HStack(spacing: 0) {
+            if let systemImage {
+                symbol(systemImage)
+                    .padding(.trailing, value.isEmpty ? 0 : theme.space.iconGap)
+            }
+            if !value.isEmpty {
                 Text(value)
-                    .font(TotemFont.pillValue)
+                    .font(compactValue ? TotemFont.body : TotemFont.value)
+                    .tracking(compactValue ? 0 : theme.typography.valueTracking)
                     .foregroundStyle(valueTint ?? theme.colors.text)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
             }
-            if let detail {
+            if let trailingSymbol {
+                Image(systemName: trailingSymbol)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(theme.colors.textTertiary)
+                    .padding(.leading, theme.space.iconGap)
+            }
+            if let range {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(range.high).foregroundStyle(theme.colors.text)
+                    Text(range.low).foregroundStyle(theme.colors.textMuted)
+                }
+                .font(TotemFont.body.monospacedDigit())
+                .lineLimit(1)
+                .padding(.leading, theme.space.grid)
+            } else if let detail {
                 Text(detail)
-                    .font(TotemFont.caption)
+                    .font(TotemFont.body)
                     .foregroundStyle(theme.colors.textMuted)
                     .lineLimit(1)
+                    .padding(.leading, theme.space.grid)
             }
         }
-        .padding(.horizontal, 14)
-        .frame(minWidth: 92, minHeight: 76, alignment: .leading)
-        .background(theme.colors.surface, in: .rect(cornerRadius: theme.shape.controlRadius))
+        .padding(.horizontal, theme.space.cardPaddingCompact)
+        .frame(minWidth: 64, minHeight: 64, maxHeight: 64)
+        .glass(RoundedRectangle(cornerRadius: theme.shape.pillRadius, style: .continuous))
+        .fixedSize()
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func symbol(_ name: String) -> some View {
+        let image = Image(systemName: name).font(.system(size: 28, weight: .semibold))
+        if let symbolTint {
+            image.foregroundStyle(symbolTint)
+        } else {
+            image.symbolRenderingMode(.multicolor)
+        }
     }
 }
 

@@ -11,7 +11,7 @@ struct PagerView: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(Page.allCases) { page in
-                        pageView(page)
+                        ThemedPage(page: page)
                             .containerRelativeFrame([.horizontal, .vertical])
                             .id(page)
                     }
@@ -37,20 +37,6 @@ struct PagerView: View {
         .overlay(alignment: .bottom) {
             PageIndicator(current: router.page ?? .home) { router.page = $0 }
                 .padding(.bottom, 6)
-        }
-    }
-
-    @ViewBuilder
-    private func pageView(_ page: Page) -> some View {
-        switch page {
-        case .home: HomePage()
-        case .plan: PlanPage()
-        case .music: MusicPage()
-        case .recipes: RecipesPage()
-        case .weather: WeatherPage()
-        case .sport: SportPage()
-        case .trips: TripsPage()
-        case .life: LifePage()
         }
     }
 }
@@ -82,10 +68,10 @@ struct PageChrome: View {
                 }
             } label: {
                 Image(systemName: "moon.fill")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(theme.colors.textMuted)
-                    .frame(width: 44, height: 44)
-                    .background(theme.colors.surface, in: Circle())
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(theme.colors.text)
+                    .frame(width: 52, height: 52)
+                    .glass(Circle())
                     .frame(minWidth: theme.space.minTouch, minHeight: theme.space.minTouch)
                     .contentShape(Rectangle())
             }

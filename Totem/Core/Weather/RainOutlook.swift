@@ -4,31 +4,31 @@ import Foundation
 ///
 /// Règle :
 /// - un quart d'heure est pluvieux à partir de 0,1 mm (le plus petit cumul qu'Open-Meteo publie) ;
-/// - si le quart d'heure en cours est pluvieux : « Pluie en cours » ;
-/// - sinon, le premier quart d'heure pluvieux qui commence dans les 60 minutes : « Pluie dans N min »,
-///   N arrondi aux 5 minutes les plus proches, au moins 5 ;
+/// - si le quart d'heure en cours est pluvieux : pluie en cours ;
+/// - sinon, le premier quart d'heure pluvieux qui commence dans les 60 minutes : pluie à partir de son début
+///   (une heure ronde au quart d'heure, que l'accueil affiche telle quelle) ;
 /// - sinon rien ;
 /// - des données de plus de 30 minutes ne disent plus rien de fiable sur l'heure qui vient : rien.
 enum RainOutlook: Hashable, Sendable {
     case ongoing
-    case startsIn(minutes: Int)
+    case startsAt(Date)
 
     static let thresholdMm = 0.1
     static let horizon: TimeInterval = 60 * 60
     static let maxDataAge: TimeInterval = 30 * 60
 
-    var text: String {
+    /// Début de la pluie ; `now` si elle tombe déjà.
+    func start(now: Date) -> Date {
         switch self {
-        case .ongoing: "Pluie en cours"
-        case .startsIn(let minutes): "Pluie dans \(minutes) min"
+        case .ongoing: now
+        case .startsAt(let date): date
         }
     }
 
-    /// Valeur courte pour une pilule : « 20 min » ou « En cours ».
-    var shortText: String {
+    func text(format: FrenchFormat) -> String {
         switch self {
-        case .ongoing: "En cours"
-        case .startsIn(let minutes): "\(minutes) min"
+        case .ongoing: "Pluie en cours"
+        case .startsAt(let date): "Pluie à \(format.clock(date))"
         }
     }
 
@@ -41,7 +41,6 @@ enum RainOutlook: Hashable, Sendable {
         guard let next = slots.first(where: {
             $0.start > now && $0.start.timeIntervalSince(now) <= horizon && $0.precipitationMm >= thresholdMm
         }) else { return nil }
-        let minutes = next.start.timeIntervalSince(now) / 60
-        return .startsIn(minutes: max(5, Int(jsRound(minutes / 5)) * 5))
+        return .startsAt(next.start)
     }
 }

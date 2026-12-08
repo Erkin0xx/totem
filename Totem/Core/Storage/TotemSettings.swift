@@ -2,12 +2,28 @@ import Foundation
 
 struct StyleSettings: Codable, Equatable, Sendable {
     var themeId: String = "maison"
+    /// Verre des cartes : Automatique, Dépoli ou Aplat (repli si l'iPad rame).
+    var glass: GlassChoice = .automatic
 
     init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case themeId, glass
+        /// Ancien réglage booléen du repli en aplat, lu une dernière fois : `true` vaut Aplat.
+        case flatGlass
+    }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         themeId = c.value(.themeId, default: "maison")
+        let legacyFlat = c.value(.flatGlass, default: false)
+        glass = c.value(.glass, default: legacyFlat ? .flat : .automatic)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(themeId, forKey: .themeId)
+        try c.encode(glass, forKey: .glass)
     }
 }
 

@@ -100,28 +100,39 @@ enum ArrivalDepartureRules {
     static func reminderItems(now: Date, settings: AutomationSettings, weather: WeatherSnapshot?, nowcast: RainNowcast?,
                               messages: [Message], time: TimeContext) -> [String] {
         var items: [String] = []
-        if let rain = rainNote(now: now, threshold: settings.rainThresholdPercent, weather: weather, nowcast: nowcast,
-                               time: time) {
-            items.append("Parapluie : \(rain)")
+        if let start = rainNote(now: now, threshold: settings.rainThresholdPercent, weather: weather, nowcast: nowcast,
+                                time: time) {
+            items.append(start > now ? "Parapluie : pluie à \(FrenchFormat(time: time).clock(start))"
+                                     : "Parapluie : pluie dès maintenant")
         }
         items += messages.prefix(5).map { clip($0.text, 120) }
         return items
     }
 
+    /// Heure à partir de laquelle il faut un parapluie aujourd'hui, ou nil. `now` : il pleut déjà, l'heure en
+    /// cours dépasse le seuil, ou seule la probabilité du jour est connue.
+    ///
+    /// D'abord la pluie dans l'heure (`RainOutlook`) ; sinon la première heure jusqu'à 21 h dont la probabilité
+    /// atteint le seuil ; sans prévision horaire, la probabilité du jour, alors ramenée à `now`.
     static func rainNote(now: Date, threshold: Int, weather: WeatherSnapshot?, nowcast: RainNowcast?,
-                         time: TimeContext) -> String? {
+                         time: TimeContext) -> Date? {
         if let outlook = RainOutlook.evaluate(nowcast, now: now) {
-            return outlook == .ongoing ? "il pleut" : outlook.text.prefix(1).lowercased() + outlook.text.dropFirst()
+            return outlook.start(now: now)
         }
         guard let weather else { return nil }
         let evening = time.date(on: now, at: WallClock(hour: 21, minute: 0))
-        let hourly = weather.hourly
+        guard now < evening else { return nil }
+        let hours = weather.hourly
             .filter { $0.time.addingTimeInterval(3600) > now && $0.time < evening }
-            .compactMap(\.precipitationProbability)
-            .max()
-        let daily = weather.daily.first { time.isSameDay($0.date, now) }?.precipitationProbabilityMax
-        guard let chance = [hourly, daily].compactMap({ $0 }).max(), chance >= threshold else { return nil }
-        return "pluie prévue (\(chance)\u{00A0}%)"
+            .sorted { $0.time < $1.time }
+        if let wet = hours.first(where: { ($0.precipitationProbability ?? 0) >= threshold }) {
+            return max(wet.time, now)
+        }
+        // La probabilité du jour ne sert que sans prévision horaire : une prévision horaire sèche d'ici 21 h l'emporte.
+        guard weather.hourly.isEmpty || (!hours.isEmpty && hours.allSatisfy({ $0.precipitationProbability == nil })),
+              let daily = weather.daily.first(where: { time.isSameDay($0.date, now) })?.precipitationProbabilityMax,
+              daily >= threshold else { return nil }
+        return now
     }
 
     private static func clip(_ text: String, _ limit: Int) -> String {

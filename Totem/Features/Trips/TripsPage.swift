@@ -16,7 +16,7 @@ struct TripsPage: View {
                 TransitFreshness(now: context.date, format: format)
             } content: {
                 HStack(alignment: .top, spacing: 16) {
-                    ScrollView(.vertical) {
+                    FlatGlassScrollView {
                         VStack(alignment: .leading, spacing: 16) {
                             TransitDeparturesSection(now: context.date, format: format)
                         }
@@ -232,7 +232,7 @@ private struct TrafficMapCard: View {
                 CardLabel("Trafic autour de la maison")
                     .padding(.horizontal, 12)
                     .frame(height: 30)
-                    .background(theme.colors.surface.opacity(0.9), in: Capsule())
+                    .background(theme.colors.elevated.opacity(0.9), in: Capsule())
                     .padding(.top, 12)
                 Spacer()
                 Button {
@@ -242,7 +242,7 @@ private struct TrafficMapCard: View {
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(theme.colors.text)
                         .frame(width: 44, height: 44)
-                        .background(theme.colors.surface, in: Circle())
+                        .background(theme.colors.elevated, in: Circle())
                         .frame(width: theme.space.minTouch, height: theme.space.minTouch)
                         .contentShape(Rectangle())
                 }
