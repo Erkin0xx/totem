@@ -4,7 +4,8 @@ Recette pas à pas, pour quelqu'un qui n'a jamais créé d'automatisation. Elle 
 
 1. l'arrivée et le départ de la maison (Wi-Fi, localisation, CarPlay), qui préviennent Totem par Supabase ;
 2. le bouton « Éteindre » de la notification « Lampes oubliées » ;
-3. l'Accès guidé de l'iPad, sans lequel le code du mode Invité ne protège pas grand-chose (paragraphe 9).
+3. l'Accès guidé de l'iPad, sans lequel le code du mode Invité ne protège pas grand-chose (paragraphe 9) ;
+4. les deux raccourcis de sa copine, « Mot pour Totem » et « Ajouter aux courses » (paragraphe 10).
 
 Aucune valeur réelle dans ce document : `<projet>`, `<clé publishable>` et `<jeton>` sont à remplacer par les tiennes, sur l'iPhone seulement. Ne jamais les committer.
 
@@ -192,6 +193,7 @@ Les raccourcis sont synchronisés par iCloud : quiconque a accès à ton iPhone 
 - **Jeton de présence** : simuler des arrivées et des départs. Totem allumerait ou éteindrait des lampes, mettrait la musique en pause, éteindrait l'écran. Il ne permet de lire aucune donnée, ni d'envoyer d'autre commande.
 - **Jeton « Éteindre »** : tout éteindre (la prise du chargeur reste allumée), autant de fois qu'il veut. Rien d'autre : ni lire, ni allumer.
 - **La clé publishable seule** : rien. Les tables sont fermées au rôle public, et les deux fonctions refusent un jeton absent ou faux.
+- **Jeton de partage** (raccourcis de sa copine) : afficher des mots signés de son prénom pendant 24 h (5 par 10 minutes au plus) et ajouter des articles à la liste de courses (20 par 10 minutes au plus). Ni lire, ni effacer, ni piloter la maison ; il ne peut pas choisir le nom affiché, qui vient de la ligne du jeton en base.
 - **Le texte d'appairage de la PWA** : il permet d'envoyer des notifications à ton iPhone (pas de les lire : elles sont chiffrées pour lui seul). S'il fuit, touche « Régénérer les clés » dans Totem et réappaire.
 - **Le sujet ntfy** (canal de secours) : il permet de lire tes notifications et de t'en envoyer de fausses. Garde-le long et aléatoire (bouton « Générer un sujet aléatoire » dans Totem) ; s'il fuit, change-le dans Totem et dans l'app ntfy.
 
@@ -219,3 +221,64 @@ Le mode Invité refuse d'ailleurs de s'ouvrir tant qu'aucun code de sortie n'est
 
 1. Triple-clic sur le bouton principal, code d'Accès guidé (ou Touch ID), puis **Fin** en haut à gauche.
 2. Quitte le mode Invité dans Totem avec son code de sortie.
+
+## 10. Pour elle : « Mot pour Totem » et « Ajouter aux courses »
+
+Deux raccourcis ordinaires sur l'iPhone de ta copine. Le premier affiche un mot sur l'accueil de Totem, signé de son prénom, pendant 24 heures ; le second ajoute un article à la liste de courses de la page Recettes, avec « par <son prénom> » sous l'article. Les deux marchent aussi avec Siri : « Dis Siri, Mot pour Totem ».
+
+Il faut que `supabase/migrations/0003_partage.sql` soit appliquée en plus de `0001_init.sql` (SQL Editor, coller le fichier, exécuter).
+
+### Son jeton (sur le Mac)
+
+Un seul jeton pour ses deux raccourcis, distinct des tiens : le scope `share` ne donne que ces deux pouvoirs. Génère-le et calcule son empreinte comme au paragraphe 2, puis dans le SQL Editor :
+
+```sql
+insert into public.device_tokens (name, scope, token_hash, display_name)
+values ('iphone-partage', 'share', decode('<empreinte du jeton de partage>', 'hex'), '<son prénom>');
+```
+
+`display_name` est le nom affiché sur Totem (60 caractères au plus) : c'est la base qui le pose sur chaque mot et chaque article, jamais le raccourci. Pour le changer : `update public.device_tokens set display_name = '<prénom>' where name = 'iphone-partage';` (les mots et articles déjà envoyés gardent l'ancien).
+
+Transmets-lui le jeton par AirDrop dans une note, puis efface la note des deux côtés une fois les raccourcis créés.
+
+### « Mot pour Totem »
+
+1. Raccourcis, onglet **Raccourcis**, bouton **+**, nomme-le `Mot pour Totem`.
+2. Action **« Demander une entrée »** : type **Texte**, question « Ton mot pour Totem ? ».
+3. Action **« Obtenir le contenu de l'URL »** réglée comme au paragraphe 3, avec l'URL `https://<projet>.supabase.co/rest/v1/rpc/post_message` et un corps JSON à deux champs **Texte** : `p_token` = `<jeton de partage>`, `p_text` = la variable **Entrée fournie** (touche le champ, puis choisis-la au-dessus du clavier).
+4. Action **« Afficher la notification »** avec le texte « Totem : » suivi de la variable **Contenu de l'URL**.
+
+```json
+{"p_token": "<jeton de partage>", "p_text": "Je rentre vers 19 h, je m'occupe du pain."}
+```
+
+Réponses : `"envoyé"`, ou `"déjà reçu"` si le même mot a été envoyé il y a moins de 10 minutes (deux appuis). Le mot fait 280 caractères au plus ; retours à la ligne gardés (deux au plus d'affilée), caractères invisibles retirés. Au-delà de 5 mots en 10 minutes, la base refuse avec « trop de mots d'un coup ». Sur Totem, un mot de moins de 15 minutes est entouré et marqué « Nouveau », sans son.
+
+### « Ajouter aux courses »
+
+1. Nouveau raccourci `Ajouter aux courses`.
+2. **« Demander une entrée »**, texte, « Quel article ? ».
+3. **« Définir la variable »** `article` avec **Entrée fournie**.
+4. **« Demander une entrée »**, texte, « Quelle quantité ? (facultatif) », et laisse « Réponse par défaut » vide : un champ vide est accepté.
+5. **« Obtenir le contenu de l'URL »** : URL `https://<projet>.supabase.co/rest/v1/rpc/add_shopping_item`, corps JSON à trois champs **Texte** : `p_token` = `<jeton de partage>`, `p_name` = la variable `article`, `p_quantity` = **Entrée fournie**.
+6. **« Afficher la notification »** avec **Contenu de l'URL**.
+
+```json
+{"p_token": "<jeton de partage>", "p_name": "Tomates cerises", "p_quantity": "1 barquette"}
+```
+
+Réponses : `"ajouté"`, ou `"déjà dans la liste"` si un article non coché du même nom y est déjà, sans tenir compte des majuscules ni des accents (« creme » trouve « Crème ») : rien n'est ajouté ni modifié, comme quand Totem génère les courses d'une recette. Un article coché compte comme acheté : il est ajouté de nouveau. Libellé de 160 caractères au plus, quantité de 60, sur une ligne. Plus de 20 articles en 10 minutes ou une liste de 300 articles non cochés : refus.
+
+### Tester depuis le Mac
+
+```bash
+curl -i -X POST 'https://<projet>.supabase.co/rest/v1/rpc/post_message' \
+  -H 'apikey: <clé publishable>' -H 'Content-Type: application/json' \
+  -d '{"p_token": "<jeton de partage>", "p_text": "Test du raccourci"}'
+
+curl -i -X POST 'https://<projet>.supabase.co/rest/v1/rpc/add_shopping_item' \
+  -H 'apikey: <clé publishable>' -H 'Content-Type: application/json' \
+  -d '{"p_token": "<jeton de partage>", "p_name": "Pain"}'
+```
+
+Le mot apparaît sur l'accueil en quelques secondes, l'article dans la liste de courses. Révocation : `delete from public.device_tokens where name = 'iphone-partage';` (paragraphe 7).
