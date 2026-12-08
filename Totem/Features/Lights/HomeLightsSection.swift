@@ -6,8 +6,11 @@ struct HomeLightsSection: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     @State private var selectedRoomId: Room.ID?
+    @State private var showsAllScenes = false
 
     static let tileHeight: CGFloat = 60
+    static let tileMinWidth: CGFloat = 150
+    static let tileSpacing: CGFloat = 10
     static let controlHeight: CGFloat = 60
 
     var body: some View {
@@ -15,7 +18,8 @@ struct HomeLightsSection: View {
         if hue.connection == .notConfigured {
             HueNotPairedCard()
         } else {
-            Card {
+            // Remplissage compact : deux rangées de tuiles de 60 pt tiennent entières dans 290 pt.
+            Card(padding: theme.space.cardPaddingCompact) {
                 content(hue)
             }
         }
@@ -49,30 +53,40 @@ struct HomeLightsSection: View {
         return nil
     }
 
+    /// Autant de rangées entières que la carte en laisse ; au-delà, la grille défile rangée par rangée.
     private func roomGrid(_ hue: any HueService, rooms: [Room], selected: Room?) -> some View {
-        let columns = [GridItem(.adaptive(minimum: 150), spacing: theme.space.grid)]
-        return ScrollView(.vertical) {
-            LazyVGrid(columns: columns, spacing: theme.space.grid) {
-                if rooms.isEmpty {
-                    ForEach(0..<3, id: \.self) { _ in Skeleton(height: Self.tileHeight) }
+        GeometryReader { proxy in
+            let count = rooms.isEmpty ? 3 : rooms.count
+            let grid = HomeLightsFit.tileGrid(count: count, width: proxy.size.width, height: proxy.size.height,
+                                              minWidth: Self.tileMinWidth, tileHeight: Self.tileHeight,
+                                              spacing: Self.tileSpacing)
+            let columns = Array(repeating: GridItem(.flexible(), spacing: Self.tileSpacing), count: grid.columns)
+            ScrollView(.vertical) {
+                LazyVGrid(columns: columns, spacing: Self.tileSpacing) {
+                    if rooms.isEmpty {
+                        ForEach(0..<3, id: \.self) { _ in Skeleton(height: Self.tileHeight) }
+                    }
+                    ForEach(rooms) { room in
+                        let lights = hue.lights(in: room.id)
+                        LampTile(
+                            name: room.name,
+                            state: Self.state(lights),
+                            colorHex: lights.first(where: { $0.isOn && $0.colorHex != nil })?.colorHex,
+                            brightness: HueSelection.roomBrightness(lights.filter(\.isOn)),
+                            isSelected: room.id == selected?.id,
+                            height: Self.tileHeight,
+                            toggle: { toggle(room) },
+                            select: { selectedRoomId = room.id }
+                        )
+                    }
                 }
-                ForEach(rooms) { room in
-                    let lights = hue.lights(in: room.id)
-                    LampTile(
-                        name: room.name,
-                        state: Self.state(lights),
-                        colorHex: lights.first(where: { $0.isOn && $0.colorHex != nil })?.colorHex,
-                        brightness: HueSelection.roomBrightness(lights.filter(\.isOn)),
-                        isSelected: room.id == selected?.id,
-                        height: Self.tileHeight,
-                        toggle: { toggle(room) },
-                        select: { selectedRoomId = room.id }
-                    )
-                }
+                .scrollTargetLayout()
             }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicatorsFlash(onAppear: true)
+            .frame(height: grid.height, alignment: .top)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollIndicators(.hidden)
         .frame(minHeight: Self.tileHeight, maxHeight: .infinity)
     }
 
@@ -83,23 +97,25 @@ struct HomeLightsSection: View {
         return lit == lights.count ? .on : .partial(lit: lit, total: lights.count)
     }
 
+    /// Les scènes qui tiennent entières, puis « … » qui les propose toutes si certaines manquent.
     private func sceneRow(_ hue: any HueService, scenes: [HueScene]) -> some View {
         let showRooms = Set(scenes.map(\.roomId)).count > 1
         return HStack(spacing: theme.space.grid) {
-            ScrollView(.horizontal) {
-                HStack(spacing: theme.space.grid) {
-                    ForEach(scenes) { scene in
-                        Button(scene.name) {
-                            Task { try? await services.hue.activateScene(scene.id) }
-                        }
+            SceneRowLayout(spacing: theme.space.grid) {
+                ForEach(scenes) { scene in
+                    Button(scene.name) { activate(scene) }
                         .lineLimit(1)
+                        .fixedSize()
                         .buttonStyle(SurfaceButtonStyle(minHeight: Self.controlHeight))
-                        .accessibilityLabel("Scène \(scene.name)\(showRooms ? scene.roomName.map { ", \($0)" } ?? "" : "")")
-                    }
+                        .accessibilityLabel(sceneLabel(scene, showRooms: showRooms))
                 }
+                Button { showsAllScenes = true } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .buttonStyle(SurfaceButtonStyle(minHeight: Self.controlHeight))
+                .accessibilityLabel("Toutes les scènes")
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(.hidden)
+            .frame(maxWidth: .infinity, alignment: .leading)
             Button("Tout éteindre") {
                 Task { try? await services.hue.allOff() }
             }
@@ -108,6 +124,20 @@ struct HomeLightsSection: View {
             .accessibilityHint("Éteint toutes les lampes, sauf la prise du chargeur")
         }
         .frame(height: Self.controlHeight)
+        .confirmationDialog("Scènes", isPresented: $showsAllScenes) {
+            ForEach(scenes) { scene in
+                Button(sceneLabel(scene, showRooms: showRooms)) { activate(scene) }
+            }
+        }
+        .onHomeReturn { showsAllScenes = false }
+    }
+
+    private func activate(_ scene: HueScene) {
+        Task { try? await services.hue.activateScene(scene.id) }
+    }
+
+    private func sceneLabel(_ scene: HueScene, showRooms: Bool) -> String {
+        "Scène \(scene.name)\(showRooms ? scene.roomName.map { ", \($0)" } ?? "" : "")"
     }
 
     private func toggle(_ room: Room) {
@@ -163,5 +193,37 @@ private struct RoomBrightnessRow: View {
             DemoBadgeIfNeeded(mode: mode)
         }
         .frame(height: 44)
+    }
+}
+
+/// Rangée de scènes : celles qui tiennent entières, dans l'ordre ; la dernière vue (« … ») n'apparaît que s'il
+/// en manque. Les scènes qui ne tiennent pas sont posées hors de la carte, jamais coupées.
+private struct SceneRowLayout: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        return CGSize(width: proposal.width ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let more = subviews.last else { return }
+        let scenes = subviews.dropLast()
+        let widths = scenes.map { $0.sizeThatFits(.unspecified).width }
+        let moreWidth = more.sizeThatFits(.unspecified).width
+        let shown = HomeLightsFit.visibleScenes(widths: widths, available: bounds.width, spacing: spacing,
+                                                moreWidth: moreWidth)
+        var x = bounds.minX
+        let hidden = CGPoint(x: bounds.maxX + 10_000, y: bounds.minY)
+        for (offset, scene) in scenes.enumerated() {
+            if offset < shown {
+                scene.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading, proposal: .unspecified)
+                x += widths[offset] + spacing
+            } else {
+                scene.place(at: hidden, anchor: .topLeading, proposal: .unspecified)
+            }
+        }
+        more.place(at: shown < widths.count ? CGPoint(x: x, y: bounds.minY) : hidden, anchor: .topLeading,
+                   proposal: .unspecified)
     }
 }
