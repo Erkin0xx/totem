@@ -54,6 +54,29 @@ struct ImportantDateRulesTests {
         #expect(ImportantDateRules.next(date, from: iso("2026-07-01T00:00:00+02:00"), time: time) != nil)
     }
 
+    @Test func oneOffDateYearsAheadIsFound() throws {
+        let date = ImportantDate(label: "Mariage", year: 2028, month: 6, day: 10, isYearly: false)
+        let next = try #require(ImportantDateRules.next(date, from: iso("2026-12-08T12:00:00+01:00"), time: time))
+        #expect(next.occurrence == iso("2028-06-10T00:00:00+02:00"))
+        #expect(next.daysUntil == 550)
+        #expect(next.years == nil)
+    }
+
+    @Test func settingsListAllDatesPastOnesLast() {
+        let now = iso("2027-03-10T10:00:00+01:00")
+        let dates = [
+            ImportantDate(label: "Vieille", year: 2025, month: 7, day: 3, isYearly: false),
+            yearly("Rencontre", month: 3, day: 14),
+            ImportantDate(label: "Récente", year: 2027, month: 1, day: 2, isYearly: false),
+            ImportantDate(label: "Lointaine", year: 2029, month: 1, day: 1, isYearly: false),
+        ]
+        let rows = ImportantDateRules.settingsListing(dates, now: now, time: time)
+        #expect(rows.map(\.date.label) == ["Rencontre", "Lointaine", "Récente", "Vieille"])
+        #expect(rows.map { $0.next == nil } == [false, false, true, true])
+        #expect(ImportantDateRules.settingsDetail(rows[3], format: format) == "3 juillet 2025 · passée")
+        #expect(ImportantDateRules.settingsDetail(rows[0], format: format) == "Dimanche 14 mars, avec Léa, 4 ans · chaque année")
+    }
+
     @Test func upcomingIsSortedAndFiltered() {
         let dates = [
             yearly("Zèbre", month: 3, day: 20),

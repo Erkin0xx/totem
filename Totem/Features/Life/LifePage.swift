@@ -7,11 +7,6 @@ struct LifePage: View {
     var body: some View {
         PageScaffold(title: "Quotidien") {
             ImportantDatesLifeCard()
-            Card {
-                Text("Les cartes arrivent avec les lots de la V2.")
-                    .font(TotemFont.body)
-                    .foregroundStyle(theme.colors.textMuted)
-            }
         }
     }
 }

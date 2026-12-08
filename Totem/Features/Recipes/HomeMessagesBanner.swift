@@ -4,6 +4,8 @@ import SwiftUI
 /// signalés par un compteur pour ne pas pousser la grille de l'accueil. Un mot arrivé depuis moins
 /// de 15 minutes est mis en avant (alerte discrète, sans son : il peut arriver la nuit).
 struct HomeMessagesBanner: View {
+    static let maxHeight: CGFloat = 60
+
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
 
@@ -35,7 +37,7 @@ struct HomeMessagesBanner: View {
                 .font(TotemFont.bodyBold)
                 .foregroundStyle(theme.colors.text)
                 .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+                .truncationMode(.tail)
             if let author = message.author {
                 Text(author)
                     .font(TotemFont.caption)
@@ -55,7 +57,8 @@ struct HomeMessagesBanner: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .frame(minHeight: 44)
+        // Deux lignes au plus : un mot de 280 caractères ne pousse pas la grille de l'accueil.
+        .frame(minHeight: 44, maxHeight: Self.maxHeight)
         .background(theme.colors.surface, in: .rect(cornerRadius: theme.shape.controlRadius))
         .overlay {
             if isNew {

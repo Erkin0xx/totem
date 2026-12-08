@@ -155,6 +155,45 @@ struct ImportantDatesCenterTests {
         #expect(center.state.entries.values.allSatisfy { $0.requestClosed })
     }
 
+    @Test func failedRequestIsRetriedHourlyWhileSupabaseIsAvailable() async throws {
+        let commands = ManualClaudeCommands()
+        commands.failRequests = true
+        let center = try makeCenter(commands: commands)
+        await center.check()
+        #expect(notifier.recentMessages.first?.body.contains("Claude") == false)
+        commands.failRequests = false
+        clock.advance(by: 30 * 60)
+        await center.check()
+        #expect(commands.requested.isEmpty)
+        clock.advance(by: 31 * 60)
+        await center.check()
+        #expect(commands.requested.count == 1)
+        let item = try #require(center.upcoming(now: clock.now).first)
+        #expect(center.ideaStatus(for: item) == .requested)
+        clock.advance(by: 2 * 3600)
+        await center.check()
+        #expect(commands.requested.count == 1)
+        #expect(notifier.recentMessages.count == 1)
+    }
+
+    @Test func expiredRequestIsClosedOnlyOnceTheDatabaseAgrees() async throws {
+        let commands = ManualClaudeCommands()
+        let center = try makeCenter(commands: commands)
+        await center.check()
+        commands.failCompletes = true
+        clock.set(iso("2027-03-15T10:00:00+01:00"))
+        await center.check()
+        #expect(center.state.entries.values.allSatisfy { !$0.requestClosed })
+        commands.failCompletes = false
+        clock.advance(by: 30 * 60)
+        await center.check()
+        #expect(commands.completions.isEmpty)
+        clock.advance(by: 31 * 60)
+        await center.check()
+        #expect(commands.completions.count == 1)
+        #expect(center.state.entries.values.allSatisfy { $0.requestClosed })
+    }
+
     @Test func remoteLookupIsThrottled() async throws {
         let commands = ManualClaudeCommands()
         let center = try makeCenter(commands: commands)
@@ -201,16 +240,20 @@ final class ManualClaudeCommands: CommandsService {
     var requested: [UUID] = []
     var lookups = 0
     var completions: [(RemoteCommand.ID, CommandStatus, String?)] = []
+    var failRequests = false
+    var failCompletes = false
 
     func start() async {}
     func stop() {}
     func pendingCommands() -> AsyncStream<RemoteCommand> { AsyncStream { $0.finish() } }
 
     func complete(_ id: RemoteCommand.ID, status: CommandStatus, result: String?) async throws {
+        if failCompletes { throw URLError(.notConnectedToInternet) }
         completions.append((id, status, result))
     }
 
     func requestFromClaude(action: String, params: [String: JSONValue]) async throws -> RemoteCommand.ID {
+        if failRequests { throw SupabaseServiceError.signedOut }
         let id = UUID()
         requested.append(id)
         return id

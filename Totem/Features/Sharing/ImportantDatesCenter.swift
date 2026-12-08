@@ -5,8 +5,13 @@ import Foundation
 ///
 /// Une vérification par minute, sans réseau sauf pour envoyer un rappel, écrire la demande à Claude
 /// ou relire sa réponse (une fois par heure au plus et par demande ; le temps réel l'apporte souvent
-/// avant). L'état des rappels est persisté avant et après chaque envoi : un redémarrage ne renvoie
-/// jamais un rappel déjà parti.
+/// avant). Un rappel est marqué envoyé et persisté dès que le notifier confirme : un redémarrage ne
+/// le renvoie pas. Si l'envoi a abouti mais que la confirmation s'est perdue (réseau coupé pendant la
+/// réponse), il repart au prochain essai : un doublon reste possible, un oubli non.
+///
+/// Demande à Claude en échec (Supabase pas encore connecté, réseau) : le rappel part sans idée, et la
+/// demande est refaite au plus une fois par heure tant que Supabase n'est pas disponible et que la date
+/// n'est pas passée. L'idée arrive alors seule, par sa propre notification.
 @MainActor
 @Observable
 final class ImportantDatesCenter {
@@ -39,6 +44,7 @@ final class ImportantDatesCenter {
     @ObservationIgnored private var lastPushFailure: Date?
     @ObservationIgnored private var notBefore: Date?
     @ObservationIgnored private var lastRemoteLookup: [UUID: Date] = [:]
+    @ObservationIgnored private var lastRequestRetry: [String: Date] = [:]
 
     convenience init(services: AppServices) {
         self.init(store: services.environment.store, clock: services.environment.clock, time: services.environment.time,
@@ -132,6 +138,7 @@ final class ImportantDatesCenter {
         if ImportantDateRules.canNotify(at: now, time: time) {
             await sendReminders(now: now)
         }
+        await retryRequests(now: now)
         await followIdeas(now: now)
         if state != before { persistState() }
     }
@@ -143,15 +150,7 @@ final class ImportantDatesCenter {
         for item in due where state.entries[item.key]?.requestAttempted != true {
             var entry = state.entries[item.key] ?? .init(occurrence: item.occurrence, label: item.date.label)
             entry.requestAttempted = true
-            do {
-                let id = try await commands().requestFromClaude(action: ClaudeRequest.idea,
-                                                                params: ImportantDateRules.ideaRequestParams(item, format: format))
-                entry.requestId = id
-                lastRemoteLookup[id] = now
-                Log.app.info("Idée demandée à Claude pour une date importante")
-            } catch {
-                Log.app.notice("Idée non demandée à Claude : \(SupabaseServiceError.describe(error), privacy: .public)")
-            }
+            entry.requestId = await requestIdea(for: item, now: now)
             state.entries[item.key] = entry
             persistState()
         }
@@ -169,15 +168,49 @@ final class ImportantDatesCenter {
         }
     }
 
+    private func requestIdea(for item: UpcomingImportantDate, now: Date) async -> UUID? {
+        lastRequestRetry[item.key] = now
+        do {
+            let id = try await commands().requestFromClaude(action: ClaudeRequest.idea,
+                                                            params: ImportantDateRules.ideaRequestParams(item, format: format))
+            lastRemoteLookup[id] = now
+            Log.app.info("Idée demandée à Claude pour une date importante")
+            return id
+        } catch {
+            Log.app.notice("Idée non demandée à Claude : \(SupabaseServiceError.describe(error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// Rappel parti sans demande à Claude (échec) : nouvel essai quand Supabase est disponible.
+    private func retryRequests(now: Date) async {
+        let missing = state.entries.filter { _, entry in
+            entry.notifiedAt != nil && entry.requestAttempted && entry.requestId == nil && !entry.requestClosed
+        }
+        guard !missing.isEmpty, commands().health == .ok else { return }
+        for item in upcoming(now: now) where missing[item.key] != nil {
+            guard now.timeIntervalSince(lastRequestRetry[item.key] ?? .distantPast) >= Self.remoteLookupInterval else { continue }
+            guard let id = await requestIdea(for: item, now: now) else { continue }
+            state.entries[item.key]?.requestId = id
+            persistState()
+        }
+    }
+
     private func followIdeas(now: Date) async {
         let today = time.startOfDay(now)
         for key in state.entries.keys.sorted() {
             guard var entry = state.entries[key], let id = entry.requestId else { continue }
             if entry.isAwaitingIdea {
                 if entry.occurrence < today {
-                    entry.requestClosed = true
-                    state.entries[key] = entry
-                    try? await commands().complete(id, status: .expired, result: "Date passée sans réponse.")
+                    // Close seulement si la base l'a bien enregistré : sinon nouvel essai dans l'heure.
+                    guard now.timeIntervalSince(lastRemoteLookup[id] ?? .distantPast) >= Self.remoteLookupInterval else { continue }
+                    lastRemoteLookup[id] = now
+                    do {
+                        try await commands().complete(id, status: .expired, result: "Date passée sans réponse.")
+                        state.entries[key]?.requestClosed = true
+                    } catch {
+                        Log.app.notice("Demande à Claude non close : \(SupabaseServiceError.describe(error), privacy: .public)")
+                    }
                     continue
                 }
                 var command = commands().recentCommands.first { $0.id == id }

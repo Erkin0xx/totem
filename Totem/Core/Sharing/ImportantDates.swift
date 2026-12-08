@@ -126,7 +126,10 @@ enum ImportantDateRules {
     static func next(_ date: ImportantDate, from now: Date, time: TimeContext) -> UpcomingImportantDate? {
         let today = time.startOfDay(now)
         let year = time.calendar.component(.year, from: today)
-        for candidate in [year, year + 1] {
+        // Une date unique n'a que son année, aussi lointaine soit-elle ; une date annuelle tombe
+        // cette année ou la suivante.
+        let candidates = date.isYearly ? [year, year + 1] : [date.year]
+        for candidate in candidates {
             guard let occurrence = occurrence(of: date, in: candidate, time: time), occurrence >= today else { continue }
             let elapsed = candidate - date.year
             return UpcomingImportantDate(date: date, occurrence: occurrence, daysUntil: time.daysBetween(today, occurrence),
@@ -146,6 +149,34 @@ enum ImportantDateRules {
                 if $0.occurrence != $1.occurrence { return $0.occurrence < $1.occurrence }
                 return $0.date.label.compare($1.date.label, options: [.caseInsensitive], range: nil, locale: french) == .orderedAscending
             }
+    }
+
+    /// Ligne des Réglages : toutes les dates, passées comprises, pour pouvoir les corriger ou les supprimer.
+    struct Listing: Identifiable, Hashable, Sendable {
+        var date: ImportantDate
+        /// Nil pour une date unique passée.
+        var next: UpcomingImportantDate?
+
+        var id: UUID { date.id }
+    }
+
+    /// Dates à venir d'abord, de la plus proche à la plus lointaine, puis les dates passées, la plus récente d'abord.
+    static func settingsListing(_ dates: [ImportantDate], now: Date, time: TimeContext) -> [Listing] {
+        let coming = upcoming(dates, now: now, time: time).map { Listing(date: $0.date, next: $0) }
+        let past = dates.filter { date in !coming.contains { $0.date.id == date.id } }
+            .sorted { ($0.year, $0.month, $0.day) > ($1.year, $1.month, $1.day) }
+            .map { Listing(date: $0, next: nil) }
+        return coming + past
+    }
+
+    /// « Dimanche 14 mars, avec Léa, 4 ans · chaque année », « 3 juillet 2025 · passée ».
+    static func settingsDetail(_ row: Listing, format: FrenchFormat) -> String {
+        if let next = row.next {
+            return "\(detail(next, format: format)) · \(row.date.isYearly ? "chaque année" : "une fois")"
+        }
+        let instant = format.time.calendar.date(from: DateComponents(year: row.date.year, month: row.date.month, day: row.date.day))
+        let day = instant.map { format.dayMonth($0) } ?? "\(row.date.day)/\(row.date.month)"
+        return "\(day) \(row.date.year) · passée"
     }
 
     static func key(_ id: UUID, occurrence: Date, time: TimeContext) -> String {

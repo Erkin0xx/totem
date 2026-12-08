@@ -129,21 +129,21 @@ struct SharingSettingsView: View {
         let center = services.importantDates!
         let time = services.environment.time
         let format = FrenchFormat(time: time)
-        let items = center.upcoming(now: services.environment.clock.now)
+        let rows = ImportantDateRules.settingsListing(center.dates, now: services.environment.clock.now, time: time)
         Form {
             Section {
-                if items.isEmpty {
+                if rows.isEmpty {
                     Text("Aucune date importante.")
                         .foregroundStyle(theme.colors.textMuted)
                 }
-                ForEach(items) { item in
+                ForEach(rows) { row in
                     Button {
-                        edit(item.date)
+                        edit(row.date)
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(item.date.label)
-                                .foregroundStyle(theme.colors.text)
-                            Text("\(ImportantDateRules.detail(item, format: format)) · \(item.date.isYearly ? "chaque année" : "une fois")")
+                            Text(row.date.label)
+                                .foregroundStyle(row.next == nil ? theme.colors.textMuted : theme.colors.text)
+                            Text(ImportantDateRules.settingsDetail(row, format: format))
                                 .font(.footnote)
                                 .foregroundStyle(theme.colors.textMuted)
                         }
@@ -153,7 +153,7 @@ struct SharingSettingsView: View {
                     .buttonStyle(.plain)
                 }
                 .onDelete { offsets in
-                    for index in offsets { center.remove(items[index].date.id) }
+                    for index in offsets { center.remove(rows[index].date.id) }
                     if let editingId, !center.dates.contains(where: { $0.id == editingId }) { resetForm() }
                 }
             } header: {
