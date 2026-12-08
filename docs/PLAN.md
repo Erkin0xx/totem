@@ -148,6 +148,7 @@ Le mode Bonne nuit et le mode Invité (lot 7) et le mode cinéma (lot 3) s'enreg
 | 7 Notifications et écrans | Écrans | fait, relu, fusionné (476 tests verts) | `lot/ecrans` | oui |
 | 8 Énergie | Énergie | fait, relu, fusionné (387 tests verts) | `lot/energie` | oui |
 | 9 Signature et CI | Signature-CI | fait, relu, fusionné (412 tests verts) | `lot/signature` | oui |
+| 10 Notifications par PWA (décision 008) | PWA | en cours (vague 3) | `lot/pwa` | non |
 
 Hors périmètre : V1 bis (chat), V2, backlog. Aucun push sur `main`, aucun projet Supabase créé.
 
