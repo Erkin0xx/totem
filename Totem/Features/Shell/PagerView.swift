@@ -21,14 +21,8 @@ struct PagerView: View {
                 WifiQRPopup { showsWifi = false }
             }
         }
-        .onHomeReturn { showsWifi = false }
+        .onHomeReturnOrCover { showsWifi = false }
         .onAppear { if DebugLaunch.opensWifiQR { showsWifi = true } }
-        .onChange(of: router.screen) { _, screen in
-            if screen != nil { showsWifi = false }
-        }
-        .onChange(of: router.isBlackout) { _, isBlackout in
-            if isBlackout { showsWifi = false }
-        }
     }
 
     private func pages(router: AppRouter) -> some View {

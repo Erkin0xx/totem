@@ -79,11 +79,30 @@ extension View {
     }
 }
 
+extension View {
+    /// Comme `onHomeReturn`, et aussi quand un écran dédié s'ouvre par-dessus (Invité ou Bonne nuit déclenchés à
+    /// distance) ou quand le voile d'absence s'allume. Pour les feuilles et fenêtres qui montrent des données
+    /// privées (messages, agenda, cartes repliées, QR) : elles ne doivent pas rester sous Invité ni réapparaître
+    /// à son départ, et une feuille ouverte empêcherait l'écran dédié de se présenter.
+    func onHomeReturnOrCover(perform action: @escaping () -> Void) -> some View {
+        modifier(HomeReturnObserver(action: action, includesCover: true))
+    }
+}
+
 private struct HomeReturnObserver: ViewModifier {
     @Environment(AppServices.self) private var services
     let action: () -> Void
+    var includesCover = false
 
     func body(content: Content) -> some View {
-        content.onChange(of: services.router.homeReturns) { action() }
+        let router = services.router
+        content
+            .onChange(of: router.homeReturns) { action() }
+            .onChange(of: includesCover && router.screen != nil) { _, covered in
+                if covered { action() }
+            }
+            .onChange(of: includesCover && router.isBlackout) { _, blackout in
+                if blackout { action() }
+            }
     }
 }

@@ -16,6 +16,7 @@ extension View {
 
 /// Fenêtres ouvertes au lancement en Debug, pour les captures : `-TotemWifiQR YES` (QR du Wi-Fi),
 /// `-TotemFoldedSheet YES` (feuille des cartes repliées de l'accueil, dès qu'une carte est repliée).
+/// Voir aussi `-TotemModeAfter` dans `DebugLaunchRoute`.
 enum DebugLaunch {
     static var opensWifiQR: Bool {
         #if DEBUG
@@ -67,6 +68,16 @@ private struct DebugLaunchRoute: ViewModifier {
             }
             if defaults.string(forKey: "TotemScreen") == "settings" {
                 services.router.present(.settings)
+            }
+            // `-TotemModeAfter invite` : le mode s'active 12 s après le lancement, comme s'il venait de l'iPhone,
+            // pour vérifier qu'il passe par-dessus une feuille ouverte (`-TotemFoldedSheet YES`).
+            if let mode = defaults.string(forKey: "TotemModeAfter").flatMap(HouseMode.init(rawValue:)) {
+                try? await Task.sleep(for: .seconds(12))
+                do {
+                    try await services.house.activateMode(mode)
+                } catch {
+                    Log.app.error("Mode \(mode.rawValue, privacy: .public) refusé : \(error.localizedDescription, privacy: .public)")
+                }
             }
         }
     }

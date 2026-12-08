@@ -28,7 +28,7 @@ struct HomeMessagesBanner: View {
                     .environment(\.theme, theme)
                     .presentationBackground(theme.colors.elevated)
             }
-            .onHomeReturn { showsAll = false }
+            .onHomeReturnOrCover { showsAll = false }
         }
     }
 
