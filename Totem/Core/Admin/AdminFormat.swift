@@ -59,23 +59,28 @@ struct AdminFormat: Sendable {
     }
 }
 
-/// Saisie d'un montant au clavier : « 12,99 », « 12.99 », « 1 043 », « 9 € ».
+/// Saisie d'un montant au clavier : « 12,99 », « 12.99 », « 1 043 », « 9 € ». Deux décimales au plus,
+/// pas de séparateur de milliers ponctué, pas d'exposant ni d'hexadécimal, moins d'un million.
 enum AmountInput {
+    static let maximum: Double = 1_000_000
+
     static func parse(_ text: String) -> Double? {
-        let cleaned = text
-            .replacingOccurrences(of: "€", with: "")
-            .filter { !$0.isWhitespace }
-            .replacingOccurrences(of: ",", with: ".")
-        guard !cleaned.isEmpty, cleaned.filter({ $0 == "." }).count <= 1,
-              let value = Double(cleaned), value.isFinite, value >= 0 else { return nil }
-        return (value * 100).rounded() / 100
+        let cleaned = String(text.replacingOccurrences(of: "€", with: "").filter { !$0.isWhitespace })
+        guard cleaned.wholeMatch(of: /[0-9]+([.,][0-9]{1,2})?/) != nil,
+              let value = Double(cleaned.replacingOccurrences(of: ",", with: ".")),
+              value < maximum else { return nil }
+        return value
     }
 
     /// Valeur affichée dans le champ : « 12,99 », « 216 ».
     static func text(_ value: Double) -> String {
-        guard value > 0 else { return "" }
+        guard value.isFinite, value > 0 else { return "" }
         let rounded = (value * 100).rounded() / 100
-        if rounded == rounded.rounded() { return String(Int(rounded)) }
-        return String(format: "%.2f", rounded).replacingOccurrences(of: ".", with: ",")
+        if let whole = Int(exactly: rounded) { return String(whole) }
+        let style = FloatingPointFormatStyle<Double>.number
+            .precision(.fractionLength(2))
+            .grouping(.never)
+            .locale(Locale(identifier: "fr_FR"))
+        return rounded.formatted(style)
     }
 }

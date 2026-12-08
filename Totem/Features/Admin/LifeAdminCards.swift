@@ -1,12 +1,43 @@
 import SwiftUI
 
-/// Cartes de la vie administrative pour la page Quotidien : plusieurs vues à plat, la grille de la page les place.
+/// Cartes de la vie administrative pour la page Quotidien, dans leur propre grille de deux colonnes.
+/// Le conteneur porte la feuille d'édition et la relecture des vacances : une grille paresseuse peut ne pas
+/// instancier une carte hors de l'écran.
 struct LifeAdminCards: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
+    @State private var editing: AdminEditorKind?
+
     var body: some View {
-        SubscriptionsCard()
-        DeadlinesCard()
-        SavingsCard()
-        SchoolHolidaysCard()
+        LazyVGrid(columns: columns, alignment: .leading, spacing: theme.space.column) {
+            SubscriptionsCard { editing = .subscriptions }
+            DeadlinesCard { editing = .deadlines }
+            SavingsCard { editing = .goals }
+            SchoolHolidaysCard()
+        }
+        .sheet(item: $editing) { kind in AdminEditorSheet(kind: kind) }
+        .task { await refreshHolidays() }
+        // Les pages du défilement restent chargées : `task` ne revient pas à chaque arrivée.
+        .onChange(of: services.router.page) { _, page in
+            if page == .life { Task { await refreshHolidays() } }
+        }
+        // Veille, Bonne nuit, Invité : la feuille se ferme pour laisser passer l'écran dédié.
+        .onChange(of: services.router.screen) { _, screen in
+            if screen != nil { editing = nil }
+        }
+    }
+
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: theme.space.column, alignment: .top), count: 2)
+    }
+
+    private func refreshHolidays() async {
+        let router = services.router
+        guard SchoolHolidayFetchPolicy.isWatched(page: router.page, hasScreen: router.screen != nil,
+                                                 isBlackout: router.isBlackout,
+                                                 isGoodNight: services.modes.isActive(.goodNight),
+                                                 isAbsent: services.supabase.presence.state == .absent) else { return }
+        await services.schoolHolidays.refreshIfNeeded(zone: services.settings.value.admin.schoolZone)
     }
 }
 
@@ -64,7 +95,7 @@ private struct EmptyLine: View {
 private struct SubscriptionsCard: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
-    @State private var editing: AdminEditorKind?
+    let edit: () -> Void
     private static let maxRows = 4
 
     var body: some View {
@@ -78,7 +109,7 @@ private struct SubscriptionsCard: View {
             let upcoming = SubscriptionRules.upcoming(subscriptions, now: now, time: time)
             Card {
                 VStack(alignment: .leading, spacing: 12) {
-                    AdminCardHeader(title: "Abonnements", editLabel: "Modifier les abonnements") { editing = .subscriptions }
+                    AdminCardHeader(title: "Abonnements", editLabel: "Modifier les abonnements") { edit() }
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(text.format.euros(monthly, alwaysCents: true))
                             .font(.system(size: 34, weight: .bold).monospacedDigit())
@@ -91,7 +122,7 @@ private struct SubscriptionsCard: View {
                     Text("\(text.format.euros(monthly * 12)) par an, \(active) \(active > 1 ? "actifs" : "actif")")
                         .font(TotemFont.caption)
                         .foregroundStyle(theme.colors.textMuted)
-                    CardLabel("30 prochains jours")
+                    CardLabel("Le mois qui vient")
                         .padding(.top, 4)
                     if upcoming.isEmpty {
                         EmptyLine(text: subscriptions.isEmpty ? "Aucun abonnement saisi." : "Aucune échéance dans les 30 jours.")
@@ -108,7 +139,6 @@ private struct SubscriptionsCard: View {
                 }
             }
         }
-        .sheet(item: $editing) { kind in AdminEditorSheet(kind: kind) }
     }
 
     private func row(_ due: SubscriptionDue, now: Date, text: AdminFormat) -> some View {
@@ -141,7 +171,7 @@ private struct SubscriptionsCard: View {
 private struct DeadlinesCard: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
-    @State private var editing: AdminEditorKind?
+    let edit: () -> Void
     private static let maxRows = 5
 
     var body: some View {
@@ -153,7 +183,7 @@ private struct DeadlinesCard: View {
             let upcoming = DeadlineRules.upcoming(deadlines, now: now, time: time)
             Card {
                 VStack(alignment: .leading, spacing: 12) {
-                    AdminCardHeader(title: "À venir", editLabel: "Modifier les échéances") { editing = .deadlines }
+                    AdminCardHeader(title: "À venir", editLabel: "Modifier les échéances", edit: edit)
                     if upcoming.isEmpty {
                         EmptyLine(text: deadlines.isEmpty
                                   ? "Aucune échéance saisie : assurance, contrôle technique, impôts, passeport..."
@@ -166,7 +196,6 @@ private struct DeadlinesCard: View {
                 }
             }
         }
-        .sheet(item: $editing) { kind in AdminEditorSheet(kind: kind) }
     }
 
     private func row(_ due: DeadlineDue, now: Date, text: AdminFormat) -> some View {
@@ -200,7 +229,7 @@ private struct DeadlinesCard: View {
 private struct SavingsCard: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
-    @State private var editing: AdminEditorKind?
+    let edit: () -> Void
     private static let maxGoals = 3
 
     var body: some View {
@@ -211,7 +240,7 @@ private struct SavingsCard: View {
             let text = AdminFormat(time: time)
             Card {
                 VStack(alignment: .leading, spacing: 14) {
-                    AdminCardHeader(title: "Épargne", editLabel: "Modifier les objectifs d'épargne") { editing = .goals }
+                    AdminCardHeader(title: "Épargne", editLabel: "Modifier les objectifs d'épargne", edit: edit)
                     if goals.isEmpty {
                         EmptyLine(text: "Aucun objectif : un voyage, un achat, une réserve.")
                     } else {
@@ -222,7 +251,6 @@ private struct SavingsCard: View {
                 }
             }
         }
-        .sheet(item: $editing) { kind in AdminEditorSheet(kind: kind) }
     }
 
     private func goalView(_ goal: SavingsGoal, progress: SavingsProgress, now: Date, text: AdminFormat) -> some View {
@@ -298,11 +326,6 @@ private struct SchoolHolidaysCard: View {
                 }
             }
         }
-        .task { await refresh() }
-        // Les pages du défilement restent chargées : `task` ne revient pas à chaque arrivée.
-        .onChange(of: services.router.page) { _, page in
-            if page == .life { Task { await refresh() } }
-        }
     }
 
     @ViewBuilder
@@ -340,14 +363,5 @@ private struct SchoolHolidaysCard: View {
         .lineLimit(1)
         .minimumScaleFactor(0.8)
         .accessibilityElement(children: .combine)
-    }
-
-    private func refresh() async {
-        let router = services.router
-        guard SchoolHolidayFetchPolicy.isWatched(page: router.page, hasScreen: router.screen != nil,
-                                                 isBlackout: router.isBlackout,
-                                                 isGoodNight: services.modes.isActive(.goodNight),
-                                                 isAbsent: services.supabase.presence.state == .absent) else { return }
-        await services.schoolHolidays.refreshIfNeeded(zone: services.settings.value.admin.schoolZone)
     }
 }

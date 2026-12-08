@@ -38,6 +38,8 @@ struct SchoolHolidayParsingTests {
         #expect(bridge.start == AdminTestData.day("2027-05-07"))
         #expect(bridge.end == AdminTestData.day("2027-05-08"))
         #expect(!bridge.isStartOnly)
+        #expect(bridge.hasSyntheticEnd)
+        #expect(!holidays[0].hasSyntheticEnd)
         let summer2028 = try #require(holidays.last)
         #expect(summer2028.name == "Vacances d'été")
         #expect(summer2028.start == AdminTestData.day("2028-07-04"))
@@ -62,7 +64,8 @@ struct SchoolHolidayParsingTests {
         #expect(components.host == "data.education.gouv.fr")
         #expect(components.path == "/api/explore/v2.1/catalog/datasets/fr-en-calendrier-scolaire/records")
         let items = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") })
-        #expect(items["where"] == #"zones="Zone C" and end_date >= "2026-12-08""#)
+        // 60 jours en arrière, pour garder un été dont seul le début est publié.
+        #expect(items["where"] == #"zones="Zone C" and end_date >= "2026-10-09""#)
         #expect(items["group_by"]?.contains("start_date") == true)
         #expect(items["limit"] == "100")
         #expect(request.url?.absoluteString.contains(" ") == false)
@@ -105,6 +108,23 @@ struct SchoolHolidaySelectionTests {
         #expect(SchoolHolidayRules.status(all, zone: "Zone C", now: iso("2028-07-20T10:00:00+02:00"), time: time)
                 == .inProgress(summer, daysUntilReturn: nil))
         #expect(SchoolHolidayRules.status(all, zone: "Zone C", now: iso("2028-10-01T10:00:00+02:00"), time: time) == .none)
+    }
+
+    @Test func oneDayBridgeHasNoReturnLine() {
+        let bridge = all.first { $0.name == "Pont de l'Ascension" }!
+        let status = SchoolHolidayRules.status(all, zone: "Zone C", now: iso("2027-05-07T10:00:00+02:00"), time: time)
+        #expect(status == .inProgress(bridge, daysUntilReturn: nil))
+        #expect(AdminFormat(time: time).holidayRange(bridge) == "Vendredi 7 mai")
+    }
+
+    @Test func recentlyEndedPeriodsFromTheWiderRequestAreIgnored() {
+        let demo = DemoSchoolHolidayService.make(zone: "Zone C", time: time)
+        // La Toussaint 2026, finie le 2 novembre, est encore dans la fenêtre de 60 jours de la requête.
+        #expect(demo.first?.name == "Vacances de la Toussaint")
+        let status = SchoolHolidayRules.status(demo, zone: "Zone C", now: iso("2026-12-08T10:00:00+01:00"), time: time)
+        #expect(status.holiday?.name == "Vacances de Noël")
+        let summer = SchoolHolidayRules.status(all, zone: "Zone C", now: iso("2028-08-20T10:00:00+02:00"), time: time)
+        #expect(summer.holiday?.isStartOnly == true)
     }
 
     @Test func zoneDecidesWhichHolidaysCount() throws {

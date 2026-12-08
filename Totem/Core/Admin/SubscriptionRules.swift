@@ -58,14 +58,18 @@ enum SubscriptionRules {
         return dates
     }
 
-    /// Échéances des abonnements actifs dans les `days` prochains jours, aujourd'hui compris.
+    /// Échéances des abonnements actifs des `days` prochains jours : aujourd'hui compris, borne de fin exclue.
+    /// La fenêtre ne dépasse jamais un mois civil, pour qu'un mensuel n'y figure qu'une fois, même en février.
     static func upcoming(_ subscriptions: [Subscription], now: Date, days: Int = upcomingHorizonDays,
                          time: TimeContext) -> [SubscriptionDue] {
         let today = time.startOfDay(now)
-        let end = time.startOfDay(now, offsetDays: days)
+        let oneMonth = time.startOfDay(time.calendar.date(byAdding: .month, value: 1, to: today) ?? today)
+        let end = min(time.startOfDay(now, offsetDays: days), oneMonth)
+        let lastDay = time.startOfDay(end, offsetDays: -1)
+        guard lastDay >= today else { return [] }
         return subscriptions.filter(\.isActive)
             .flatMap { subscription in
-                occurrences(subscription, from: today, through: end, time: time)
+                occurrences(subscription, from: today, through: lastDay, time: time)
                     .map { SubscriptionDue(subscription: subscription, date: $0) }
             }
             .sorted { ($0.date, $0.subscription.name) < ($1.date, $1.subscription.name) }

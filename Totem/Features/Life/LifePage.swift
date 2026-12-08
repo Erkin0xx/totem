@@ -7,16 +7,12 @@ struct LifePage: View {
     var body: some View {
         PageScaffold(title: "Quotidien") {
             ScrollView(.vertical) {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: theme.space.column) {
+                VStack(spacing: theme.space.section) {
                     LifeAdminCards()
                 }
                 .padding(.bottom, 8)
             }
             .scrollIndicators(.hidden)
         }
-    }
-
-    private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: theme.space.column, alignment: .top), count: 2)
     }
 }

@@ -8,6 +8,13 @@ struct AdminSettingsView: View {
     var body: some View {
         let data = services.admin.data
         Form {
+            if let error = services.admin.saveError {
+                Section {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(theme.colors.danger)
+                        .frame(minHeight: theme.space.minTouch, alignment: .leading)
+                }
+            }
             Section {
                 NavigationLink { SubscriptionsEditor() } label: {
                     LabeledContent("Abonnements", value: "\(data.subscriptions.count)")
@@ -378,13 +385,16 @@ struct DeadlineForm: View {
                     ScrollView(.horizontal) {
                         HStack(spacing: 10) {
                             ForEach(Self.suggestions, id: \.self) { suggestion in
-                                Button(suggestion) {
+                                Button {
                                     draft.title = suggestion
                                     draft.recursYearly = suggestion.hasPrefix("Assurance") || suggestion.hasPrefix("Déclaration")
                                         || suggestion == "Taxe foncière"
+                                } label: {
+                                    Text(suggestion)
+                                        .frame(minHeight: 44)
+                                        .padding(.horizontal, 4)
                                 }
                                 .buttonStyle(.bordered)
-                                .frame(minHeight: 48)
                             }
                         }
                     }
@@ -545,11 +555,13 @@ struct SavingsGoalForm: View {
                 amountField("Déjà mis de côté", text: $currentText)
                 HStack(spacing: 10) {
                     ForEach(Self.quickAmounts, id: \.self) { step in
-                        Button("+ \(text.format.euros(step))") {
+                        Button {
                             currentText = AmountInput.text((AmountInput.parse(currentText) ?? 0) + step)
+                        } label: {
+                            Text("+ \(text.format.euros(step))")
+                                .frame(minWidth: 60, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
-                        .frame(minHeight: 48)
                     }
                 }
             } header: {

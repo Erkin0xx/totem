@@ -16,6 +16,7 @@ final class AdminController {
     @ObservationIgnored private var ledger: DeadlineReminderLedger
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var isChecking = false
+    @ObservationIgnored private var blocksWrites = false
     @ObservationIgnored private let store: any LocalStore
     @ObservationIgnored private let clock: any AppClock
     @ObservationIgnored private let time: TimeContext
@@ -42,9 +43,34 @@ final class AdminController {
         if let saved = store.load(AdminData.self, key: Self.dataKey) {
             data = saved
         } else {
+            if store.contains(key: Self.dataKey) {
+                blocksWrites = !Self.setAside(store: store, now: clock.now, time: time)
+            }
             data = seedsDemo ? AdminDemoData.make(now: clock.now, time: time) : AdminData()
         }
         ledger = store.load(DeadlineReminderLedger.self, key: Self.ledgerKey) ?? DeadlineReminderLedger()
+    }
+
+    /// Clé du fichier mis de côté : `admin-data.unreadable-20261208-103000` (fichier `.json`).
+    static func unreadableKey(now: Date, time: TimeContext) -> String {
+        let parts = time.calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: now)
+        let stamp = String(format: "%04d%02d%02d-%02d%02d%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0,
+                           parts.hour ?? 0, parts.minute ?? 0, parts.second ?? 0)
+        return "\(dataKey).unreadable-\(stamp)"
+    }
+
+    /// Un fichier illisible est renommé avant toute écriture : la saisie d'Erki reste récupérable à la main.
+    /// S'il ne peut pas être déplacé, rien n'est écrit par-dessus pendant cette session.
+    private static func setAside(store: any LocalStore, now: Date, time: TimeContext) -> Bool {
+        let key = unreadableKey(now: now, time: time)
+        do {
+            try store.move(key: dataKey, to: key)
+            Log.storage.error("Vie administrative illisible, fichier mis de côté : \(key, privacy: .public)")
+            return true
+        } catch {
+            Log.storage.error("Vie administrative illisible et non déplacée : \(error.localizedDescription, privacy: .public)")
+            return false
+        }
     }
 
     func start() {
@@ -127,6 +153,10 @@ final class AdminController {
     }
 
     private func persist() {
+        guard !blocksWrites else {
+            saveError = "Fichier existant illisible : modification non enregistrée pour ne pas l'écraser."
+            return
+        }
         do {
             try store.save(data, key: Self.dataKey)
             saveError = nil

@@ -11,12 +11,33 @@ struct SchoolHoliday: Codable, Identifiable, Equatable, Sendable {
     var end: Date
     /// Seul le début est publié (« Début des vacances d'été ») : `end` vaut alors le lendemain de `start`.
     var isStartOnly: Bool
+    /// Fin publiée égale au début : `end` est posée au lendemain par Totem, ce n'est pas une reprise connue.
+    var hasSyntheticEnd: Bool
 
     var id: String { "\(zone)|\(name)|\(start.timeIntervalSince1970)" }
+
+    init(name: String, zone: String, start: Date, end: Date, isStartOnly: Bool = false, hasSyntheticEnd: Bool = false) {
+        self.name = name
+        self.zone = zone
+        self.start = start
+        self.end = end
+        self.isStartOnly = isStartOnly
+        self.hasSyntheticEnd = hasSyntheticEnd || isStartOnly
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        zone = try c.decode(String.self, forKey: .zone)
+        start = try c.decode(Date.self, forKey: .start)
+        end = try c.decode(Date.self, forKey: .end)
+        isStartOnly = c.value(.isStartOnly, default: false)
+        hasSyntheticEnd = c.value(.hasSyntheticEnd, default: isStartOnly)
+    }
 }
 
 enum SchoolHolidayStatus: Equatable, Sendable {
-    /// `daysUntilReturn` : jours jusqu'à la reprise ; nil si seule la date de début est connue.
+    /// `daysUntilReturn` : jours jusqu'à la reprise ; nil si la reprise n'est pas publiée.
     case inProgress(SchoolHoliday, daysUntilReturn: Int?)
     case upcoming(SchoolHoliday, daysUntilStart: Int)
     case none
@@ -75,10 +96,12 @@ enum SchoolHolidayFetchPolicy {
 enum SchoolHolidayAPI {
     static let recordsURL = URL(string: "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-calendrier-scolaire/records")!
 
-    /// Périodes de la zone qui ne sont pas finies, regroupées côté serveur : chaque académie de la zone
-    /// répète les mêmes dates, `group_by` les fusionne et tient sous la limite de 100 lignes.
+    /// Périodes de la zone finies depuis moins de 60 jours ou à venir, regroupées côté serveur : chaque académie
+    /// de la zone répète les mêmes dates, `group_by` les fusionne et tient sous la limite de 100 lignes. Les
+    /// 60 jours gardent un été publié avec son seul début (fin égale au début) ; `status` fait le tri.
     static func request(zone: String, now: Date, time: TimeContext) -> URLRequest {
-        let parts = time.calendar.dateComponents([.year, .month, .day], from: now)
+        let since = time.startOfDay(now, offsetDays: -SchoolHolidayRules.startOnlyAssumedDays)
+        let parts = time.calendar.dateComponents([.year, .month, .day], from: since)
         let day = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
         let escapedZone = zone.replacingOccurrences(of: "\"", with: "")
         var components = URLComponents(url: recordsURL, resolvingAgainstBaseURL: false)!
@@ -144,12 +167,15 @@ enum SchoolHolidayRules {
             let start = time.startOfDay(startInstant)
             var end = time.startOfDay(endInstant)
             var isStartOnly = false
+            var hasSyntheticEnd = false
             if end <= start {
                 // « Début des Vacances d'Été » et quelques ponts publiés avec une fin égale au début.
                 end = time.startOfDay(start, offsetDays: 1)
+                hasSyntheticEnd = true
                 isStartOnly = rawName.lowercased().hasPrefix("début")
             }
-            let holiday = SchoolHoliday(name: displayName(rawName), zone: zone, start: start, end: end, isStartOnly: isStartOnly)
+            let holiday = SchoolHoliday(name: displayName(rawName), zone: zone, start: start, end: end,
+                                        isStartOnly: isStartOnly, hasSyntheticEnd: hasSyntheticEnd)
             guard seen.insert(holiday.id).inserted else { continue }
             holidays.append(holiday)
         }
@@ -202,7 +228,7 @@ enum SchoolHolidayRules {
             return today < holiday.end
         }
         if let current {
-            let days = current.isStartOnly ? nil : time.daysBetween(today, current.end)
+            let days = current.hasSyntheticEnd ? nil : time.daysBetween(today, current.end)
             return .inProgress(current, daysUntilReturn: days)
         }
         if let next = list.first(where: { $0.start > today }) {

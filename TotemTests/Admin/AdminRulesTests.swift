@@ -75,8 +75,20 @@ struct SubscriptionRulesTests {
         #expect(upcoming.map(\.subscription.name) == ["Mobile", "Box"])
         #expect(upcoming.map(\.date) == ["2026-12-08", "2026-12-20"].map(AdminTestData.day))
         let longer = SubscriptionRules.upcoming(subscriptions, now: now, days: 31, time: time)
-        #expect(longer.map(\.subscription.name) == ["Mobile", "Box", "Mobile"])
-        #expect(longer.last?.date == AdminTestData.day("2027-01-08"))
+        #expect(longer.map(\.subscription.name) == ["Mobile", "Box"])
+    }
+
+    @Test func monthlyAppearsOnlyOnceInTheWindow() {
+        // Novembre a 30 jours : le 8 décembre est le 30e jour, borne exclue.
+        let mobile = AdminTestData.subscription("Mobile", due: "2026-11-08")
+        let november = SubscriptionRules.upcoming([mobile], now: iso("2026-11-08T10:00:00+01:00"), time: time)
+        #expect(november.map(\.date) == [AdminTestData.day("2026-11-08")])
+        // Février en a 28 : la fenêtre s'arrête au mois civil.
+        let rent = AdminTestData.subscription("Loyer", due: "2027-01-01")
+        let february = SubscriptionRules.upcoming([rent], now: iso("2027-02-01T10:00:00+01:00"), time: time)
+        #expect(february.map(\.date) == [AdminTestData.day("2027-02-01")])
+        let lastDay = SubscriptionRules.upcoming([mobile], now: iso("2026-11-09T10:00:00+01:00"), time: time)
+        #expect(lastDay.map(\.date) == [AdminTestData.day("2026-12-08")])
     }
 
     @Test func eurosAreFrench() {
@@ -97,6 +109,17 @@ struct SubscriptionRulesTests {
         #expect(AmountInput.text(12.5) == "12,50")
         #expect(AmountInput.text(216) == "216")
         #expect(AmountInput.text(0) == "")
+    }
+
+    @Test func amountInputRejectsAmbiguousOrHugeValues() {
+        for text in ["1.043", "1,043", "1e3", "0x10", "12,", ",5", "1 000 000", "100000000000000000000", "inf", "nan"] {
+            #expect(AmountInput.parse(text) == nil, "\(text)")
+        }
+        #expect(AmountInput.parse("999 999,99") == 999_999.99)
+        #expect(AmountInput.parse("007") == 7)
+        #expect(AmountInput.text(1e20).isEmpty == false)
+        #expect(AmountInput.text(.infinity) == "")
+        #expect(AmountInput.text(.nan) == "")
     }
 }
 

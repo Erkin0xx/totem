@@ -31,27 +31,29 @@ final class DemoSchoolHolidayService: SchoolHolidayService {
         holidays = Self.make(zone: zone, time: time)
     }
 
-    static func make(zone: String, time: TimeContext) -> [SchoolHoliday] {
+    nonisolated static func make(zone: String, time: TimeContext) -> [SchoolHoliday] {
         func day(_ text: String) -> Date {
             let parts = text.split(separator: "-").compactMap { Int($0) }
             return time.calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) ?? Date()
         }
-        let periods: [(String, String, String, Bool)] = [
-            ("Vacances de la Toussaint", "2026-10-17", "2026-11-02", false),
-            ("Vacances de Noël", "2026-12-19", "2027-01-04", false),
-            ("Vacances d'hiver", "2027-02-06", "2027-02-22", false),
-            ("Vacances de printemps", "2027-04-03", "2027-04-19", false),
-            ("Pont de l'Ascension", "2027-05-07", "2027-05-08", false),
-            ("Vacances d'été", "2027-07-03", "2027-09-02", false),
-            ("Vacances de la Toussaint", "2027-10-23", "2027-11-08", false),
-            ("Vacances de Noël", "2027-12-18", "2028-01-03", false),
-            ("Vacances d'hiver", "2028-02-12", "2028-02-28", false),
-            ("Vacances de printemps", "2028-04-15", "2028-05-02", false),
-            ("Pont de l'Ascension", "2028-05-25", "2028-05-29", false),
-            ("Vacances d'été", "2028-07-04", "2028-07-05", true),
+        // Deux derniers champs : début seul publié, fin publiée égale au début.
+        let periods: [(String, String, String, Bool, Bool)] = [
+            ("Vacances de la Toussaint", "2026-10-17", "2026-11-02", false, false),
+            ("Vacances de Noël", "2026-12-19", "2027-01-04", false, false),
+            ("Vacances d'hiver", "2027-02-06", "2027-02-22", false, false),
+            ("Vacances de printemps", "2027-04-03", "2027-04-19", false, false),
+            ("Pont de l'Ascension", "2027-05-07", "2027-05-08", false, true),
+            ("Vacances d'été", "2027-07-03", "2027-09-02", false, false),
+            ("Vacances de la Toussaint", "2027-10-23", "2027-11-08", false, false),
+            ("Vacances de Noël", "2027-12-18", "2028-01-03", false, false),
+            ("Vacances d'hiver", "2028-02-12", "2028-02-28", false, false),
+            ("Vacances de printemps", "2028-04-15", "2028-05-02", false, false),
+            ("Pont de l'Ascension", "2028-05-25", "2028-05-29", false, false),
+            ("Vacances d'été", "2028-07-04", "2028-07-05", true, true),
         ]
-        return periods.map { name, start, end, startOnly in
-            SchoolHoliday(name: name, zone: zone, start: day(start), end: day(end), isStartOnly: startOnly)
+        return periods.map { name, start, end, startOnly, synthetic in
+            SchoolHoliday(name: name, zone: zone, start: day(start), end: day(end), isStartOnly: startOnly,
+                          hasSyntheticEnd: synthetic)
         }
     }
 }
@@ -82,8 +84,18 @@ final class LiveSchoolHolidayService: SchoolHolidayService {
         let cache = store.load(SchoolHolidayCache.self, key: Self.cacheKey) ?? SchoolHolidayCache()
         self.cache = cache
         holidays = cache.holidays
-        status = cache.fetchedAt == nil ? .idle : .loaded
+        if cache.fetchedAt != nil {
+            status = .loaded
+        } else if cache.lastAttempt != nil {
+            // Une tentative a échoué avant le redémarrage : pas de squelette sans fin pendant l'attente.
+            status = .failed(Self.waitingMessage)
+            health = .degraded(Self.waitingMessage)
+        } else {
+            status = .idle
+        }
     }
+
+    static let waitingMessage = "Dernière lecture échouée, nouvel essai dans quelques heures."
 
     func refreshIfNeeded(zone: String) async {
         let now = clock.now

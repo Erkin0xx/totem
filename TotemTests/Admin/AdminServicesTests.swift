@@ -80,6 +80,21 @@ struct AdminControllerTests {
         #expect(store.load(AdminData.self, key: AdminController.dataKey)?.subscriptions.isEmpty == true)
     }
 
+    @Test func unreadableFileIsSetAsideBeforeAnyWrite() throws {
+        let store = InMemoryLocalStore()
+        try store.save("pas un objet", key: AdminController.dataKey)
+        let clock = TestClock(iso("2026-12-08T10:30:00+01:00"))
+        let admin = controller(store: store, clock: clock, notifier: DemoNotifierService())
+        let aside = "admin-data.unreadable-20261208-103000"
+        #expect(AdminController.unreadableKey(now: clock.now, time: time) == aside)
+        #expect(store.load(String.self, key: aside) == "pas un objet")
+        #expect(!store.contains(key: AdminController.dataKey))
+        #expect(admin.data.isEmpty)
+        admin.save(AdminTestData.subscription("Netflix", due: "2026-12-10"))
+        #expect(store.load(String.self, key: aside) == "pas un objet")
+        #expect(store.load(AdminData.self, key: AdminController.dataKey)?.subscriptions.count == 1)
+    }
+
     @Test func simulatorShowsExamplesWithoutWritingThem() {
         let store = InMemoryLocalStore()
         let clock = TestClock(iso("2026-12-08T10:00:00+01:00"))
@@ -158,6 +173,16 @@ struct LiveSchoolHolidayServiceTests {
         clock.advance(by: 3600)
         await service.refreshIfNeeded(zone: "Zone C")
         #expect(transport.callCount == 2)
+    }
+
+    @Test func failedAttemptBeforeRelaunchIsNotAnEndlessSkeleton() async {
+        let store = InMemoryLocalStore()
+        let clock = TestClock(iso("2026-12-08T10:00:00+01:00"))
+        let first = LiveSchoolHolidayService(transport: StubTransport { _ in (500, "") }, clock: clock, time: time, store: store)
+        await first.refreshIfNeeded(zone: "Zone C")
+        let relaunched = LiveSchoolHolidayService(transport: StubTransport { _ in (500, "") }, clock: clock, time: time, store: store)
+        #expect(relaunched.status == .failed(LiveSchoolHolidayService.waitingMessage))
+        #expect(relaunched.health != .ok)
     }
 
     @Test func firstFailureIsReported() async {
