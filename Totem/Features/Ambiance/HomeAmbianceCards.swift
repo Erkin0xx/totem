@@ -23,10 +23,8 @@ struct HomeSunCard: View {
                 let format = FrenchFormat(time: time)
                 Button { services.router.show(.weather) } label: {
                     Card(padding: theme.space.cardPaddingCompact, alignment: .leading) {
-                        HStack(alignment: .center, spacing: theme.space.gutter) {
-                            SunArcView(sunrise: sunrise, sunset: sunset, now: context.date, format: format,
-                                       emphasizesSunset: variant == .evening)
-                            Spacer(minLength: 0)
+                        SunArcLayout(sunrise: sunrise, sunset: sunset, now: context.date, format: format,
+                                     emphasizesSunset: variant == .evening) {
                             complement(snapshot, now: context.date, format: format)
                         }
                     }
@@ -98,12 +96,12 @@ struct HomeSunCard: View {
     }
 
     private func spoken(_ snapshot: WeatherSnapshot, sunrise: Date, sunset: Date, now: Date, format: FrenchFormat) -> String {
-        var parts = ["Lever à \(format.clock(sunrise))", "coucher à \(format.clock(sunset))"]
+        var parts = ["Lever à \(format.spokenClock(sunrise))", "coucher à \(format.spokenClock(sunset))"]
         if let start = rainStart(snapshot, now: now) {
-            parts.append(start > now ? "pluie à \(format.clock(start))" : "pluie dès maintenant")
+            parts.append(start > now ? "pluie à \(format.spokenClock(start))" : "pluie dès maintenant")
         }
         if let next = nightSunrise(snapshot, now: now), next != sunrise {
-            parts.append("prochain lever à \(format.clock(next))")
+            parts.append("prochain lever à \(format.spokenClock(next))")
         }
         if variant == .evening, let sky = snapshot.sunsetSky {
             parts.append(sky.quality.headline.lowercased())
@@ -112,10 +110,44 @@ struct HomeSunCard: View {
     }
 }
 
+/// Arc et complément d'une demi-carte : côte à côte quand ils tiennent, sinon (colonne étroite de 284 pt, heure
+/// de pluie ou de lever en `valeur`) le complément passe sous un arc aplati, à la même largeur.
+struct SunArcLayout<Complement: View>: View {
+    static var compactSize: CGSize { CGSize(width: SunArcView.standardSize.width, height: 32) }
+
+    @Environment(\.theme) private var theme
+    let sunrise: Date
+    let sunset: Date
+    let now: Date
+    let format: FrenchFormat
+    var emphasizesSunset = false
+    @ViewBuilder var complement: Complement
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            // Pas de Spacer : il compterait un second écart dans la largeur idéale que mesure ViewThatFits.
+            HStack(alignment: .center, spacing: theme.space.grid) {
+                arc(SunArcView.standardSize)
+                complement
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            VStack(alignment: .leading, spacing: theme.space.iconGap) {
+                arc(Self.compactSize)
+                complement
+            }
+        }
+    }
+
+    private func arc(_ size: CGSize) -> some View {
+        SunArcView(sunrise: sunrise, sunset: sunset, now: now, format: format, emphasizesSunset: emphasizesSunset,
+                   size: size)
+    }
+}
+
 /// Arc du soleil : demi-ellipse du lever au coucher, partie parcourue en blanc, soleil à sa place.
 /// La nuit, l'arc est en pointillé et sans soleil. Redessiné une fois par minute, sans animation.
 struct SunArcView: View {
-    static let size = CGSize(width: 200, height: 56)
+    static let standardSize = CGSize(width: 200, height: 56)
     static var sunDiameter: CGFloat { SunArcShape.sunDiameter }
 
     @Environment(\.theme) private var theme
@@ -124,6 +156,7 @@ struct SunArcView: View {
     let now: Date
     let format: FrenchFormat
     var emphasizesSunset = false
+    var size = SunArcView.standardSize
 
     var body: some View {
         let progress = SunArcRules.progress(now: now, sunrise: sunrise, sunset: sunset)
@@ -132,14 +165,14 @@ struct SunArcView: View {
                 Rectangle()
                     .fill(theme.colors.separator)
                     .frame(height: 1)
-                    .offset(y: Self.size.height - 1)
+                    .offset(y: size.height - 1)
                 SunArcShape(to: 1)
                     .stroke(Color.white.opacity(0.20),
                             style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: progress == nil ? [4, 4] : []))
                 if let progress {
                     SunArcShape(to: progress)
                         .stroke(theme.colors.text, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    let point = SunArcShape.point(progress, in: Self.size)
+                    let point = SunArcShape.point(progress, in: size)
                     Circle()
                         .fill(theme.colors.text)
                         .frame(width: Self.sunDiameter, height: Self.sunDiameter)
@@ -147,7 +180,7 @@ struct SunArcView: View {
                         .offset(x: point.x - Self.sunDiameter / 2, y: point.y - Self.sunDiameter / 2)
                 }
             }
-            .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
             HStack {
                 Text(format.clock(sunrise))
                     .foregroundStyle(theme.colors.textTertiary)
@@ -156,7 +189,7 @@ struct SunArcView: View {
                     .foregroundStyle(emphasizesSunset ? theme.colors.text : theme.colors.textTertiary)
             }
             .font(TotemFont.caption.monospacedDigit())
-            .frame(width: Self.size.width)
+            .frame(width: size.width)
         }
         .accessibilityHidden(true)
     }
@@ -182,26 +215,5 @@ struct SunArcShape: Shape {
             if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
         }
         return path
-    }
-}
-
-/// Ligne du ciel du soir pour la carte Soleil de la page Météo.
-struct SunsetSkyLine: View {
-    @Environment(\.theme) private var theme
-    let sky: SunsetSky?
-
-    var body: some View {
-        if let sky {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Ciel du soir")
-                    .font(TotemFont.caption)
-                    .foregroundStyle(theme.colors.textMuted)
-                Text(sky.quality.label)
-                    .font(TotemFont.tileName)
-                    .foregroundStyle(sky.quality >= .nice ? theme.colors.accent : theme.colors.text)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Ciel du soir : \(sky.quality.label), \(sky.detail)")
-        }
     }
 }
