@@ -334,7 +334,7 @@ Piste notée dans la décision 025 : générer les raccourcis dans le dépôt et
 
 Le soir, sur Totem, tu coches les alarmes du lendemain ; un raccourci de l'iPhone les active et coupe les autres. Totem propose lui-même un choix : rien si demain est en RTT, en CP, à Limoges ou férié (« Demain : RTT »), sinon ton réveil habituel du jour de semaine. Décision 026.
 
-Il faut `supabase/migrations/0006_reveils.sql` appliquée, après 0001 et 0003 (SQL Editor, coller le fichier, exécuter).
+Il faut `supabase/migrations/0006_reveils.sql` appliquée, après 0001 (SQL Editor, coller le fichier, exécuter). 0003 et 0006 peuvent être rejouées dans n'importe quel ordre : chacune n'ajoute son scope à `device_tokens` que s'il manque, sans retirer celui de l'autre.
 
 ### Une fois : les alarmes de l'iPhone
 
@@ -363,10 +363,9 @@ Nom exact : `Réveils de demain` (c'est celui que la notification ouvre). Action
 4. **« Obtenir la valeur du dictionnaire »** : clé `statut` dans **Dictionnaire**.
 5. **« Si »** **Valeur du dictionnaire** *n'est pas* `ok` : **« Afficher la notification »** « Réveils : aucun choix pour demain, rien n'a changé. », puis **« Arrêter ce raccourci »**. Fin du Si.
 6. **« Obtenir la valeur du dictionnaire »** : clé `alarmes` dans **Dictionnaire**, puis **« Définir la variable »** `Alarmes` avec cette valeur.
-7. **« Obtenir toutes les alarmes »** (catégorie Horloge), puis **« Répéter avec chaque élément »** sur ces alarmes. Dans la boucle :
-   1. **« Si »** **Élément répété**, propriété **Libellé**, *commence par* `Totem` :
-   2. **« Obtenir la valeur du dictionnaire »** : clé = **Élément répété**, propriété **Libellé** ; dictionnaire = la variable `Alarmes`.
-   3. **« Si »** **Valeur du dictionnaire** *est* `oui` : **« Activer ou désactiver l'alarme »**, réglée sur **Activer**, alarme = **Élément répété**. **Sinon** : la même action réglée sur **Désactiver**. Fin des deux Si.
+7. **« Rechercher une alarme »** (catégorie Horloge), filtre **Libellé** *commence par* `Totem`. Depuis iOS 17, cette action remplace « Obtenir toutes les alarmes », qui n'existe plus ([support Apple](https://support.apple.com/fr-fr/111098)) ; le filtre suffit, plus besoin de « Si » dans la boucle. Puis **« Répéter avec chaque élément »** sur les **Alarmes** trouvées. Dans la boucle :
+   1. **« Obtenir la valeur du dictionnaire »** : clé = **Élément répété**, propriété **Libellé** ; dictionnaire = la variable `Alarmes`.
+   2. **« Si »** **Valeur du dictionnaire** *est* `oui` : l'action qui allume ou éteint une alarme (« Toggle Alarm » dans Raccourcis en anglais ; nom français à vérifier, probablement « Activer/désactiver l'alarme »), réglée sur **Activer**, alarme = **Élément répété**. **Sinon** : la même action réglée sur **Désactiver**. Fin du Si.
 8. Après la boucle, **« Obtenir la valeur du dictionnaire »** : clé `actives`, puis **« Afficher la notification »** « Réveils réglés : » suivi de cette valeur (vide : aucun réveil).
 
 Réponse de `get_wake_alarms` :
@@ -378,7 +377,21 @@ Réponse de `get_wake_alarms` :
 
 `statut` vaut `aucun` si Totem n'a rien posé pour ce jour (iPad éteint toute la journée par exemple) : le raccourci s'arrête au point 5 sans couper aucune alarme. Le jour visé est demain, ou aujourd'hui avant 4 h du matin : lancé à 0 h 30, le raccourci règle encore le matin qui vient. Jeton faux : erreur 401, `statut` absent, le raccourci s'arrête aussi au point 5.
 
-À vérifier sur l'iPhone (noms des actions selon la version d'iOS) : « Obtenir toutes les alarmes » et la propriété **Libellé** de l'élément répété. Si la propriété n'est pas proposée, touche la variable **Élément répété** et choisis-la dans la liste de ses propriétés.
+À vérifier sur l'iPhone (noms des actions selon la version d'iOS) : le nom français de l'action « Toggle Alarm » et la propriété **Libellé** de l'élément répété. Si la propriété n'est pas proposée, touche la variable **Élément répété** et choisis-la dans la liste de ses propriétés.
+
+#### Si l'action « Toggle Alarm » échoue
+
+Elle a été signalée défaillante sous iOS 18.3 (alarme introuvable ou inchangée). Variante qui supprime les alarmes « Totem » puis recrée seulement celles du lendemain :
+
+1. Une fois : Raccourcis, **Réglages**, **Avancés**, active **« Autoriser la suppression sans confirmation »**. Sans cela, l'automatisation de 22 h 30 s'arrêterait sur une demande de confirmation.
+2. Remplace le point 7 par :
+   1. **« Rechercher une alarme »**, filtre **Libellé** *commence par* `Totem`, puis **« Supprimer des alarmes »** sur ces **Alarmes**.
+   2. **« Obtenir la valeur du dictionnaire »** : clé `actives`, puis **« Si »** cette valeur *a une valeur* : **« Diviser le texte »** par le séparateur personnalisé `, ` et **« Répéter avec chaque élément »** :
+      1. **« Remplacer le texte »** `Totem ` par rien dans **Élément répété** (il reste `7:15`).
+      2. **« Créer une alarme »** : heure = **Texte mis à jour**, libellé = **Élément répété**, répétition : aucune.
+      Fin du Répéter et du Si.
+
+Les alarmes « Totem » inutiles demain disparaissent de l'app Horloge ; le raccourci recrée chaque soir celles qu'il faut. Une alarme « Totem » réglée à la main (son, rappel d'alarme) perd ces réglages à chaque passage : c'est le prix de cette variante, à réserver au cas où la première ne marche pas.
 
 ### Déclenchement immédiat : la notification
 
