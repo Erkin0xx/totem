@@ -5,6 +5,7 @@ import SwiftUI
 struct HomeLightsSection: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    @Environment(\.allowedTones) private var allowedTones
     @State private var selectedRoomId: Room.ID?
     @State private var showsAllScenes = false
 
@@ -38,7 +39,8 @@ struct HomeLightsSection: View {
             if let problem = problem(hue) {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(TotemFont.body)
-                    .foregroundStyle(theme.colors.warning)
+                    .foregroundStyle(theme.colors.color(HomeTones.lights(hasProblem: true), allowed: allowedTones,
+                                                        neutral: theme.colors.text))
                     .lineLimit(1)
                     .frame(height: 44)
             } else if let selected {

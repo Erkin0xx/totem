@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Carte d'accueil « Ce week-end » : trois sorties, le vendredi et le samedi seulement. Ouvre la page
-/// Quotidien. Se masque d'elle-même les autres jours ou sans sortie.
+/// Carte d'accueil des sorties du week-end : trois sorties, le vendredi et le samedi seulement. Toute la carte
+/// ouvre la page Quotidien. Se masque d'elle-même les autres jours ou sans sortie.
 struct HomeOutingsCard: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -22,12 +22,9 @@ struct HomeOutingsCard: View {
                         Card(padding: 16) {
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack(spacing: 8) {
-                                    CardLabel("Ce week-end")
+                                    CardSymbol("ticket.fill", label: "Sorties ce week-end", isHeader: false)
                                     Spacer(minLength: 8)
                                     DemoBadgeIfNeeded(mode: service.mode)
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(theme.colors.textMuted)
                                 }
                                 ForEach(picks) { pick in
                                     OutingRow(pick: pick, now: now, time: time, compact: true)

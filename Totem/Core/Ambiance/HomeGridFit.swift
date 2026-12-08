@@ -6,12 +6,20 @@ import CoreGraphics
 /// - Rangée 2 : trois colonnes égales. La première reçoit messages et agenda (colonne principale) ; les cartes
 ///   de la colonne secondaire vont dans la colonne étroite de la rangée 1 et dans les colonnes 2 et 3 de la rangée 2.
 ///
-/// Chaque carte va dans la première colonne où elle tient ; les cartes datées du jour (anniversaire du jour,
-/// bacs à sortir, match en direct) sont placées avant les autres. Dans une colonne, l'ordre de `HomeLayoutRules`
-/// est gardé. Une colonne n'est étirée que si aucune carte repliée n'y tient. Ce qui ne tient nulle part est
-/// replié, jamais coupé, et reste accessible depuis la pastille « +N » de l'en-tête ; une colonne vide cède sa
-/// largeur, une rangée vide sa hauteur.
+/// Chaque carte va dans la première colonne où elle tient ; les cartes datées du jour (anniversaire ou date
+/// importante du jour, bacs à sortir, match en direct) sont placées avant les autres. Dans une colonne, l'ordre de
+/// `HomeLayoutRules` est gardé, et les cartes sont étirées pour la remplir. Sont repliées, jamais coupées, et
+/// restent accessibles depuis la pastille « +N » de l'en-tête :
+/// - ce qui ne tient nulle part ;
+/// - au-delà de `maxCards` cartes à l'écran (spécification, densité), les dernières qui coulent, même si elles
+///   tiendraient ;
+/// - une carte qui reste seule dans sa colonne sans en remplir `loneCardMinimumFill` : étirée, elle montrerait un
+///   grand vide. Sauf si elle est datée du jour. Les cartes suivantes peuvent alors prendre sa place.
+/// Une colonne vide cède sa largeur, une rangée vide sa hauteur.
 enum HomeGridFit {
+    /// Cartes posées sur l'accueil au plus, en-tête non compris.
+    static let maxCards = 7
+
     /// Cartes d'une colonne, dans l'ordre, avec leur hauteur finale et leur position depuis le haut de la colonne.
     struct Slot: Equatable, Sendable {
         var item: Int
@@ -58,11 +66,14 @@ enum HomeGridFit {
     /// `ideals[i][c]` : hauteur idéale de la carte i dans la colonne c ; nil pour une carte souple (elle prend
     /// le reste, au moins `flexibleMinimum`) ; 0 pour une carte sans objet (masquée, ni placée ni repliée).
     /// `priority[i]` : carte datée du jour, placée avant les autres. `heights[c]` : hauteur de la colonne c.
-    static func fit(ideals: [[CGFloat?]], priority: [Bool] = [], heights: [CGFloat], spacing: CGFloat) -> Fit {
+    /// `limit` : cartes posées au plus ; les suivantes qui ont un objet sont repliées.
+    static func fit(ideals: [[CGFloat?]], priority: [Bool] = [], heights: [CGFloat], spacing: CGFloat,
+                    limit: Int = .max) -> Fit {
         let columnCount = heights.count
         var members = [[(item: Int, need: CGFloat, flexible: Bool)]](repeating: [], count: columnCount)
         var used = [CGFloat](repeating: 0, count: columnCount)
         var folded: [Int] = []
+        var placedCount = 0
         let isPriority = { (item: Int) in priority.indices.contains(item) && priority[item] }
         let order = ideals.indices.filter(isPriority) + ideals.indices.filter { !isPriority($0) }
         items: for item in order {
@@ -73,10 +84,12 @@ enum HomeGridFit {
                 let need = ideal ?? flexibleMinimum
                 guard need > emptyThreshold else { continue }
                 hasContent = true
+                guard placedCount < limit else { break }
                 let gap: CGFloat = members[column].isEmpty ? 0 : spacing
                 if used[column] + gap + need <= heights[column] + emptyThreshold {
                     members[column].append((item, need, ideal == nil))
                     used[column] += gap + need
+                    placedCount += 1
                     continue items
                 }
             }
@@ -86,6 +99,33 @@ enum HomeGridFit {
             stretch(cards.sorted { $0.item < $1.item }, height: heights[column], spacing: spacing)
         }
         return Fit(columns: columns, folded: folded.sorted())
+    }
+
+    /// Part de sa colonne qu'une carte seule doit remplir d'elle-même pour ne pas être repliée.
+    static let loneCardMinimumFill: CGFloat = 0.6
+
+    /// `fit`, puis replie les cartes seules dans leur colonne qui n'en remplissent pas `loneCardMinimumFill`
+    /// (hors cartes datées du jour et cartes souples), et recommence sans elles : la place et le budget libérés
+    /// peuvent servir aux cartes suivantes. S'arrête quand plus aucune carte n'est repliée ainsi.
+    static func fitWithoutLoneHalfCards(ideals: [[CGFloat?]], priority: [Bool] = [], heights: [CGFloat],
+                                        spacing: CGFloat, limit: Int = .max) -> Fit {
+        let isPriority = { (item: Int) in priority.indices.contains(item) && priority[item] }
+        var dropped = Set<Int>()
+        while true {
+            let kept = ideals.indices.map { dropped.contains($0) ? ideals[$0].map { _ -> CGFloat? in 0 } : ideals[$0] }
+            let result = fit(ideals: kept, priority: priority, heights: heights, spacing: spacing, limit: limit)
+            let lone = result.columns.indices.compactMap { column -> Int? in
+                guard result.columns[column].count == 1, let item = result.columns[column].first?.item,
+                      !isPriority(item) else { return nil }
+                let row = ideals[item]
+                guard let ideal = row.indices.contains(column) ? row[column] : row.last ?? 0 else { return nil }
+                return ideal < heights[column] * loneCardMinimumFill ? item : nil
+            }
+            guard !lone.isEmpty else {
+                return Fit(columns: result.columns, folded: Array(Set(result.folded).union(dropped)).sorted())
+            }
+            dropped.formUnion(lone)
+        }
     }
 
     /// Colonnes de même hauteur, sans priorité.
@@ -143,25 +183,30 @@ enum HomeGridFit {
     /// largeurs ; sinon on garde la première mesure, plus étroite, qui laisse du vide mais ne coupe rien.
     static func placement(total: CGFloat, rowHeight: CGFloat, spacing: CGFloat, firstRow: [CGFloat],
                           secondRow: [CGFloat], hasWide: Bool, flowPriority: [Bool],
-                          measure: ([CGFloat]) -> Ideals) -> Placement {
+                          maxCards: Int = HomeGridFit.maxCards, measure: ([CGFloat]) -> Ideals) -> Placement {
         let narrow = widths(total: total, fractions: firstRow, used: [true, true], spacing: spacing)[1]
         let column = widths(total: total, fractions: secondRow, used: [true, true, true], spacing: spacing)[0]
 
         func place(_ measured: [CGFloat]) -> Placement {
             let ideals = measure(measured)
-            func flowFit(_ heights: [CGFloat]) -> Fit {
-                fit(ideals: ideals.flow, priority: flowPriority, heights: heights, spacing: spacing)
-            }
             func mainFit(_ height: CGFloat) -> Fit {
                 fit(ideals: ideals.main, heights: [height], spacing: spacing)
             }
-            let flowAlone = flowFit(Array(repeating: rowHeight, count: 3)).columns
+            // Les lampes et la colonne principale passent d'abord ; les cartes qui coulent prennent ce qui reste.
+            func flowFit(_ heights: [CGFloat], after main: Fit) -> Fit {
+                let placedMain = main.columns.reduce(0) { $0 + $1.count }
+                let budget = max(0, maxCards - (hasWide ? 1 : 0) - placedMain)
+                return fitWithoutLoneHalfCards(ideals: ideals.flow, priority: flowPriority, heights: heights,
+                                               spacing: spacing, limit: budget)
+            }
+            let mainAlone = mainFit(rowHeight)
+            let flowAlone = flowFit(Array(repeating: rowHeight, count: 3), after: mainAlone).columns
             let layoutRows = Self.rows(rowHeight: rowHeight, spacing: spacing,
                                        firstRowUsed: hasWide || !flowAlone[0].isEmpty,
-                                       secondRowUsed: !mainFit(rowHeight).columns[0].isEmpty
+                                       secondRowUsed: !mainAlone.columns[0].isEmpty
                                            || !flowAlone[1].isEmpty || !flowAlone[2].isEmpty)
-            let flowResult = flowFit(layoutRows.flowHeights)
             let mainResult = mainFit(layoutRows.mainHeight)
+            let flowResult = flowFit(layoutRows.flowHeights, after: mainResult)
             let first = widths(total: total, fractions: firstRow, used: [hasWide, !flowResult.columns[0].isEmpty],
                                spacing: spacing)
             let secondColumns = [mainResult.columns[0], flowResult.columns[1], flowResult.columns[2]]

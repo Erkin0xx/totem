@@ -6,6 +6,7 @@ import SwiftUI
 struct HomeBinCard: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    @Environment(\.allowedTones) private var allowedTones
 
     static let binDiameter: CGFloat = 44
 
@@ -44,7 +45,10 @@ struct HomeBinCard: View {
             .background(Color(hexString: rule.colorHex) ?? theme.colors.textMuted, in: Circle())
             .overlay {
                 if urgent {
-                    Circle().strokeBorder(theme.colors.warning, lineWidth: 2).padding(-4)
+                    Circle()
+                        .strokeBorder(theme.colors.color(HomeTones.bins(isCollectionToday: true), allowed: allowedTones,
+                                                         neutral: theme.colors.text), lineWidth: 2)
+                        .padding(-4)
                 }
             }
             .padding(urgent ? 4 : 0)

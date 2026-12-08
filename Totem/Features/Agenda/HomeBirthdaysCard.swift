@@ -14,7 +14,7 @@ struct HomeBirthdaysCard: View {
             Card(padding: 14) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        CardLabel("Anniversaires")
+                        CardSymbol("gift.fill", label: "Anniversaires")
                         Spacer()
                         DemoBadgeIfNeeded(mode: contacts.mode)
                     }
@@ -43,18 +43,11 @@ struct HomeBirthdaysCard: View {
         let days = format.time.daysBetween(now, birthday.date)
         let isSoon = days <= 1
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
-                if days == 0 {
-                    Image(systemName: "gift.fill")
-                        .font(.system(size: 13))
-                        .foregroundStyle(theme.colors.text)
-                }
-                Text(birthday.name)
-                    .font(TotemFont.bodyBold)
-                    .foregroundStyle(theme.colors.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-            }
+            Text(birthday.name)
+                .font(TotemFont.bodyBold)
+                .foregroundStyle(theme.colors.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
             Text(isSoon ? format.relativeDay(birthday.date, now: now) : format.dayMonth(birthday.date))
                 .font(isSoon ? TotemFont.captionBold : TotemFont.status)
                 .foregroundStyle(isSoon ? theme.colors.primaryText : theme.colors.textMuted)

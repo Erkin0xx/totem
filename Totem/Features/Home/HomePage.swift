@@ -25,6 +25,7 @@ struct HomePage: View {
         TimelineView(.everyMinute) { context in
             let plan = HomeLayoutRules.plan(for: services.ambiance.displayedMoment(at: context.date))
             let folded = (plan.main + plan.side).filter(foldedSlots.contains)
+            let shown = Set(plan.main + plan.side).subtracting(foldedSlots)
             HomeGridLayout(spacing: theme.space.gutter, headerHeight: HomeLayout.headerHeight) {
                 HomeHeader(foldedCount: folded.count) { showsFolded = true }
                     .layoutValue(key: HomeGridRole.self, value: .header)
@@ -40,10 +41,12 @@ struct HomePage: View {
             }
             .coordinateSpace(.named(HomeGridLayout.space))
             .environment(\.cardFillsHeight, true)
+            .environment(\.allowedTones, ScreenColorBudget.allowed(demandedTones(shown: shown, now: context.date)))
             .sheet(isPresented: $showsFolded) {
                 HomeFoldedSheet(slots: folded) { slotView($0) }
                     .environment(services)
                     .environment(\.theme, theme)
+                    .environment(\.allowedTones, nil)
                     .presentationBackground(theme.colors.elevated)
                     .onHomeReturnOrCover { showsFolded = false }
             }
@@ -73,7 +76,43 @@ struct HomePage: View {
             .layoutValue(key: HomeSlotFlexible.self, value: slot.isFlexible)
     }
 
-    /// Carte datée du jour, placée avant les autres : anniversaire aujourd'hui, bacs à sortir, match en direct.
+    /// Couleurs d'état que demandent l'en-tête et les cartes posées à l'écran (les cartes repliées ne comptent
+    /// pas). `ScreenColorBudget` n'en garde que deux ; les cartes lisent le résultat dans `allowedTones`.
+    private func demandedTones(shown: Set<HomeCardSlot>, now: Date) -> [SemanticTone] {
+        let time = services.environment.time
+        let weather = services.weather
+        var tones: [SemanticTone?] = [
+            HomeHeaderRules.airAlert(air: HomeAirBadges.air(weather.airQuality),
+                                     pollen: HomeAirBadges.pollen(weather.airQuality))?.level,
+        ]
+        if shown.contains(.energy), let summary = services.energy.summary {
+            tones.append(HomeTones.energy(percent: summary.deltaPercent, isComparable: summary.isComparable))
+        }
+        if shown.contains(.trips) {
+            tones.append(HomeTones.disruption(HomeTripsCard.disruption(services.transit)?.importance))
+        }
+        if shown.contains(.bins) {
+            let reminder = BinRules.reminder(services.settings.value.bins, now: now, time: time)
+            tones.append(HomeTones.bins(isCollectionToday: reminder?.isCollectionToday))
+        }
+        if shown.contains(.lights) {
+            tones.append(HomeTones.lights(hasProblem: lightsHaveProblem))
+        }
+        return tones.compactMap { $0 }
+    }
+
+    /// Pont injoignable, erreur Hue ou pièce de l'accueil injoignable : la carte des lampes montre de l'orange.
+    private var lightsHaveProblem: Bool {
+        let hue = services.hue
+        guard hue.connection != .notConfigured else { return false }
+        if hue.lastError != nil { return true }
+        if case .unreachable = hue.connection { return true }
+        let rooms = HueSelection.homeRooms(hue.rooms, chosen: services.settings.value.hue.homeRoomIds)
+        return rooms.contains { HomeLightsSection.state(hue.lights(in: $0.id)) == .unreachable }
+    }
+
+    /// Carte datée du jour, placée avant les autres : anniversaire ou date importante aujourd'hui, bacs à sortir,
+    /// match en direct.
     private func isDatedToday(_ slot: HomeCardSlot, now: Date) -> Bool {
         let time = services.environment.time
         switch slot {
@@ -81,6 +120,8 @@ struct HomePage: View {
             return BinRules.reminder(services.settings.value.bins, now: now, time: time) != nil
         case .birthdays:
             return services.contacts.upcomingBirthdays.contains { time.isSameDay($0.date, now) }
+        case .importantDates:
+            return services.importantDates?.upcoming(now: now, withinDays: 0).contains { $0.daysUntil == 0 } ?? false
         case .sport:
             let data = services.sport.data
             if case .live = SportAgenda.homeContent(now: now, calendar: data.calendar, games: data.rugbyGames, time: time) {
@@ -164,7 +205,7 @@ private struct HomeFoldedSheet<CardView: View>: View {
     }
 }
 
-/// Date et heure, lisibles à 3 m, puis les pastilles météo et la pastille « +N » des cartes repliées.
+/// Date et heure, lisibles à 3 m, puis quatre pastilles au plus : météo, pluie, air et pollen, « +N » (`HomeHeaderRules`).
 struct HomeHeader: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -187,9 +228,8 @@ struct HomeHeader: View {
                 }
             }
             Spacer(minLength: 8)
-            HStack(spacing: theme.space.grid) {
-                HomeWeatherPills()
-                HomeFoldedPill(count: foldedCount, open: openFolded)
+            HomeHeaderPills(foldedCount: foldedCount) { count in
+                HomeFoldedPill(count: count, open: openFolded)
             }
         }
         .frame(maxHeight: .infinity, alignment: .bottom)
