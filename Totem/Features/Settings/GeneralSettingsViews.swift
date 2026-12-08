@@ -153,6 +153,7 @@ struct ServiceStatusView: View {
         case .device: services.device
         case .signing: services.signing
         case .trips: services.transit
+        case .sites: services.sites
         }
         var health = service.health
         var detail = service.health.message

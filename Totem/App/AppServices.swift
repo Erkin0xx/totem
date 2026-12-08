@@ -24,6 +24,7 @@ final class AppServices {
     private(set) var signing: any SigningService
     private(set) var transit: any TransitService
     private(set) var travelTimes: any TravelTimeService
+    private(set) var sites: any SiteMonitorService
 
     @ObservationIgnored private(set) var house: HouseController!
     @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
@@ -58,6 +59,7 @@ final class AppServices {
         signing = SigningServiceFactory.make(mode: mode(.signing), environment: environment, settings: settings)
         transit = TransitServiceFactory.make(mode: mode(.trips), environment: environment, settings: settings)
         travelTimes = TravelTimeServiceFactory.make(mode: mode(.trips), environment: environment)
+        sites = SiteMonitorServiceFactory.make(mode: mode(.sites), environment: environment, settings: settings)
 
         house = HouseController(services: self)
         kitchenTimers = KitchenTimerCenter(services: self)
@@ -83,6 +85,7 @@ final class AppServices {
         case .device: DeviceServiceFactory.isLiveAvailable
         case .signing: SigningServiceFactory.isLiveAvailable
         case .trips: TransitServiceFactory.isLiveAvailable
+        case .sites: SiteMonitorServiceFactory.isLiveAvailable
         }
     }
 
@@ -158,6 +161,10 @@ final class AppServices {
             // Sans minuterie propre : la page Trajets et la carte d'accueil relancent l'appel.
             transit = TransitServiceFactory.make(mode: mode, environment: environment, settings: settings)
             travelTimes = TravelTimeServiceFactory.make(mode: mode, environment: environment)
+        case .sites:
+            sites.stop()
+            sites = SiteMonitorServiceFactory.make(mode: mode, environment: environment, settings: settings)
+            if isStarted { sites.start(host: ServicesSiteMonitorHost(services: self)) }
         }
     }
 
@@ -185,6 +192,7 @@ final class AppServices {
         energy.start()
         await startSupabase()
         kitchenTimers.start()
+        sites.start(host: ServicesSiteMonitorHost(services: self))
         let automations = AutomationEngine(services: self)
         self.automations = automations
         automations.start()
