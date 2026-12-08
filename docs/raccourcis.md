@@ -6,7 +6,8 @@ Recette pas à pas, pour quelqu'un qui n'a jamais créé d'automatisation. Elle 
 2. le bouton « Éteindre » de la notification « Lampes oubliées » ;
 3. l'Accès guidé de l'iPad, sans lequel le code du mode Invité ne protège pas grand-chose (paragraphe 9) ;
 4. les deux raccourcis de sa copine, « Mot pour Totem » et « Ajouter aux courses » (paragraphe 10) ;
-5. le partage des raccourcis par lien iCloud, leurs QR codes sur l'iPad et le bouton « Ajouter le raccourci » de la PWA (paragraphe 11).
+5. le partage des raccourcis par lien iCloud, leurs QR codes sur l'iPad et le bouton « Ajouter le raccourci » de la PWA (paragraphe 11) ;
+6. les réveils de demain : les alarmes de l'iPhone réglées depuis Totem (paragraphe 12).
 
 Aucune valeur réelle dans ce document : `<projet>`, `<clé publishable>` et `<jeton>` sont à remplacer par les tiennes, sur l'iPhone seulement. Ne jamais les committer.
 
@@ -195,6 +196,7 @@ Les raccourcis sont synchronisés par iCloud : quiconque a accès à ton iPhone 
 - **Jeton « Éteindre »** : tout éteindre (la prise du chargeur reste allumée), autant de fois qu'il veut. Rien d'autre : ni lire, ni allumer.
 - **La clé publishable seule** : rien. Les tables sont fermées au rôle public, et les deux fonctions refusent un jeton absent ou faux.
 - **Jeton de partage** (raccourcis de sa copine) : afficher des mots signés de son prénom pendant 24 h (5 par 10 minutes au plus) et ajouter des articles à la liste de courses (20 par 10 minutes au plus). Ni effacer, ni piloter la maison, ni lire les mots ou la liste ; seule nuance, la réponse « déjà dans la liste » révèle qu'un article non coché du même nom y figure. Il ne peut pas choisir le nom affiché, qui vient de la ligne du jeton en base.
+- **Jeton des réveils** : lire quelles alarmes « Totem » sont prévues demain, donc à quelle heure tu te lèves, ou que tu ne te lèves pas. Ni écrire le choix, ni toucher à l'iPhone : seul ton raccourci règle les alarmes.
 - **Le texte d'appairage de la PWA** : il permet d'envoyer des notifications à ton iPhone (pas de les lire : elles sont chiffrées pour lui seul). S'il fuit, touche « Régénérer les clés » dans Totem et réappaire.
 - **Le sujet ntfy** (canal de secours, à retirer après validation de la PWA) : il permet de lire tes notifications et de t'en envoyer de fausses. Garde-le long et aléatoire (bouton « Générer un sujet aléatoire » dans Totem) ; s'il fuit, change-le dans Totem et dans l'app ntfy.
 
@@ -286,7 +288,7 @@ Le mot apparaît sur l'accueil en quelques secondes, l'article dans la liste de 
 
 ## 11. Partager les raccourcis : liens iCloud, QR codes et PWA
 
-Totem garde, dans Réglages, **Raccourcis iPhone**, le lien de partage iCloud de chaque raccourci : Totem Arrivée, Totem Départ, Totem Éteindre, Mot pour Totem, Ajouter aux courses, et Réveils de demain (pour plus tard). Chaque lien renseigné y affiche un QR code, en grand d'un toucher, et la PWA de ton iPhone affiche un bouton « Ajouter le raccourci » par lien (décision 025).
+Totem garde, dans Réglages, **Raccourcis iPhone**, le lien de partage iCloud de chaque raccourci : Totem Arrivée, Totem Départ, Totem Éteindre, Mot pour Totem, Ajouter aux courses, et Réveils de demain (paragraphe 12). Chaque lien renseigné y affiche un QR code, en grand d'un toucher, et la PWA de ton iPhone affiche un bouton « Ajouter le raccourci » par lien (décision 025).
 
 Un lien iCloud est **public** : quiconque l'a peut importer le raccourci. Il ne doit donc contenir ni adresse de projet, ni clé, ni jeton. Ce sont les **questions d'importation** qui s'en chargent : Apple vide les champs concernés dans la copie partagée et les demande à celui qui ajoute le raccourci.
 
@@ -327,3 +329,80 @@ Un raccourci modifié garde son ancien lien, qui montre l'ancienne version : rep
 ### Plus tard : fichiers `.shortcut` signés
 
 Piste notée dans la décision 025 : générer les raccourcis dans le dépôt et les signer sur le Mac (`shortcuts sign --mode anyone`), pour ne plus les recréer à la main. Pas encore fait.
+
+## 12. Réveils de demain
+
+Le soir, sur Totem, tu coches les alarmes du lendemain ; un raccourci de l'iPhone les active et coupe les autres. Totem propose lui-même un choix : rien si demain est en RTT, en CP, à Limoges ou férié (« Demain : RTT »), sinon ton réveil habituel du jour de semaine. Décision 026.
+
+Il faut `supabase/migrations/0006_reveils.sql` appliquée, après 0001 et 0003 (SQL Editor, coller le fichier, exécuter).
+
+### Une fois : les alarmes de l'iPhone
+
+1. App **Horloge** de l'iPhone, onglet **Alarmes**, **+** : une alarme par heure utile (7:15, 7:30, 8:00...).
+2. Pour chacune, **Libellé** : `Totem 7:15`, exactement : « Totem », une espace, l'heure sans zéro devant (`Totem 7:05`, pas `Totem 07:05`). Répétition : **Jamais** ; le raccourci s'occupe de les allumer chaque soir.
+3. Sur l'iPad, Totem, Réglages, **Réveils** : ajoute les mêmes heures (Totem affiche le libellé à recopier), puis le **réveil habituel** de chaque jour de semaine (« Aucun » le week-end si tu veux).
+
+Le raccourci ne touche qu'aux alarmes dont le libellé commence par « Totem » ; les autres alarmes de l'iPhone ne bougent jamais. Une alarme « Totem » que Totem ne connaît pas est coupée.
+
+### Le jeton (sur le Mac)
+
+Un jeton à part, scope `wake` : il ne permet que de lire le choix des réveils. Génère-le et calcule son empreinte comme au paragraphe 2, puis dans le SQL Editor :
+
+```sql
+insert into public.device_tokens (name, scope, token_hash)
+values ('iphone-reveils', 'wake', decode('<empreinte du jeton des réveils>', 'hex'));
+```
+
+### Le raccourci « Réveils de demain »
+
+Nom exact : `Réveils de demain` (c'est celui que la notification ouvre). Actions dans l'ordre :
+
+1. Trois actions **« Texte »** : l'adresse du projet (`https://<projet>.supabase.co`), la clé publishable, le jeton des réveils. Ce seront les trois questions d'importation (paragraphe 11).
+2. **« Obtenir le contenu de l'URL »** : URL = variable de l'adresse suivie de `/rest/v1/rpc/get_wake_alarms`, méthode `POST`, en-têtes `apikey` (variable de la clé) et `Content-Type` : `application/json`, corps JSON à un champ **Texte** `p_token` (variable du jeton).
+3. **« Obtenir le dictionnaire à partir de »** le **Contenu de l'URL**.
+4. **« Obtenir la valeur du dictionnaire »** : clé `statut` dans **Dictionnaire**.
+5. **« Si »** **Valeur du dictionnaire** *n'est pas* `ok` : **« Afficher la notification »** « Réveils : aucun choix pour demain, rien n'a changé. », puis **« Arrêter ce raccourci »**. Fin du Si.
+6. **« Obtenir la valeur du dictionnaire »** : clé `alarmes` dans **Dictionnaire**, puis **« Définir la variable »** `Alarmes` avec cette valeur.
+7. **« Obtenir toutes les alarmes »** (catégorie Horloge), puis **« Répéter avec chaque élément »** sur ces alarmes. Dans la boucle :
+   1. **« Si »** **Élément répété**, propriété **Libellé**, *commence par* `Totem` :
+   2. **« Obtenir la valeur du dictionnaire »** : clé = **Élément répété**, propriété **Libellé** ; dictionnaire = la variable `Alarmes`.
+   3. **« Si »** **Valeur du dictionnaire** *est* `oui` : **« Activer ou désactiver l'alarme »**, réglée sur **Activer**, alarme = **Élément répété**. **Sinon** : la même action réglée sur **Désactiver**. Fin des deux Si.
+8. Après la boucle, **« Obtenir la valeur du dictionnaire »** : clé `actives`, puis **« Afficher la notification »** « Réveils réglés : » suivi de cette valeur (vide : aucun réveil).
+
+Réponse de `get_wake_alarms` :
+
+```json
+{"statut": "ok", "jour": "2026-12-09", "alarmes": {"Totem 7:15": "oui", "Totem 7:30": "non", "Totem 8:00": "non"},
+ "actives": "Totem 7:15", "defaut": false, "raison": null}
+```
+
+`statut` vaut `aucun` si Totem n'a rien posé pour ce jour (iPad éteint toute la journée par exemple) : le raccourci s'arrête au point 5 sans couper aucune alarme. Le jour visé est demain, ou aujourd'hui avant 4 h du matin : lancé à 0 h 30, le raccourci règle encore le matin qui vient. Jeton faux : erreur 401, `statut` absent, le raccourci s'arrête aussi au point 5.
+
+À vérifier sur l'iPhone (noms des actions selon la version d'iOS) : « Obtenir toutes les alarmes » et la propriété **Libellé** de l'élément répété. Si la propriété n'est pas proposée, touche la variable **Élément répété** et choisis-la dans la liste de ses propriétés.
+
+### Déclenchement immédiat : la notification
+
+Quand tu enregistres un choix qui change quelque chose, Totem envoie une notification « Réveils de demain » à la PWA (« Mercredi 9 décembre : 7:15 »). Touche-la : la PWA s'ouvre sur le message avec le bouton **« Régler les alarmes »**, qui lance le raccourci (`shortcuts://run-shortcut?name=R%C3%A9veils%20de%20demain`). La notification ne porte aucun jeton.
+
+### Filet de sécurité : l'automatisation
+
+Si tu ne touches pas la notification, ou si tu n'as rien choisi, une automatisation applique le choix enregistré (Totem pose chaque jour le choix par défaut tant que tu n'as rien coché) :
+
+1. Raccourcis, onglet **Automatisation**, **+**.
+2. **Heure de la journée**, 22:30, **Quotidien** ; ou **Chargeur**, « Est connecté », si tu branches l'iPhone en te couchant. Les deux peuvent coexister : le raccourci est sans effet de bord s'il tourne deux fois.
+3. **Exécuter immédiatement**, et décoche **M'avertir lors de l'exécution**.
+4. Action **« Exécuter le raccourci »** : `Réveils de demain`.
+
+### Partager et tester
+
+- Partage le raccourci comme au paragraphe 11, vérifie la copie importée, colle le lien dans Totem, Réglages, Raccourcis iPhone, ligne « Réveils de demain ».
+- Test depuis le Mac :
+
+```bash
+curl -i -X POST 'https://<projet>.supabase.co/rest/v1/rpc/get_wake_alarms' \
+  -H 'apikey: <clé publishable>' -H 'Content-Type: application/json' \
+  -d '{"p_token": "<jeton des réveils>"}'
+```
+
+- Dans le SQL Editor : `select day, enabled, is_default, reason, updated_at from public.wake_alarm_choices order by day desc limit 5;`
+- Révocation : `delete from public.device_tokens where name = 'iphone-reveils';` (paragraphe 7).

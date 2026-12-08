@@ -81,4 +81,4 @@ Prises avec Erki dans la conversation de cadrage (claude.ai). Elles sont aussi r
 | D5 Profils | Activation Invité depuis les Réglages, engrenage Invité réduit ; écran Invité (U4) en verre noir | D1 | `lot2/profils` | fusionné (1302 tests ; décision 024) |
 | D6 Écrans plein écran | Bonne nuit, Énergie, Courses (nouvel écran `.shopping`, sans colis), Placer les lampes en verre noir ; Invité reporté au lot Profils | D1 | `lot2/ecrans` | fusionné (1268 tests ; décision 023 ; Invité restylé en D5) |
 | D7 Raccourcis iPhone | Section des Réglages avec QR, bouton dans la PWA | D0 | `lot2/raccourcis` | fusionné (1318 tests, 18 tests PWA ; décision 025) |
-| D8 Réveils de demain (V2) | Migration, interface, règles RTT/CP/fériés, raccourci | D7 | `lot2/reveils` | en cours |
+| D8 Réveils de demain (V2) | Migration, interface, règles RTT/CP/fériés, raccourci | D7 | `lot2/reveils` | fait, en attente de revue (1354 tests, 19 tests PWA ; décision 026, migration 0006 à appliquer) |
