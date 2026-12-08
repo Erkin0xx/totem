@@ -196,6 +196,7 @@ struct NightSummaryInset: View {
     var body: some View {
         let format = FrenchFormat(time: services.environment.time)
         let now = services.environment.clock.now
+        let isGuest = services.modes.isActive(.guest)
         PanelInset {
             VStack(alignment: .leading, spacing: theme.space.grid) {
                 HStack(spacing: theme.space.iconGap) {
@@ -205,14 +206,16 @@ struct NightSummaryInset: View {
                         .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
-                    DemoBadgeIfNeeded(mode: services.calendar.mode)
+                    if !isGuest { DemoBadgeIfNeeded(mode: services.calendar.mode) }
                 }
                 if let summary {
                     HStack(spacing: theme.space.section) {
                         forecast(summary.forecast, format: format)
                         bins(summary.bins)
                     }
-                    events(summary.events, format: format)
+                    if let visible = GoodNightRules.visibleEvents(summary.events, isGuest: isGuest) {
+                        events(visible, format: format)
+                    }
                 } else {
                     Skeleton(height: 96)
                 }

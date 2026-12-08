@@ -83,6 +83,15 @@ struct GuestModeTests {
         #expect(services.router.screen == .guest)
     }
 
+    @Test func goodNightHidesTomorrowsAgendaFromGuests() {
+        let event = CalendarEvent(id: "e1", title: "Dentiste", start: clock.now, end: clock.now.addingTimeInterval(3600),
+                                  isAllDay: false, location: nil, calendarId: "perso", calendarTitle: "Perso",
+                                  colorHex: nil)
+        #expect(GoodNightRules.visibleEvents([event], isGuest: false) == [event])
+        #expect(GoodNightRules.visibleEvents([event], isGuest: true) == nil)
+        #expect(GoodNightRules.visibleEvents([], isGuest: true) == nil)
+    }
+
     // MARK: Activation depuis l'interface
 
     @Test func activatingWithoutACodeOpensTheGuestModeSettings() async {
