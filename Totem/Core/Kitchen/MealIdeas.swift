@@ -263,7 +263,7 @@ enum MealIdeaRules {
             preference = (.dislike, idea.title)
         case .dislikeIngredient:
             guard let name = ingredient?.nonEmptyTrimmed else { throw MealIdeaError.missingIngredient }
-            reason = "Je n'aime pas : \(name)"
+            reason = "Je n'aime pas un ingrédient (\(name))"
             preference = (.dislike, name)
         }
 

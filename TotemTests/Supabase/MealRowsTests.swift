@@ -246,7 +246,7 @@ struct MealServicesTests {
         try await service.rejectMealIdea(curry.id, choice: .dislikeIngredient, ingredient: "Épinards frais")
         let rejected = try #require(service.mealIdeas.first { $0.id == curry.id })
         #expect(rejected.status == .rejected)
-        #expect(rejected.rejectionReason == "Je n'aime pas : Épinards frais")
+        #expect(rejected.rejectionReason == "Je n'aime pas un ingrédient (Épinards frais)")
         #expect(service.foodPreferences.count == before + 1)
         #expect(service.foodPreferences.last?.source == "totem")
     }

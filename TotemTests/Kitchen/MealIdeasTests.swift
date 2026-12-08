@@ -147,7 +147,7 @@ struct MealIdeaRulesTests {
         #expect(dish.preference == FoodPreferenceDraft(kind: .dislike, value: "Curry de pois chiches", mealIdeaId: source.id))
 
         let ingredient = try MealIdeaRules.rejection(of: source, choice: .dislikeIngredient, ingredient: " Lait de coco ", existing: [])
-        #expect(ingredient.reason == "Je n'aime pas : Lait de coco")
+        #expect(ingredient.reason == "Je n'aime pas un ingrédient (Lait de coco)")
         #expect(ingredient.preference == FoodPreferenceDraft(kind: .dislike, value: "Lait de coco", mealIdeaId: source.id))
     }
 
@@ -160,7 +160,7 @@ struct MealIdeaRulesTests {
     @Test func knownPreferenceIsNotAddedTwice() throws {
         let known = FoodPreference(id: UUID(), kind: .dislike, value: "lait de COCO", source: "claude", mealIdeaId: nil, createdAt: Self.now)
         let plan = try MealIdeaRules.rejection(of: idea(), choice: .dislikeIngredient, ingredient: "Lait de coco", existing: [known])
-        #expect(plan.reason == "Je n'aime pas : Lait de coco")
+        #expect(plan.reason == "Je n'aime pas un ingrédient (Lait de coco)")
         #expect(plan.preference == nil)
         // Même valeur, autre sorte : ajoutée.
         let like = FoodPreference(id: UUID(), kind: .like, value: "Curry de pois chiches", source: "claude", mealIdeaId: nil, createdAt: Self.now)
