@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Accueil, emplacement large : pièces à allumer ou éteindre d'un toucher, luminosité de la pièce choisie,
-/// scènes et « Tout éteindre ». L'état se lit à la couleur des tuiles, pas à un texte.
+/// scènes et « Tout éteindre » ou « Tout allumer ». L'état se lit à la couleur des tuiles, pas à un texte.
+/// Une commande qui échoue s'affiche à la place du curseur, quelques secondes (`HueService.lastError`).
 struct HomeLightsSection: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -71,10 +72,10 @@ struct HomeLightsSection: View {
                     ForEach(0..<3, id: \.self) { _ in Skeleton(height: Self.tileHeight) }
                 }
                 ForEach(rooms.prefix(tiles.shown)) { room in
-                    let lights = hue.lights(in: room.id)
+                    let lights = HueHomeRules.shownLights(hue.lights(in: room.id), chargerId: hue.chargerPlugId)
                     LampTile(
                         name: room.name,
-                        state: Self.state(lights),
+                        state: hue.tileState(room.id),
                         colorHex: lights.first(where: { $0.isOn && $0.colorHex != nil })?.colorHex,
                         brightness: HueSelection.roomBrightness(lights.filter(\.isOn)),
                         isSelected: room.id == selected?.id,
@@ -92,11 +93,9 @@ struct HomeLightsSection: View {
         .frame(minHeight: Self.tileHeight, maxHeight: .infinity)
     }
 
+    /// État d'une tuile sans tenir compte de la prise du chargeur (voir `HueService.tileState`).
     static func state(_ lights: [Light]) -> LampTileState {
-        guard lights.isEmpty || lights.contains(where: \.isReachable) else { return .unreachable }
-        let lit = lights.filter(\.isOn).count
-        if lit == 0 { return .off }
-        return lit == lights.count ? .on : .partial(lit: lit, total: lights.count)
+        HueHomeRules.tileState(lights, chargerId: nil)
     }
 
     /// Les scènes qui tiennent entières, puis « … » qui les propose toutes si certaines manquent.
@@ -118,12 +117,13 @@ struct HomeLightsSection: View {
                 .accessibilityLabel("Toutes les scènes")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Tout éteindre") {
-                Task { try? await services.hue.allOff() }
+            let action = HueHomeRules.allSwitch(lights: hue.lights, chargerId: hue.chargerPlugId)
+            Button((action ?? .allOff).title) {
+                if let action { switchAll(action) }
             }
             .buttonStyle(PrimaryButtonStyle(minHeight: Self.controlHeight))
-            .disabled(!hue.hasLightsToTurnOff)
-            .accessibilityHint("Éteint toutes les lampes, sauf la prise du chargeur")
+            .disabled(action == nil)
+            .accessibilityHint((action ?? .allOff).accessibilityHint)
         }
         .frame(height: Self.controlHeight)
         .confirmationDialog("Scènes", isPresented: $showsAllScenes) {
@@ -135,17 +135,29 @@ struct HomeLightsSection: View {
     }
 
     private func activate(_ scene: HueScene) {
-        Task { try? await services.hue.activateScene(scene.id) }
+        let hue = services.hue
+        if let roomId = scene.roomId { selectedRoomId = roomId }
+        hue.perform("Scène") { try await hue.activateScene(scene.id) }
+    }
+
+    private func switchAll(_ action: HueAllSwitch) {
+        let hue = services.hue
+        switch action {
+        case .allOff: hue.perform("Tout éteindre") { try await hue.allOff() }
+        case .allOn: hue.perform("Tout allumer") { try await hue.allOn() }
+        }
     }
 
     private func sceneLabel(_ scene: HueScene, showRooms: Bool) -> String {
         "Scène \(scene.name)\(showRooms ? scene.roomName.map { ", \($0)" } ?? "" : "")"
     }
 
+    /// Le toucher bascule la pièce et la désigne pour le curseur : on règle d'habitude ce qu'on vient d'allumer.
     private func toggle(_ room: Room) {
         let hue = services.hue
-        let patch = LightPatch(on: !hue.isRoomOn(room.id))
-        Task { try? await hue.setRoom(room.id, patch) }
+        selectedRoomId = room.id
+        let patch = HueHomeRules.togglePatch(roomLights: hue.lights(in: room.id), chargerId: hue.chargerPlugId)
+        hue.perform("Pièce \(room.name)") { try await hue.setRoom(room.id, patch) }
     }
 }
 
@@ -197,23 +209,31 @@ struct HueNotPairedCard: View {
     }
 }
 
-/// Luminosité de la pièce choisie. Monter le curseur allume la pièce.
+/// Luminosité de la pièce choisie, nommée à gauche du curseur. Monter le curseur allume la pièce.
 private struct RoomBrightnessRow: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     let room: Room
     var mode: ServiceMode = .live
 
+    static let nameWidth: CGFloat = 120
+
     var body: some View {
-        let lights = services.hue.lights(in: room.id)
+        let hue = services.hue
+        let lights = HueHomeRules.shownLights(hue.lights(in: room.id), chargerId: hue.chargerPlugId)
         let brightness = HueSelection.roomBrightness(lights)
         let isOn = lights.contains(where: \.isOn)
-        // Le nom de la pièce n'est pas répété : l'anneau de la tuile choisie suffit.
         HStack(spacing: theme.space.grid) {
+            Text(room.name)
+                .font(TotemFont.body)
+                .foregroundStyle(theme.colors.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: Self.nameWidth, alignment: .leading)
+                .accessibilityHidden(true)
             ThrottledSlider(value: isOn ? (brightness ?? 100) : 1, range: 1...100, accessibilityLabel: "Luminosité de \(room.name)") { value in
-                let hue = services.hue
                 let id = room.id
-                Task { try? await hue.setRoom(id, LightPatch(on: true, brightness: value)) }
+                hue.perform("Luminosité de \(room.name)") { try await hue.setRoom(id, LightPatch(on: true, brightness: value)) }
             }
             .disabled(brightness == nil)
             Text(isOn ? "\(brightness ?? 100)\u{202F}%" : "--")

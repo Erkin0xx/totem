@@ -177,14 +177,16 @@ struct LampControlPanel: View {
             ForEach(light.effects, id: \.self) { effect in
                 let active = light.activeEffect == effect
                 Button(effect.label) {
-                    Task { try? await services.hue.playEffect(effect, on: light.id) }
+                    let hue = services.hue
+                    hue.perform("Effet \(effect.rawValue)") { try await hue.playEffect(effect, on: light.id) }
                 }
                 .buttonStyle(SurfaceButtonStyle(fill: active ? theme.colors.surface3 : theme.colors.surface2, minHeight: 60))
                 .accessibilityAddTraits(active ? .isSelected : [])
             }
             if light.activeEffect != nil {
                 Button("Arrêter") {
-                    Task { try? await services.hue.stopEffect(on: light.id) }
+                    let hue = services.hue
+                    hue.perform("Arrêt de l'effet") { try await hue.stopEffect(on: light.id) }
                 }
                 .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: 60))
             }
@@ -208,7 +210,7 @@ struct LampControlPanel: View {
     private func send(_ patch: LightPatch) {
         let hue = services.hue
         let id = lightId
-        Task { try? await hue.setLight(id, patch) }
+        hue.perform("Lampe") { try await hue.setLight(id, patch) }
     }
 }
 

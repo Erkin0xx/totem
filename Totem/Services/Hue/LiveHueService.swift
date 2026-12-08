@@ -279,7 +279,12 @@ final class LiveHueService: HueService {
             try await sendSingles(others, patch)
             return
         }
-        guard let groupId = room.groupedLightId else { return }
+        guard let groupId = room.groupedLightId else {
+            // Pièce sans groupe annoncé (pont en cours de mise à jour) : lampe par lampe plutôt que rien.
+            let targets = members.filter { $0.id != chargerPlugId && (patch.on != false || $0.isOn) }
+            try await sendSingles(targets, patch)
+            return
+        }
         try await sendGroup(groupId, patch, members: members, failure: .lightsDidNotRespond)
     }
 
@@ -583,8 +588,17 @@ final class LiveHueService: HueService {
         }
     }
 
+    func reportFailure(_ error: any Error) {
+        guard let message = HueFailure.message(for: error) else { return }
+        report(message: message)
+    }
+
     private func report(_ error: HueError) {
-        lastError = error.localizedDescription
+        report(message: error.localizedDescription)
+    }
+
+    private func report(message: String) {
+        lastError = message
         errorTask?.cancel()
         errorTask = Task { [weak self, clock] in
             try? await clock.sleep(for: Self.errorDisplay)
