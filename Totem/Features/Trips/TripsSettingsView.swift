@@ -271,8 +271,9 @@ struct TripsSettingsView: View {
         }
     }
 
+    /// Sans réseau : seul le bouton Tester appelle Tisséo depuis les Réglages.
     private func refreshService() {
-        Task { await services.transit.refresh(force: true) }
+        services.transit.reconfigure()
     }
 
     private func runTest() async {
@@ -282,7 +283,7 @@ struct TripsSettingsView: View {
             ? services.transit
             : LiveTransitService(environment: services.environment, settings: services.settings)
         outcome = await tester.testConnection()
-        if services.transit.mode == .live { await services.transit.refresh(force: true) }
+        if services.transit.mode == .live { services.transit.reconfigure() }
     }
 }
 
@@ -309,7 +310,7 @@ private struct TransitRoutesView: View {
                     Button {
                         services.settings.value.trips.stops = TransitSettingsRules.toggling(
                             route, at: stop.id, in: services.settings.value.trips.stops)
-                        Task { await services.transit.refresh(force: true) }
+                        services.transit.reconfigure()
                     } label: {
                         HStack(spacing: 12) {
                             TransitLineBadge(line: route.line, size: 30)

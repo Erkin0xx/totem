@@ -12,15 +12,14 @@ struct HomeTripsCard: View {
     var body: some View {
         let transit = services.transit
         Group {
-            if case .notConfigured = transit.health {
-                EmptyView()
-            } else if let stop = transit.choices.first {
+            if TransitDisplayRules.showsHomeCard(health: transit.health, choices: transit.choices),
+               let stop = transit.choices.first {
                 TimelineView(.periodic(from: .now, by: 15)) { context in
                     content(transit: transit, stop: stop, now: context.date)
                 }
             }
         }
-        .refreshesTransit(on: .home)
+        .refreshesTransit(on: .home, minimumInterval: TransitPolicy.homeInterval)
     }
 
     private func content(transit: any TransitService, stop: TransitStopChoice, now: Date) -> some View {

@@ -41,6 +41,9 @@ final class DemoTravelTimeService: TravelTimeService {
     }
 }
 
+/// Calcul d'un temps de trajet : (secondes, mètres). Injectable pour les tests.
+typealias TravelETA = @Sendable (Coordinates, Coordinates) async throws -> (TimeInterval, Double)
+
 @MainActor
 @Observable
 final class LiveTravelTimeService: TravelTimeService {
@@ -49,47 +52,68 @@ final class LiveTravelTimeService: TravelTimeService {
     private(set) var estimates: [UUID: TravelEstimate] = [:]
     private(set) var status = FetchStatus.idle
     @ObservationIgnored private let clock: any AppClock
-    @ObservationIgnored private var lastRound: Date?
+    @ObservationIgnored private let eta: TravelETA
+    @ObservationIgnored private(set) var round = TravelTimeRound()
     @ObservationIgnored private var lastHome: Coordinates?
     @ObservationIgnored private var inFlight = false
 
-    init(clock: any AppClock) {
+    init(clock: any AppClock, eta: @escaping TravelETA = LiveTravelTimeService.mapKitETA) {
         self.clock = clock
+        self.eta = eta
     }
 
     func refresh(from home: Coordinates, to destinations: [WazeDestination], force: Bool) async {
         guard !inFlight else { return }
         if lastHome != home {
             estimates = [:]
-            lastRound = nil
+            round = TravelTimeRound()
         }
-        let due = TravelTimePolicy.isDue(now: clock.now, lastRound: lastRound, computedIds: Set(estimates.keys),
-                                         destinations: destinations)
+        let due = TravelTimePolicy.isDue(now: clock.now, round: round, destinations: destinations)
         guard force || due, !destinations.isEmpty else { return }
         inFlight = true
         defer { inFlight = false }
         lastHome = home
-        lastRound = clock.now
+        round.lastRound = clock.now
         if estimates.isEmpty { status = .loading }
 
         var result: [UUID: TravelEstimate] = [:]
         var failures = 0
+        var cancelled = false
         for destination in destinations.prefix(TravelTimePolicy.maxDestinations) {
+            if Task.isCancelled {
+                cancelled = true
+                break
+            }
+            round.attemptedIds.insert(destination.id)
             do {
-                let (seconds, meters) = try await Self.eta(from: home, to: destination.coordinates)
+                let (seconds, meters) = try await eta(home, destination.coordinates)
                 result[destination.id] = TravelEstimate(destinationId: destination.id, seconds: seconds,
                                                         distanceMeters: meters, computedAt: clock.now)
             } catch {
-                failures += 1
                 if let previous = estimates[destination.id] { result[destination.id] = previous }
+                if Task.isCancelled || error is CancellationError {
+                    cancelled = true
+                    break
+                }
+                failures += 1
                 Log.trips.error("Temps de trajet MapKit en échec : \(error.localizedDescription, privacy: .public)")
             }
         }
+        if cancelled {
+            // Page quittée en cours de tour : on garde ce qui était connu, le tour sera refait.
+            estimates.merge(result) { _, new in new }
+            round.attemptedIds = Set(estimates.keys)
+            round.lastRound = nil
+            if status == .loading { status = .idle }
+            return
+        }
         estimates = result
         if failures == 0 {
+            round.consecutiveFailures = 0
             health = .ok
             status = .loaded
         } else {
+            round.consecutiveFailures += 1
             let text = "Temps de trajet indisponible pour \(failures) destination\(failures > 1 ? "s" : "")."
             health = .degraded(text)
             status = result.isEmpty ? .failed(text) : .stale(text)
@@ -97,26 +121,68 @@ final class LiveTravelTimeService: TravelTimeService {
     }
 
     /// Estimation d'Apple Plans pour un départ maintenant : le trafic du moment est pris en compte.
-    private static func eta(from home: Coordinates, to target: Coordinates) async throws -> (TimeInterval, Double) {
+    /// Annulable : la tâche annulée arrête la requête MapKit.
+    nonisolated static func mapKitETA(from home: Coordinates, to target: Coordinates) async throws -> (TimeInterval, Double) {
         let request = MKDirections.Request()
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)))
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: target.latitude, longitude: target.longitude)))
         request.transportType = .automobile
         request.departureDate = Date()
-        let directions = MKDirections(request: request)
-        // Rappel déclaré `@Sendable` : il ne doit pas hériter de l'isolement du MainActor, au cas
-        // où MapKit le rappellerait hors du fil principal.
-        let result: (TimeInterval, Double) = try await withCheckedThrowingContinuation { continuation in
-            directions.calculateETA { @Sendable response, error in
-                if let response {
-                    continuation.resume(returning: (response.expectedTravelTime, response.distance))
-                } else {
-                    continuation.resume(throwing: error ?? MKError(.unknown))
-                }
+        let call = ETACall(MKDirections(request: request))
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                call.start(continuation)
+            }
+        } onCancel: {
+            call.cancel()
+        }
+    }
+}
+
+/// Une requête MapKit et sa continuation, reprise une seule fois : par la réponse, ou par
+/// l'annulation (MapKit ne rappelle pas forcément après `cancel()`).
+private final class ETACall: @unchecked Sendable {
+    private let lock = NSLock()
+    private let directions: MKDirections
+    private var continuation: CheckedContinuation<(TimeInterval, Double), any Error>?
+    private var isCancelled = false
+
+    init(_ directions: MKDirections) {
+        self.directions = directions
+    }
+
+    func start(_ continuation: CheckedContinuation<(TimeInterval, Double), any Error>) {
+        let cancelledEarly = lock.withLock {
+            self.continuation = continuation
+            return isCancelled
+        }
+        guard !cancelledEarly else {
+            finish(.failure(CancellationError()))
+            return
+        }
+        // Rappel `@Sendable` : il ne doit pas hériter de l'isolement du MainActor.
+        directions.calculateETA { @Sendable [self] response, error in
+            if let response {
+                finish(.success((response.expectedTravelTime, response.distance)))
+            } else {
+                finish(.failure(error ?? MKError(.unknown)))
             }
         }
-        withExtendedLifetime(directions) {}
-        return result
+    }
+
+    func cancel() {
+        lock.withLock { isCancelled = true }
+        directions.cancel()
+        finish(.failure(CancellationError()))
+    }
+
+    private func finish(_ result: Result<(TimeInterval, Double), any Error>) {
+        let pending = lock.withLock {
+            let value = continuation
+            continuation = nil
+            return value
+        }
+        pending?.resume(with: result)
     }
 }
 

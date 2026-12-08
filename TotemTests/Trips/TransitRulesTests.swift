@@ -34,6 +34,14 @@ struct TransitRulesTests {
         #expect(TransitRules.shortCountdown(at(10), now: now, format: format) == "imminent")
     }
 
+    @Test func countdownAcrossMidnight() {
+        let late = iso("2026-12-08T23:58:00+01:00")
+        let departure = TisseoParser.parseDate("2026-12-09 00:05", time: .paris)!
+        #expect(departure == iso("2026-12-09T00:05:00+01:00"))
+        #expect(TransitRules.countdown(departure, now: late, format: format) == "dans 7 min")
+        #expect(TransitRules.minutesUntil(departure, now: late) == 7)
+    }
+
     @Test func countdownFollowsTheInjectedClock() {
         let clock = TestClock(now)
         let departure = at(5 * 60)

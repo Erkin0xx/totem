@@ -15,10 +15,28 @@ protocol TransitService: TotemService {
     var choices: [TransitStopChoice] { get }
 
     /// Appelle Tisséo si la cadence le permet ; `force` pour le bouton Actualiser.
-    func refresh(force: Bool) async
+    /// `minimumInterval` ralentit la cadence (carte d'accueil), sans jamais l'accélérer.
+    func refresh(force: Bool, minimumInterval: TimeInterval?) async
+    /// Relit les réglages (clé, arrêts) sans appeler le réseau ; le prochain rafraîchissement
+    /// d'une vue affichée fera l'appel.
+    func reconfigure()
     func searchStops(_ term: String) async throws(TisseoError) -> [TransitStop]
     func routes(at stop: TransitStop) async throws(TisseoError) -> [TransitRoute]
     func testConnection() async -> TransitTestOutcome
+}
+
+extension TransitService {
+    func refresh(force: Bool) async {
+        await refresh(force: force, minimumInterval: nil)
+    }
+}
+
+enum TransitDisplayRules {
+    /// La carte d'accueil reste cachée tant que la clé ou l'arrêt manque.
+    static func showsHomeCard(health: ServiceHealth, choices: [TransitStopChoice]) -> Bool {
+        if case .notConfigured = health { return false }
+        return !choices.isEmpty
+    }
 }
 
 @MainActor
@@ -45,7 +63,9 @@ final class DemoTransitService: TransitService {
         return demo.isEmpty ? DemoTransitData.defaultChoices : demo
     }
 
-    func refresh(force: Bool) async { build() }
+    func refresh(force: Bool, minimumInterval: TimeInterval?) async { build() }
+
+    func reconfigure() { build() }
 
     func searchStops(_ term: String) async throws(TisseoError) -> [TransitStop] {
         guard let term = TransitSettingsRules.searchTerm(term) else { throw .searchTooShort }

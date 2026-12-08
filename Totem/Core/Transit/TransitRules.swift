@@ -166,6 +166,8 @@ struct TransitVisibility: Equatable, Sendable {
 
 enum TransitPolicy {
     static let defaultRefreshSeconds = 45
+    /// La carte d'accueil, affichée bien plus longtemps que la page, se contente de 2 minutes.
+    static let homeInterval: TimeInterval = 120
     static let refreshRange = 30...60
     /// Les messages d'information changent peu : toutes les 5 minutes au plus.
     static let messagesInterval: TimeInterval = 300
@@ -212,8 +214,9 @@ struct TransitFetchPlan: Equatable, Sendable {
 enum TransitFetchPlanner {
     /// Ce qu'il faut appeler maintenant. `force` (bouton Actualiser) ignore la cadence mais pas
     /// le retrait après échec de moins de 10 s ni le plafond quotidien, vérifié à part.
-    static func plan(now: Date, state: TransitFetchState, refreshSeconds: Int, force: Bool = false) -> TransitFetchPlan {
-        let interval = TimeInterval(TransitSettingsRules.clampedRefresh(refreshSeconds))
+    static func plan(now: Date, state: TransitFetchState, refreshSeconds: Int, minimumInterval: TimeInterval? = nil,
+                     force: Bool = false) -> TransitFetchPlan {
+        let interval = max(TimeInterval(TransitSettingsRules.clampedRefresh(refreshSeconds)), minimumInterval ?? 0)
         if let failure = state.lastFailure, state.consecutiveFailures > 0 {
             let wait = force ? min(10, TransitPolicy.backoff(failures: state.consecutiveFailures))
                              : TransitPolicy.backoff(failures: state.consecutiveFailures)

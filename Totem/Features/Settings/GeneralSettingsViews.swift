@@ -154,10 +154,18 @@ struct ServiceStatusView: View {
         case .signing: services.signing
         case .trips: services.transit
         }
+        var health = service.health
         var detail = service.health.message
+        if domain == .trips {
+            // Deux services : Tisséo et les temps de trajet. Le moins bon des deux donne la couleur.
+            let travel = services.travelTimes.health
+            if health == .ok { health = travel }
+            detail = [service.health.message, travel.message.map { "Temps de trajet : \($0)" }]
+                .compactMap { $0 }.joined(separator: " ").nonEmptyTrimmed
+        }
         if !AppServices.isLiveAvailable(domain) {
             detail = "Version réelle pas encore livrée."
         }
-        return (service.mode, service.health, detail)
+        return (service.mode, health, detail)
     }
 }

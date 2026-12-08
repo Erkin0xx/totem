@@ -16,14 +16,32 @@ enum TravelTimePolicy {
     /// Au plus autant de destinations calculées par tour.
     static let maxDestinations = 6
 
-    /// Vrai si un nouveau tour est dû : jamais fait, trop ancien, ou liste des destinations changée.
-    static func isDue(now: Date, lastRound: Date?, computedIds: Set<UUID>, destinations: [WazeDestination]) -> Bool {
-        guard !destinations.isEmpty else { return false }
-        let wanted = Set(destinations.prefix(maxDestinations).map(\.id))
-        if !wanted.isSubset(of: computedIds) { return true }
-        guard let lastRound else { return true }
-        return now.timeIntervalSince(lastRound) >= refreshInterval
+    /// Après un tour en échec : 2, puis 5, puis 10 minutes.
+    static let retryDelays: [TimeInterval] = [120, 300, 600]
+
+    static func retryDelay(failures: Int) -> TimeInterval {
+        guard failures > 0 else { return 0 }
+        return retryDelays[min(failures, retryDelays.count) - 1]
     }
+
+    /// Vrai si un nouveau tour est dû. Après un échec, seul le délai de reprise compte, même pour
+    /// une destination nouvelle ; sinon une destination jamais tentée, ou un dernier tour trop ancien.
+    static func isDue(now: Date, round: TravelTimeRound, destinations: [WazeDestination]) -> Bool {
+        guard !destinations.isEmpty else { return false }
+        guard let last = round.lastRound else { return true }
+        let elapsed = now.timeIntervalSince(last)
+        if round.consecutiveFailures > 0 { return elapsed >= retryDelay(failures: round.consecutiveFailures) }
+        let wanted = Set(destinations.prefix(maxDestinations).map(\.id))
+        if !wanted.isSubset(of: round.attemptedIds) { return true }
+        return elapsed >= refreshInterval
+    }
+}
+
+/// Mémoire des tours de calcul : destinations tentées (réussies ou non) et échecs d'affilée.
+struct TravelTimeRound: Equatable, Sendable {
+    var lastRound: Date?
+    var attemptedIds: Set<UUID> = []
+    var consecutiveFailures = 0
 }
 
 enum TravelTimeFormat {

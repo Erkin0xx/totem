@@ -6,6 +6,7 @@ struct TransitRefreshModifier: ViewModifier {
     @Environment(AppServices.self) private var services
     @Environment(\.scenePhase) private var scenePhase
     let page: Page
+    var minimumInterval: TimeInterval?
 
     /// Réveil court : `refresh` décide seul s'il faut appeler (cadence, retrait après échec).
     private static let poll: Duration = .seconds(10)
@@ -16,7 +17,7 @@ struct TransitRefreshModifier: ViewModifier {
             guard visible else { return }
             let clock = services.environment.clock
             while !Task.isCancelled {
-                await services.transit.refresh(force: false)
+                await services.transit.refresh(force: false, minimumInterval: minimumInterval)
                 do {
                     try await clock.sleep(for: Self.poll)
                 } catch {
@@ -39,8 +40,8 @@ struct TransitRefreshModifier: ViewModifier {
 }
 
 extension View {
-    func refreshesTransit(on page: Page) -> some View {
-        modifier(TransitRefreshModifier(page: page))
+    func refreshesTransit(on page: Page, minimumInterval: TimeInterval? = nil) -> some View {
+        modifier(TransitRefreshModifier(page: page, minimumInterval: minimumInterval))
     }
 }
 

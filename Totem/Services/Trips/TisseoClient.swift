@@ -16,7 +16,7 @@ enum TisseoError: Error, Equatable, Sendable {
     var message: String {
         switch self {
         case .missingKey: "Saisir la clé Tisséo dans Réglages, Trajets."
-        case .unauthorized: "Clé Tisséo refusée (code 401). Vérifier la clé reçue par mail."
+        case .unauthorized: "Clé Tisséo refusée. Vérifier la clé reçue par mail."
         case .rateLimited: "Tisséo limite les appels pour l'instant (code 429)."
         case .server(let code): "Tisséo est en erreur (code \(code))."
         case .offline: "Connexion impossible."
@@ -104,6 +104,8 @@ struct TisseoClient: Sendable {
     private func request(_ service: String, _ items: [URLQueryItem], key: String) -> URLRequest {
         var components = URLComponents(url: Self.baseURL.appending(path: service), resolvingAgainstBaseURL: false)!
         components.queryItems = items + [URLQueryItem(name: "key", value: key)]
+        // URLComponents laisse « + » tel quel, que les serveurs lisent comme une espace.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         var request = URLRequest(url: components.url!)
         request.httpMethod = "GET"
         request.timeoutInterval = 15

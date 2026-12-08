@@ -21,6 +21,8 @@ final class LiveTransitService: TransitService {
     @ObservationIgnored private var state = TransitFetchState()
     @ObservationIgnored private var fetchedStopsList: String?
     @ObservationIgnored private var inFlight: Task<Void, Never>?
+    /// Actualiser touché pendant un rafraîchissement : un tour forcé de plus à la fin.
+    @ObservationIgnored private var pendingForce = false
 
     nonisolated static let ledgerKey = "trips-requests"
 
@@ -41,18 +43,38 @@ final class LiveTransitService: TransitService {
 
     // MARK: Rafraîchissement
 
-    func refresh(force: Bool) async {
+    func refresh(force: Bool, minimumInterval: TimeInterval?) async {
         if let inFlight {
+            if force { pendingForce = true }
             await inFlight.value
             return
         }
-        let task = Task { await self.performRefresh(force: force) }
-        inFlight = task
-        await task.value
-        inFlight = nil
+        var force = force
+        repeat {
+            pendingForce = false
+            let round = force
+            let task = Task { await self.performRefresh(force: round, minimumInterval: minimumInterval) }
+            inFlight = task
+            await task.value
+            inFlight = nil
+            force = true
+        } while pendingForce
     }
 
-    private func performRefresh(force: Bool) async {
+    func reconfigure() {
+        fetchedStopsList = nil
+        // Une nouvelle clé ou un nouvel arrêt se tente tout de suite, sans le retrait d'échec.
+        state.consecutiveFailures = 0
+        state.lastFailure = nil
+        if configurationProblem() != nil {
+            settleNotConfigured()
+            return
+        }
+        if case .notConfigured = health { health = .loading }
+        if board == nil { status = .idle }
+    }
+
+    private func performRefresh(force: Bool, minimumInterval: TimeInterval?) async {
         guard let key = currentKey(), !choices.isEmpty else {
             settleNotConfigured()
             return
@@ -69,8 +91,8 @@ final class LiveTransitService: TransitService {
             state.schedulesExpireAt = nil
             if fetchedStopsList != nil { board?.departures = [] }
         }
-        let plan = TransitFetchPlanner.plan(now: clock.now, state: state,
-                                            refreshSeconds: settings.value.trips.refreshSeconds, force: force)
+        let plan = TransitFetchPlanner.plan(now: clock.now, state: state, refreshSeconds: settings.value.trips.refreshSeconds,
+                                            minimumInterval: minimumInterval, force: force)
         guard !plan.isEmpty else { return }
         if board == nil { status = .loading }
 

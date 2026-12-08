@@ -5,6 +5,38 @@ import Testing
 /// Fausse clé de test, jamais une vraie.
 private let testKey = "cle-de-test-factice"
 
+/// Transport qui retient les réponses jusqu'à `open()` : simule un appel encore en cours.
+private final class GatedTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var isOpen = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var recorded: [URLRequest] = []
+
+    var requests: [URLRequest] { lock.withLock { recorded } }
+
+    func open() {
+        let pending = lock.withLock {
+            isOpen = true
+            defer { waiting = [] }
+            return waiting
+        }
+        pending.forEach { $0.resume() }
+    }
+
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        await withCheckedContinuation { continuation in
+            let resumeNow = lock.withLock {
+                recorded.append(request)
+                if !isOpen { waiting.append(continuation) }
+                return isOpen
+            }
+            if resumeNow { continuation.resume() }
+        }
+        let body = request.tisseoService == "messages.json" ? TisseoFixtures.messages : TisseoFixtures.schedules
+        return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
+}
+
 @MainActor
 struct LiveTransitServiceTests {
     let clock = TestClock(TisseoFixtures.now)
@@ -24,7 +56,7 @@ struct LiveTransitServiceTests {
         }
     }
 
-    private func makeService(_ transport: StubTransport, stops: [TransitStopChoice]? = nil) -> (LiveTransitService, SettingsStore) {
+    private func makeService(_ transport: any HTTPTransport, stops: [TransitStopChoice]? = nil) -> (LiveTransitService, SettingsStore) {
         let settings = SettingsStore(store: store)
         settings.value.trips.stops = stops ?? [TransitStopChoice(stop: TisseoFixtures.arenes)]
         let environment = ServiceEnvironment(clock: clock, time: .paris, secrets: secrets, store: store, http: transport,
@@ -186,5 +218,72 @@ struct LiveTransitServiceTests {
         settings.value.trips.stops = [TransitStopChoice(stop: DemoTransitData.stops[1])]
         await demo.refresh(force: false)
         #expect(demo.board?.departures.allSatisfy { $0.stopName == "Jean Jaurès" } == true)
+    }
+
+    @Test func settingsReconfigureWithoutNetworkAndRevealTheHomeCard() async {
+        try? secrets.set(nil, for: .tisseoKey)
+        let transport = Self.tisseo()
+        let (service, settings) = makeService(transport, stops: [])
+        #expect(!TransitDisplayRules.showsHomeCard(health: service.health, choices: service.choices))
+
+        try? secrets.set(testKey, for: .tisseoKey)
+        service.reconfigure()
+        #expect(service.health == .notConfigured("Choisir un arrêt dans Réglages, Trajets."))
+        #expect(!TransitDisplayRules.showsHomeCard(health: service.health, choices: service.choices))
+
+        settings.value.trips.stops = [TransitStopChoice(stop: TisseoFixtures.arenes)]
+        service.reconfigure()
+        #expect(service.health == .loading)
+        #expect(TransitDisplayRules.showsHomeCard(health: service.health, choices: service.choices))
+        #expect(transport.callCount == 0)
+
+        // La carte, maintenant affichée, lance son rafraîchissement : le premier appel part.
+        await service.refresh(force: false, minimumInterval: TransitPolicy.homeInterval)
+        #expect(transport.callCount == 2)
+        #expect(service.health == .ok)
+
+        settings.value.trips.stops = []
+        service.reconfigure()
+        #expect(!TransitDisplayRules.showsHomeCard(health: service.health, choices: service.choices))
+    }
+
+    @Test func reconfigureLiftsTheFailureBackoff() async {
+        let transport = Self.tisseo()
+        let (service, settings) = makeService(transport)
+        transport.respond { _ in (503, "") }
+        await service.refresh(force: false)
+        #expect(transport.callCount == 1)
+        settings.value.trips.stops.append(TransitStopChoice(stop: TransitStop(id: "stop_area:SA_1033", name: "Esquirol")))
+        service.reconfigure()
+        transport.respond { request in
+            request.tisseoService == "messages.json" ? (200, TisseoFixtures.messages) : (200, TisseoFixtures.schedules)
+        }
+        await service.refresh(force: false)
+        #expect(transport.callCount == 3)
+    }
+
+    @Test func forcePressedDuringARefreshRunsOnceMore() async {
+        let transport = GatedTransport()
+        let (service, _) = makeService(transport)
+        let first = Task { await service.refresh(force: false) }
+        while transport.requests.isEmpty { await Task.yield() }
+        let second = Task { await service.refresh(force: true) }
+        let third = Task { await service.refresh(force: true) }
+        for _ in 0..<20 { await Task.yield() }
+        transport.open()
+        await first.value
+        await second.value
+        await third.value
+        // Premier tour : passages et messages ; un seul tour forcé de plus : passages seuls.
+        #expect(transport.requests.map(\.tisseoService) == ["stops_schedules.json", "messages.json", "stops_schedules.json"])
+    }
+
+    @Test func plusSignsAreEncoded() async throws {
+        let transport = Self.tisseo()
+        let (service, _) = makeService(transport)
+        _ = try await service.searchStops("Saint+Agne")
+        let url = try #require(transport.requests.last?.url?.absoluteString)
+        #expect(url.contains("term=Saint%2BAgne"))
+        #expect(transport.requests.last?.tisseoQuery("term") == "Saint+Agne")
     }
 }

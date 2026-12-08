@@ -58,6 +58,15 @@ struct TransitPolicyTests {
         #expect(TransitFetchPlanner.plan(now: at(60), state: state, refreshSeconds: 600).schedules)
     }
 
+    @Test func homeCardSlowsTheCadenceToTwoMinutes() {
+        let state = TransitFetchState(lastSchedules: now, lastMessages: now)
+        let home = TransitPolicy.homeInterval
+        #expect(TransitFetchPlanner.plan(now: at(119), state: state, refreshSeconds: 45, minimumInterval: home).isEmpty)
+        #expect(TransitFetchPlanner.plan(now: at(120), state: state, refreshSeconds: 45, minimumInterval: home).schedules)
+        // Un minimum plus court que la cadence de la page ne l'accélère pas.
+        #expect(TransitFetchPlanner.plan(now: at(40), state: state, refreshSeconds: 45, minimumInterval: 10).isEmpty)
+    }
+
     @Test func expirationDelaysButAtMostTwoMinutes() {
         var state = TransitFetchState(lastSchedules: now, lastMessages: now)
         state.schedulesExpireAt = at(90)
@@ -118,11 +127,30 @@ struct TransitPolicyTests {
     @Test func travelTimesRefreshEveryTenMinutesOrWhenDestinationsChange() {
         let limoges = WazeDestination(name: "Limoges", coordinates: Coordinates(latitude: 45.83, longitude: 1.26))
         let office = WazeDestination(name: "Bureau", coordinates: Coordinates(latitude: 43.56, longitude: 1.47))
-        #expect(!TravelTimePolicy.isDue(now: now, lastRound: nil, computedIds: [], destinations: []))
-        #expect(TravelTimePolicy.isDue(now: now, lastRound: nil, computedIds: [], destinations: [limoges]))
-        #expect(!TravelTimePolicy.isDue(now: at(599), lastRound: now, computedIds: [limoges.id], destinations: [limoges]))
-        #expect(TravelTimePolicy.isDue(now: at(600), lastRound: now, computedIds: [limoges.id], destinations: [limoges]))
-        #expect(TravelTimePolicy.isDue(now: at(10), lastRound: now, computedIds: [limoges.id], destinations: [limoges, office]))
+        let done = TravelTimeRound(lastRound: now, attemptedIds: [limoges.id])
+        #expect(!TravelTimePolicy.isDue(now: now, round: TravelTimeRound(), destinations: []))
+        #expect(TravelTimePolicy.isDue(now: now, round: TravelTimeRound(), destinations: [limoges]))
+        #expect(!TravelTimePolicy.isDue(now: at(599), round: done, destinations: [limoges]))
+        #expect(TravelTimePolicy.isDue(now: at(600), round: done, destinations: [limoges]))
+        #expect(TravelTimePolicy.isDue(now: at(10), round: done, destinations: [limoges, office]))
+    }
+
+    @Test func travelTimesWaitTwoFiveThenTenMinutesAfterFailures() {
+        let limoges = WazeDestination(name: "Limoges", coordinates: Coordinates(latitude: 45.83, longitude: 1.26))
+        let office = WazeDestination(name: "Bureau", coordinates: Coordinates(latitude: 43.56, longitude: 1.47))
+        #expect(TravelTimePolicy.retryDelay(failures: 0) == 0)
+        #expect(TravelTimePolicy.retryDelay(failures: 1) == 120)
+        #expect(TravelTimePolicy.retryDelay(failures: 2) == 300)
+        #expect(TravelTimePolicy.retryDelay(failures: 3) == 600)
+        #expect(TravelTimePolicy.retryDelay(failures: 9) == 600)
+        // Une destination tentée en vain compte comme tentée : pas de nouvel essai immédiat.
+        var failed = TravelTimeRound(lastRound: now, attemptedIds: [limoges.id], consecutiveFailures: 1)
+        #expect(!TravelTimePolicy.isDue(now: at(119), round: failed, destinations: [limoges]))
+        #expect(!TravelTimePolicy.isDue(now: at(60), round: failed, destinations: [limoges, office]))
+        #expect(TravelTimePolicy.isDue(now: at(120), round: failed, destinations: [limoges]))
+        failed.consecutiveFailures = 2
+        #expect(!TravelTimePolicy.isDue(now: at(299), round: failed, destinations: [limoges]))
+        #expect(TravelTimePolicy.isDue(now: at(300), round: failed, destinations: [limoges]))
     }
 
     @Test func travelTimeTexts() {
