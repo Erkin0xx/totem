@@ -74,10 +74,10 @@ Prises avec Erki dans la conversation de cadrage (claude.ai). Elles sont aussi r
 | Lot | Contenu | Après | Branche | État |
 | --- | --- | --- | --- | --- |
 | D0 Docs ntfy | CDC, PLAN, raccourcis, notifications, spec, décision 007 marquée remplacée | | `lot2/docs-ntfy` | fusionné |
-| D1 Socle verre | Thème porteur de typo, matériaux et mise en page ; fond texturé ; cartes et boutons en verre ; Maison claire retirée ; point d'entrée par thème | | `lot2/verre` | fait, en attente de revue ; spécification « liquid glass noir » appliquée (jetons, verre, repli automatique, fond natif, typo à cinq tailles, accueil en gabarit fixe, pastilles, arc solaire, tuiles de lampes) ; 1129 tests ; décision 019 révisée |
+| D1 Socle verre | Thème porteur de typo, matériaux et mise en page ; fond texturé ; cartes et boutons en verre ; Maison claire retirée ; point d'entrée par thème ; spécification « liquid glass noir » appliquée | | `lot2/verre` | fusionné (1242 tests ; décision 019) |
 | D2 Veille retirée | Écran Veille supprimé, retour automatique à l'accueil, réglage du délai | | `lot2/veille` | fusionné (1125 tests) |
-| D3 Navigation et accueil Pont | Barre verticale en verre, accueil Pont, QR Wi-Fi en fenêtre surgissante | D1 | | à faire |
-| D4 Pictos | Météo, pluie avec heure de début, arc du soleil, bacs, statut, lampes | D1 | | à faire |
+| D3 Navigation et accueil Pont | Barre verticale en verre, accueil Pont, QR Wi-Fi en fenêtre surgissante ; reprises de D1 : cartes repliées posées à la largeur de leur colonne et en aplat, pastille « +N » hors de la colonne étroite, carte pleine étirée centrée, agenda en lignes entières, vide de nuit entre message et agenda, fond de la feuille « Autres cartes » | D1 | | à faire |
+| D4 Pictos | Reste de la page Météo, statut, bandeau des messages en verre sur deux lignes, heure de pluie arrondie aux 5 min | D1 | | à faire |
 | D5 Profils | Activation Invité depuis les Réglages, engrenage Invité réduit | D1 | | à faire |
 | D6 Écrans plein écran | Bonne nuit, Invité, Énergie, Courses, Placer les lampes en verre noir | D1 | | à faire |
 | D7 Raccourcis iPhone | Section des Réglages avec QR, bouton dans la PWA | D0 | | à faire |
