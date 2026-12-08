@@ -119,10 +119,15 @@ final class GoodNightModeHandler: HouseModeHandler {
             self.brightnessBefore = nil
         }
         routine.reset()
-        services.router.dismiss(.goodNight)
-        // Bonne nuit passe devant l'écran Invité : on le remet si les invités sont encore là.
+        // Bonne nuit passe devant l'écran Invité : on le remet si les invités sont encore là, sans animation
+        // ni image intermédiaire où l'accueil d'Erki serait visible.
         if services.modes.isActive(.guest) {
-            services.router.present(.guest)
+            GuestModeHandler.presentWithoutAnimation(services) {
+                services.router.dismiss(.goodNight)
+                services.router.present(.guest)
+            }
+        } else {
+            services.router.dismiss(.goodNight)
         }
         Log.app.info("Bonne nuit : fin")
     }

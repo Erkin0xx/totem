@@ -6,7 +6,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
     case admin
     case sharing
     case homeKit, tv
-    case supabase, notifications, screens, guestWifi, waze, style, demo, status, signing
+    case supabase, notifications, screens, guestMode, guestWifi, waze, style, demo, status, signing
 
     var id: String { rawValue }
 
@@ -33,6 +33,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .supabase: "Supabase"
         case .notifications: "Notifications iPhone"
         case .screens: "Inactivité et Bonne nuit"
+        case .guestMode: "Mode invité"
         case .guestWifi: "Wi-Fi invités"
         case .waze: "Destinations Waze"
         case .style: "Style"
@@ -65,6 +66,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .supabase: "externaldrive.connected.to.line.below"
         case .notifications: "bell.badge"
         case .screens: "moon.zzz"
+        case .guestMode: "person.2"
         case .guestWifi: "wifi"
         case .waze: "car"
         case .style: "paintpalette"
@@ -104,6 +106,12 @@ struct SettingsView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .tint(theme.colors.accent)
+        .onAppear(perform: showRequestedSection)
+        .onChange(of: services.router.requestedSettingsSection) { showRequestedSection() }
+    }
+
+    private func showRequestedSection() {
+        if let section = services.router.takeRequestedSettingsSection() { selection = section }
     }
 
     @ViewBuilder
@@ -130,6 +138,7 @@ struct SettingsView: View {
         case .supabase: SupabaseSettingsView()
         case .notifications: PushSettingsView()
         case .screens: ScreensSettingsView()
+        case .guestMode: GuestModeSettingsView()
         case .guestWifi: GuestWifiSettingsView()
         case .waze: WazeSettingsView()
         case .style: StyleSettingsView()

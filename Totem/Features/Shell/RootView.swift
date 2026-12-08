@@ -6,13 +6,19 @@ struct RootView: View {
 
     var body: some View {
         let router = services.router
+        let hidesPages = GuestRules.hidesPages(screen: router.screen, isGuestActive: services.modes.isActive(.guest),
+                                               isRestoring: router.isRestoringGuest)
         ZStack {
             ThemeBackdrop()
-            PagerView()
+            if !hidesPages {
+                PagerView()
+            }
         }
         .overlay(alignment: .top) {
-            ShellBanners()
-                .padding(.top, 12)
+            if !hidesPages {
+                ShellBanners()
+                    .padding(.top, 12)
+            }
         }
         .overlay {
             if router.isBlackout {

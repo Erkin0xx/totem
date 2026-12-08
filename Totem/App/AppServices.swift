@@ -225,6 +225,9 @@ final class AppServices {
         isStarted = true
         device.start()
         device.setIdleTimerDisabled(true)
+        // Avant tout service lent (Supabase, réseau) : l'accueil d'Erki ne doit pas rester visible aux invités
+        // pendant le démarrage.
+        await GuestModeHandler.restoreIfNeeded(self)
         airplay.start(receiverName: settings.value.music.airplayReceiverName)
         // Chaque `start()` rend la main vite et lance lui-même ses tâches longues (flux, reconnexions).
         await hue.start()
@@ -247,7 +250,6 @@ final class AppServices {
         admin.start()
         importantDates.start()
         reports.start()
-        await GuestModeHandler.restoreIfNeeded(self)
     }
 
     /// Retour au premier plan : relance des flux et rafraîchissement.

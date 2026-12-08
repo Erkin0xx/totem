@@ -75,12 +75,8 @@ struct NavigationRail: View {
         Menu {
             Button("Bonne nuit", systemImage: "moon.zzz") { activate(.goodNight) }
             Button("Cheminée", systemImage: "flame") { services.router.present(.fireplace) }
-            if services.environment.secrets.string(for: .guestExitCode) != nil {
-                Button("Mode Invité", systemImage: "person.2") { activate(.guest) }
-            } else {
-                Button("Mode Invité : régler d'abord le code", systemImage: "person.2") {
-                    services.router.present(.settings)
-                }
+            Button("Invité", systemImage: "person.2") {
+                Task { await GuestModeHandler.activateOrAskForCode(services) }
             }
         } label: {
             RailIcon(systemImage: "moon.fill", isSelected: false, isPressed: false)

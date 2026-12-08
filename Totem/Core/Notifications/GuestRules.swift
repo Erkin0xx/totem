@@ -9,6 +9,25 @@ enum GuestRules {
         code.count == exitCodeLength && code.allSatisfy { $0.isASCII && $0.isNumber }
     }
 
+    /// Ce que fait une demande d'activation venue de l'interface (Réglages, menu lune) : sans code de sortie,
+    /// on envoie Erki le saisir plutôt que d'échouer en silence.
+    static func activation(exitCode: String?) -> GuestActivation {
+        validExitCode(exitCode) == nil ? .askForCode : .activate
+    }
+
+    /// Code de sortie utilisable : quatre chiffres, espaces autour ignorés. Tout autre code compte comme absent.
+    static func validExitCode(_ code: String?) -> String? {
+        guard let code = code?.trimmingCharacters(in: .whitespacesAndNewlines), isValidExitCode(code) else { return nil }
+        return code
+    }
+
+    /// Les pages d'Erki (accueil, agenda, messages) sont cachées dès que le mode Invité est actif, rouvert ou
+    /// affiché : elles ne doivent jamais apparaître entre deux écrans (Réglages ou Bonne nuit puis Invité),
+    /// ni pendant les premières images d'une relance.
+    static func hidesPages(screen: Screen?, isGuestActive: Bool, isRestoring: Bool) -> Bool {
+        screen == .guest || isGuestActive || isRestoring
+    }
+
     /// Scènes proposées aux invités : celles choisies dans les Réglages, dans leur ordre ; sans
     /// choix, les premières scènes du pont.
     static func scenes(_ all: [HueScene], chosenIds: [String]) -> [HueScene] {
@@ -17,13 +36,19 @@ enum GuestRules {
     }
 }
 
+enum GuestActivation: Equatable, Sendable {
+    case activate
+    /// Ouvrir les Réglages sur la section Mode invité, pour saisir le code.
+    case askForCode
+}
+
 enum GuestModeError: LocalizedError, Equatable {
     case noExitCode
 
     var errorDescription: String? {
         switch self {
         case .noExitCode:
-            "Mode Invité impossible sans code de sortie : règle-le dans Réglages, Wi-Fi invités."
+            "Mode Invité impossible sans code de sortie : règle-le dans Réglages, Mode invité."
         }
     }
 }

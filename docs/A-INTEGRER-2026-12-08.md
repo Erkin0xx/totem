@@ -78,7 +78,7 @@ Prises avec Erki dans la conversation de cadrage (claude.ai). Elles sont aussi r
 | D2 Veille retirée | Écran Veille supprimé, retour automatique à l'accueil, réglage du délai | | `lot2/veille` | fusionné (1125 tests) |
 | D3 Navigation et accueil Pont | Barre verticale en verre, accueil Pont, QR Wi-Fi en fenêtre surgissante ; reprises de D1 : cartes repliées posées à la largeur de leur colonne et en aplat, pastille « +N » hors de la colonne étroite, carte pleine étirée centrée, agenda en lignes entières, vide de nuit entre message et agenda, fond de la feuille « Autres cartes » ; bandeau des messages en verre, statut du jour en pastille | D1 | `lot2/nav` | fusionné (1284 tests ; décision 021) |
 | D4 Pictos | Page Météo en pictos (maintenant, pluie, air, pollen, soleil, prévisions, radar, destinations), heure de pluie arrondie aux 5 min, carte Soleil de l'accueil en 284 pt ; statut et bandeau des messages traités en D3 | D1 | `lot2/pictos` | fusionné (1254 tests) |
-| D5 Profils | Activation Invité depuis les Réglages, engrenage Invité réduit | D1 | `lot2/profils` | en cours |
+| D5 Profils | Activation Invité depuis les Réglages, engrenage Invité réduit ; écran Invité (U4) en verre noir | D1 | `lot2/profils` | fait, revue reprise (1302 tests ; décision 024) |
 | D6 Écrans plein écran | Bonne nuit, Énergie, Courses (nouvel écran `.shopping`, sans colis), Placer les lampes en verre noir ; Invité reporté au lot Profils | D1 | `lot2/ecrans` | fusionné (1268 tests ; décision 023 ; Invité restylé en D5) |
 | D7 Raccourcis iPhone | Section des Réglages avec QR, bouton dans la PWA | D0 | | à faire |
 | D8 Réveils de demain (V2) | Migration, interface, règles RTT/CP/fériés, raccourci | D7 | | à faire |

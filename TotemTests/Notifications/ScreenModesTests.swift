@@ -150,7 +150,7 @@ struct ScreenModesTests {
         }
         #expect(!services.modes.isActive(.guest))
         #expect(services.router.screen == nil)
-        #expect(GuestModeError.noExitCode.localizedDescription.contains("Réglages, Wi-Fi invités"))
+        #expect(GuestModeError.noExitCode.localizedDescription.contains("Réglages, Mode invité"))
     }
 
     @Test func claudeGuestCommandFailsWithoutAnExitCode() async {

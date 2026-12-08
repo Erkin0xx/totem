@@ -14,6 +14,12 @@ enum GoodNightRules {
     /// Avant cette heure, « demain » est déjà aujourd'hui : à 1 h, on résume la journée qui commence.
     static let lateNightEndHour = 5
     static let maxEvents = 4
+
+    /// Agenda du lendemain sur l'écran Bonne nuit : nil en mode Invité, où il n'est pas montré du tout
+    /// (Bonne nuit passe devant l'écran Invité et peut se lancer depuis l'iPhone pendant que des invités sont là).
+    static func visibleEvents(_ events: [CalendarEvent], isGuest: Bool) -> [CalendarEvent]? {
+        isGuest ? nil : events
+    }
     /// Luminosité du chevet tamisé, en %.
     static let bedsideBrightness = 10
     /// Blanc très chaud pour le chevet (environ 2 200 K).

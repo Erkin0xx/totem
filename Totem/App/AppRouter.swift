@@ -94,6 +94,27 @@ final class AppRouter {
         return true
     }
 
+    /// Vrai du lancement à la réouverture du mode Invité resté actif : les pages d'Erki restent cachées
+    /// pendant les premières images, avant que l'écran Invité ne soit présenté.
+    var isRestoringGuest = false
+
+    /// Section à montrer à la prochaine ouverture des Réglages, lue une seule fois par `SettingsView`.
+    private(set) var requestedSettingsSection: SettingsSection?
+
+    /// Ouvre les Réglages sur une section (code du mode Invité à saisir, Wi-Fi à renseigner).
+    @discardableResult
+    func presentSettings(_ section: SettingsSection) -> Bool {
+        guard present(.settings) else { return false }
+        requestedSettingsSection = section
+        return true
+    }
+
+    func takeRequestedSettingsSection() -> SettingsSection? {
+        guard let section = requestedSettingsSection else { return nil }
+        requestedSettingsSection = nil
+        return section
+    }
+
     func dismiss(_ target: Screen? = nil) {
         guard let current = screen else { return }
         if let target, target != current { return }
