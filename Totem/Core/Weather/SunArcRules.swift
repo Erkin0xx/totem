@@ -14,4 +14,9 @@ enum SunArcRules {
         let angle = Double.pi * min(1, max(0, progress))
         return ((1 - cos(angle)) / 2, sin(angle))
     }
+
+    /// Prochain lever après `now`, parmi les levers connus (aujourd'hui, demain...). Sert quand le soleil est couché.
+    static func nextSunrise(now: Date, sunrises: [Date]) -> Date? {
+        sunrises.filter { $0 > now }.min()
+    }
 }

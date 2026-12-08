@@ -33,6 +33,17 @@ struct SunArcRulesTests {
     }
 }
 
+struct NextSunriseTests {
+    let today = iso("2026-12-07T08:12:00+01:00")
+    let tomorrow = iso("2026-12-08T08:13:00+01:00")
+
+    @Test func beforeDawnItIsTodaysSunriseAfterDuskTomorrows() {
+        #expect(SunArcRules.nextSunrise(now: iso("2026-12-07T07:30:00+01:00"), sunrises: [today, tomorrow]) == today)
+        #expect(SunArcRules.nextSunrise(now: iso("2026-12-07T20:10:00+01:00"), sunrises: [tomorrow, today]) == tomorrow)
+        #expect(SunArcRules.nextSunrise(now: iso("2026-12-08T20:10:00+01:00"), sunrises: [today, tomorrow]) == nil)
+    }
+}
+
 struct HomeAirBadgesTests {
     let now = iso("2026-12-07T14:00:00+01:00")
 

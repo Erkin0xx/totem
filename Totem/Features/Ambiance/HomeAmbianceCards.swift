@@ -58,6 +58,14 @@ struct HomeSunCard: View {
                                               time: services.environment.time)
     }
 
+    /// Prochain lever, seulement quand le soleil est couché (nuit ou matin d'hiver avant le lever).
+    private func nightSunrise(_ snapshot: WeatherSnapshot, now: Date) -> Date? {
+        let time = services.environment.time
+        let today = snapshot.daily.first { time.isSameDay($0.date, now) }
+        guard SunArcRules.progress(now: now, sunrise: today?.sunrise, sunset: today?.sunset) == nil else { return nil }
+        return SunArcRules.nextSunrise(now: now, sunrises: snapshot.daily.compactMap(\.sunrise))
+    }
+
     @ViewBuilder
     private func complement(_ snapshot: WeatherSnapshot, now: Date, format: FrenchFormat) -> some View {
         if let start = rainStart(snapshot, now: now) {
@@ -67,6 +75,18 @@ struct HomeSunCard: View {
                 Text(start > now ? format.clock(start) : "maintenant")
                     .font(start > now ? TotemFont.value : TotemFont.body)
                     .tracking(start > now ? theme.typography.valueTracking : 0)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(theme.colors.text)
+        } else if let sunrise = nightSunrise(snapshot, now: now) {
+            // Soleil couché : l'arc seul resterait vide ; l'heure du prochain lever se lit de loin.
+            HStack(spacing: theme.space.iconGap) {
+                Image(systemName: "sunrise.fill")
+                    .font(.system(size: 28, weight: .semibold))
+                    .symbolRenderingMode(.multicolor)
+                Text(format.clock(sunrise))
+                    .font(TotemFont.value)
+                    .tracking(theme.typography.valueTracking)
                     .lineLimit(1)
             }
             .foregroundStyle(theme.colors.text)
@@ -81,6 +101,9 @@ struct HomeSunCard: View {
         var parts = ["Lever à \(format.clock(sunrise))", "coucher à \(format.clock(sunset))"]
         if let start = rainStart(snapshot, now: now) {
             parts.append(start > now ? "pluie à \(format.clock(start))" : "pluie dès maintenant")
+        }
+        if let next = nightSunrise(snapshot, now: now), next != sunrise {
+            parts.append("prochain lever à \(format.clock(next))")
         }
         if variant == .evening, let sky = snapshot.sunsetSky {
             parts.append(sky.quality.headline.lowercased())
