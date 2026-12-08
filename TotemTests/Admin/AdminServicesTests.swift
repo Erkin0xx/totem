@@ -53,7 +53,7 @@ struct AdminControllerTests {
         let ct = AdminDeadline(title: "CT", date: AdminTestData.day("2027-01-08"), reminderDaysBefore: 30)
         let store = try storeWith(AdminData(deadlines: [ct]))
         let clock = TestClock(iso("2026-12-09T09:15:00+01:00"))
-        let notifier = FlakyNotifier()
+        let notifier = AdminFlakyNotifier()
         let admin = AdminController(store: store, clock: clock, time: time, seedsDemo: false, notifier: { notifier })
         await admin.checkReminders()
         #expect(notifier.sent.isEmpty)
@@ -207,7 +207,7 @@ struct LiveSchoolHolidayServiceTests {
 }
 
 @MainActor
-private final class FlakyNotifier: NotifierService {
+private final class AdminFlakyNotifier: NotifierService {
     let mode = ServiceMode.live
     let health = ServiceHealth.ok
     var recentMessages: [PushMessage] { sent }

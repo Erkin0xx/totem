@@ -56,6 +56,21 @@ protocol CommandsService: TotemService {
     /// Commandes `pending` reçues (au démarrage, à la reconnexion, puis en temps réel).
     func pendingCommands() -> AsyncStream<RemoteCommand>
     func complete(_ id: RemoteCommand.ID, status: CommandStatus, result: String?) async throws
+    /// Écrit une demande adressée à Claude (action `claude.*`, source `totem`) ; renvoie son id.
+    func requestFromClaude(action: String, params: [String: JSONValue]) async throws -> RemoteCommand.ID
+    /// Relit une commande par son id, pour suivre la réponse de Claude à une demande.
+    func fetchCommand(_ id: RemoteCommand.ID) async -> RemoteCommand?
+}
+
+extension CommandsService {
+    /// Défauts du lot Partage, pour ne pas casser les implémentations écrites ailleurs.
+    func requestFromClaude(action: String, params: [String: JSONValue]) async throws -> RemoteCommand.ID {
+        throw SupabaseServiceError.notConfigured
+    }
+
+    func fetchCommand(_ id: RemoteCommand.ID) async -> RemoteCommand? {
+        recentCommands.first { $0.id == id }
+    }
 }
 
 @MainActor

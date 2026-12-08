@@ -12,14 +12,14 @@ enum HomeColumn: Sendable {
 /// (pas de poubelle à sortir, pas de destination Waze) se masque elle-même et ne prend pas de place.
 enum HomeCardSlot: String, CaseIterable, Sendable, Identifiable {
     case messages, lights, agenda
-    case today, music, sunsetSky, bins, birthdays, energy, waze, trips, sport, health
+    case today, music, sunsetSky, bins, birthdays, energy, waze, trips, sport, health, importantDates
 
     var id: String { rawValue }
 
     var column: HomeColumn {
         switch self {
         case .messages, .lights, .agenda: .main
-        case .today, .music, .sunsetSky, .bins, .birthdays, .energy, .waze, .trips, .sport, .health: .side
+        case .today, .music, .sunsetSky, .bins, .birthdays, .energy, .waze, .trips, .sport, .health, .importantDates: .side
         }
     }
 
@@ -75,6 +75,10 @@ enum HomeCardSlot: String, CaseIterable, Sendable, Identifiable {
         case (.health, .evening): return 5
         case (.health, .morning): return off ? 5 : nil
         case (.health, _): return nil
+
+        // Date importante dans la semaine : à côté des anniversaires, masquée la nuit.
+        case (.importantDates, .night): return nil
+        case (.importantDates, _): return off ? 2 : 3
 
         case (.waze, .morning): return leaves ? 1 : nil
         case (.waze, .day): return off ? 6 : 5

@@ -109,7 +109,8 @@ final class LiveRecipesService: RecipesService, SupabaseSyncing {
         guard let client = try? signedInClient(backend) else { return }
         do {
             let recipeData = try await client.from("recipes").select().order("created_at", ascending: false).limit(100).execute().data
-            let itemData = try await client.from("shopping_items").select().order("created_at", ascending: true).limit(500).execute().data
+            // Les 500 plus récents : une liste trop longue perd ses plus vieux articles, pas les nouveaux.
+            let itemData = try await client.from("shopping_items").select().order("created_at", ascending: false).limit(500).execute().data
             let recent = try SupabaseRowDecoding.decodeList(RecipeRow.self, from: recipeData, table: "recipes").map(\.model)
             // Favorites lues avant d'écrire la liste : une ancienne favorite ne disparaît pas le temps
             // de la lecture. Sans la migration 0002, celles déjà connues restent.
@@ -451,6 +452,14 @@ final class LiveMessagesService: MessagesService, SupabaseSyncing {
 final class LiveCommandsService: CommandsService, SupabaseSyncing {
     /// Filet de sécurité : un événement Realtime peut se perdre sans coupure visible.
     static let pendingPollInterval: Duration = .seconds(300)
+    /// Les commandes en attente sont lues des plus récentes aux plus anciennes : des demandes à Claude
+    /// restées longtemps `pending` ne peuvent pas masquer une commande qui vient d'arriver.
+    static let pendingReadLimit = 50
+
+    /// Lues des plus récentes, exécutées des plus anciennes.
+    nonisolated static func deliveryOrder(_ commands: [RemoteCommand]) -> [RemoteCommand] {
+        oldestFirst(commands, by: \.createdAt)
+    }
 
     let mode = ServiceMode.live
     let tables = ["commands"]
@@ -497,8 +506,8 @@ final class LiveCommandsService: CommandsService, SupabaseSyncing {
         guard let client = try? signedInClient(backend) else { return }
         do {
             let data = try await client.from("commands").select().eq("status", value: "pending")
-                .order("created_at", ascending: true).limit(50).execute().data
-            for command in try SupabaseRowDecoding.decodeList(CommandRow.self, from: data, table: "commands").map(\.model) {
+                .order("created_at", ascending: false).limit(Self.pendingReadLimit).execute().data
+            for command in Self.deliveryOrder(try SupabaseRowDecoding.decodeList(CommandRow.self, from: data, table: "commands").map(\.model)) {
                 receive(command)
             }
         } catch {
@@ -519,13 +528,13 @@ final class LiveCommandsService: CommandsService, SupabaseSyncing {
         guard let client = try? signedInClient(backend) else { return }
         do {
             let pendingData = try await client.from("commands").select().eq("status", value: "pending")
-                .order("created_at", ascending: true).limit(50).execute().data
+                .order("created_at", ascending: false).limit(Self.pendingReadLimit).execute().data
             let recentData = try await client.from("commands").select().order("created_at", ascending: false).limit(20).execute().data
             let pendingRows = try SupabaseRowDecoding.decodeList(CommandRow.self, from: pendingData, table: "commands").map(\.model)
             recentCommands = newestFirst(try SupabaseRowDecoding.decodeList(CommandRow.self, from: recentData, table: "commands").map(\.model),
                                          by: \.createdAt)
             lastError = nil
-            for command in pendingRows { receive(command) }
+            for command in Self.deliveryOrder(pendingRows) { receive(command) }
         } catch {
             Log.commands.error("Lecture des commandes en échec : \(String(describing: error), privacy: .public)")
             lastError = SupabaseServiceError.describe(error)
@@ -553,6 +562,34 @@ final class LiveCommandsService: CommandsService, SupabaseSyncing {
         if let index = recentCommands.firstIndex(where: { $0.id == id }) {
             recentCommands[index].status = status
             recentCommands[index].result = result
+        }
+    }
+
+    func requestFromClaude(action: String, params: [String: JSONValue]) async throws -> RemoteCommand.ID {
+        let client = try signedInClient(backend)
+        let payload = ClaudeRequestInsert(action: action, params: params)
+        let data = try await request {
+            try await client.from("commands").insert([payload], returning: .representation).execute().data
+        }
+        guard let command = try SupabaseRowDecoding.decodeList(CommandRow.self, from: data, table: "commands").first?.model else {
+            throw SupabaseServiceError.failure("Demande à Claude non enregistrée.")
+        }
+        receive(command)
+        return command.id
+    }
+
+    func fetchCommand(_ id: RemoteCommand.ID) async -> RemoteCommand? {
+        guard let client = try? signedInClient(backend) else { return recentCommands.first { $0.id == id } }
+        do {
+            let data = try await client.from("commands").select().eq("id", value: id.uuidString).limit(1).execute().data
+            guard let command = try SupabaseRowDecoding.decodeList(CommandRow.self, from: data, table: "commands").first?.model else {
+                return nil
+            }
+            receive(command)
+            return command
+        } catch {
+            Log.commands.error("Lecture d'une demande à Claude en échec : \(String(describing: error), privacy: .public)")
+            return nil
         }
     }
 

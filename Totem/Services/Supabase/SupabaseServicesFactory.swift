@@ -23,7 +23,7 @@ enum SupabaseServicesFactory {
                 auth: DemoSupabaseAuthService(),
                 recipes: DemoRecipesService(clock: environment.clock),
                 messages: DemoMessagesService(clock: environment.clock),
-                commands: DemoCommandsService(),
+                commands: DemoCommandsService(clock: environment.clock),
                 presence: DemoPresenceService(clock: environment.clock)
             )
         }
