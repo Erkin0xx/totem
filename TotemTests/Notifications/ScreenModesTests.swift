@@ -237,7 +237,7 @@ struct ScreenModesTests {
     @Test func guestScreenHidesEverythingButGoodNight() async throws {
         let services = makeServices()
         try await services.house.activateMode(.guest)
-        for screen in [Screen.settings, .energy, .wifiQR, .cooking(UUID())] {
+        for screen in [Screen.settings, .energy, .cooking(UUID())] {
             #expect(!services.router.present(screen))
         }
         #expect(services.router.screen == .guest)

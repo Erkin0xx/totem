@@ -5,16 +5,14 @@ import SwiftUI
 struct LifePage: View {
     @Environment(\.theme) private var theme
 
-    private var workColumns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: theme.space.column, alignment: .top), count: 3)
-    }
-
     var body: some View {
         PageScaffold(title: "Quotidien") {
             FlatGlassScrollView {
                 VStack(spacing: theme.space.section) {
-                    LazyVGrid(columns: workColumns, alignment: .leading, spacing: theme.space.column) {
-                        LifeWorkCards()
+                    // `Grid` plutôt qu'une grille paresseuse : celle-ci gardait la hauteur de rangée mesurée avant le
+                    // chargement des ponts, et la carte débordait sur les abonnements.
+                    Grid(alignment: .topLeading, horizontalSpacing: theme.space.column) {
+                        GridRow { LifeWorkCards() }
                     }
                     LifeAdminCards()
                     ImportantDatesLifeCard()

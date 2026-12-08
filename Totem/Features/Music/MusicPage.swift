@@ -99,7 +99,9 @@ private struct OutputCard: View {
                         }
                     }
                 } label: {
+                    // Jamais sur deux lignes : c'est la description à gauche qui passe à la ligne.
                     Label("Mode cinéma", systemImage: "film")
+                        .fixedSize()
                 }
                 .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
                 .disabled(isStarting)

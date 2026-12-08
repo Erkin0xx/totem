@@ -9,7 +9,8 @@ struct HomeLightsSection: View {
     @State private var showsAllScenes = false
 
     static let tileHeight: CGFloat = 60
-    static let tileMinWidth: CGFloat = 150
+    /// Trois colonnes dans l'emplacement large de 500 pt (spécification : environ 140 pt par tuile).
+    static let tileMinWidth: CGFloat = 140
     static let tileSpacing: CGFloat = 10
     static let controlHeight: CGFloat = 60
 
@@ -53,38 +54,37 @@ struct HomeLightsSection: View {
         return nil
     }
 
-    /// Autant de rangées entières que la carte en laisse ; au-delà, la grille défile rangée par rangée.
+    /// Autant de rangées entières que la carte en laisse ; s'il reste des pièces, la dernière place devient une
+    /// tuile « +N » qui ouvre le plan, plutôt qu'un défilement que rien ne signale.
     private func roomGrid(_ hue: any HueService, rooms: [Room], selected: Room?) -> some View {
         GeometryReader { proxy in
             let count = rooms.isEmpty ? 3 : rooms.count
             let grid = HomeLightsFit.tileGrid(count: count, width: proxy.size.width, height: proxy.size.height,
                                               minWidth: Self.tileMinWidth, tileHeight: Self.tileHeight,
                                               spacing: Self.tileSpacing)
+            let tiles = HomeLightsFit.visibleTiles(count: rooms.count, grid: grid)
             let columns = Array(repeating: GridItem(.flexible(), spacing: Self.tileSpacing), count: grid.columns)
-            ScrollView(.vertical) {
-                LazyVGrid(columns: columns, spacing: Self.tileSpacing) {
-                    if rooms.isEmpty {
-                        ForEach(0..<3, id: \.self) { _ in Skeleton(height: Self.tileHeight) }
-                    }
-                    ForEach(rooms) { room in
-                        let lights = hue.lights(in: room.id)
-                        LampTile(
-                            name: room.name,
-                            state: Self.state(lights),
-                            colorHex: lights.first(where: { $0.isOn && $0.colorHex != nil })?.colorHex,
-                            brightness: HueSelection.roomBrightness(lights.filter(\.isOn)),
-                            isSelected: room.id == selected?.id,
-                            height: Self.tileHeight,
-                            toggle: { toggle(room) },
-                            select: { selectedRoomId = room.id }
-                        )
-                    }
+            LazyVGrid(columns: columns, spacing: Self.tileSpacing) {
+                if rooms.isEmpty {
+                    ForEach(0..<3, id: \.self) { _ in Skeleton(height: Self.tileHeight) }
                 }
-                .scrollTargetLayout()
+                ForEach(rooms.prefix(tiles.shown)) { room in
+                    let lights = hue.lights(in: room.id)
+                    LampTile(
+                        name: room.name,
+                        state: Self.state(lights),
+                        colorHex: lights.first(where: { $0.isOn && $0.colorHex != nil })?.colorHex,
+                        brightness: HueSelection.roomBrightness(lights.filter(\.isOn)),
+                        isSelected: room.id == selected?.id,
+                        height: Self.tileHeight,
+                        toggle: { toggle(room) },
+                        select: { selectedRoomId = room.id }
+                    )
+                }
+                if tiles.more > 0 {
+                    MoreRoomsTile(count: tiles.more, height: Self.tileHeight) { services.router.show(.plan) }
+                }
             }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicatorsFlash(onAppear: true)
             .frame(height: grid.height, alignment: .top)
         }
         .frame(minHeight: Self.tileHeight, maxHeight: .infinity)
@@ -144,6 +144,35 @@ struct HomeLightsSection: View {
         let hue = services.hue
         let patch = LightPatch(on: !hue.isRoomOn(room.id))
         Task { try? await hue.setRoom(room.id, patch) }
+    }
+}
+
+/// Dernière tuile quand des pièces ne tiennent pas : leur nombre, et le plan où les retrouver.
+private struct MoreRoomsTile: View {
+    @Environment(\.theme) private var theme
+    let count: Int
+    let height: CGFloat
+    let open: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: theme.shape.controlRadius, style: .continuous)
+        Button(action: open) {
+            HStack(spacing: theme.space.iconGap) {
+                Image(systemName: "map.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(theme.colors.textMuted)
+                Text("+\(count)")
+                    .font(TotemFont.body.monospacedDigit())
+                    .foregroundStyle(theme.colors.text)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .background(Color.white.opacity(0.04), in: shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+        }
+        .buttonStyle(GlassPressStyle(shape: shape))
+        .accessibilityLabel(count == 1 ? "Une autre pièce" : "\(count) autres pièces")
+        .accessibilityHint("Ouvre le plan des lampes")
     }
 }
 

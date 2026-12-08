@@ -1,105 +1,80 @@
 import SwiftUI
 
-/// Messages visibles maintenant, sur l'accueil. Le plus récent d'abord ; les suivants sont
-/// signalés par un compteur pour ne pas pousser la grille de l'accueil. Un mot arrivé depuis moins
-/// de 15 minutes est mis en avant (alerte discrète, sans son : il peut arriver la nuit).
+/// Messages visibles maintenant, sur l'accueil : le plus récent sur deux lignes au plus, les suivants annoncés
+/// par un compteur pour ne pas pousser la grille. Un toucher ouvre la feuille qui les montre en entier. Un mot
+/// arrivé depuis moins de 15 minutes porte un point blanc et un liseré (alerte discrète, sans son : il peut
+/// arriver la nuit).
 struct HomeMessagesBanner: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    @State private var showsAll = false
 
     var body: some View {
         let messages = services.supabase.messages.visibleMessages
         if let message = messages.first {
             TimelineView(.everyMinute) { context in
-                banner(message, count: messages.count, isNew: SharingRules.isNew(message, at: context.date))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(accessibilityText(messages, isNew: SharingRules.isNew(message, at: context.date)))
+                let isNew = SharingRules.isNew(message, at: context.date)
+                Button { showsAll = true } label: {
+                    banner(message, count: messages.count, isNew: isNew)
+                }
+                .buttonStyle(CardButtonStyle())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(accessibilityText(messages, isNew: isNew))
+                .accessibilityHint("Ouvre les messages en entier")
             }
+            .sheet(isPresented: $showsAll) {
+                HomeMessagesSheet()
+                    .environment(services)
+                    .environment(\.theme, theme)
+                    .presentationBackground(theme.colors.elevated)
+            }
+            .onHomeReturnOrCover { showsAll = false }
         }
     }
 
-    /// Sur une ligne si le mot y tient (accueil pleine largeur), sinon l'en-tête au-dessus et le mot
-    /// en dessous sur toute la largeur, quatre lignes au plus.
     private func banner(_ message: Message, count: Int, isNew: Bool) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                icon(isNew: isNew)
-                newBadge(isNew)
-                Text(message.text)
-                    .font(TotemFont.bodyBold)
-                    .foregroundStyle(theme.colors.text)
-                    .lineLimit(1)
-                    .fixedSize()
-                author(message)
-                Spacer(minLength: 0)
-                counter(count)
-            }
-            .frame(minHeight: 44)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 10) {
-                    icon(isNew: isNew)
-                    newBadge(isNew)
-                    author(message)
-                    Spacer(minLength: 0)
-                    counter(count)
+        let shape = RoundedRectangle(cornerRadius: theme.shape.cardRadius, style: .continuous)
+        return Card(padding: theme.space.cardPaddingCompact) {
+            HStack(alignment: .top, spacing: theme.space.grid) {
+                Image(systemName: "envelope.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(theme.colors.textMuted)
+                    .overlay(alignment: .topTrailing) {
+                        if isNew {
+                            Circle()
+                                .fill(theme.colors.text)
+                                .frame(width: 8, height: 8)
+                                .offset(x: 4, y: -4)
+                        }
+                    }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(message.text)
+                        .font(TotemFont.bodyStrong)
+                        .foregroundStyle(theme.colors.text)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let author = message.author {
+                        Text(author)
+                            .font(TotemFont.caption)
+                            .foregroundStyle(theme.colors.textMuted)
+                            .lineLimit(1)
+                    }
                 }
-                Text(message.text)
-                    .font(TotemFont.bodyBold)
-                    .foregroundStyle(theme.colors.text)
-                    .lineLimit(4)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if count > 1 {
+                    Text("+\(count - 1)")
+                        .font(TotemFont.caption.monospacedDigit())
+                        .foregroundStyle(theme.colors.text)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(theme.materials.control, in: Capsule())
+                }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(theme.colors.surface, in: .rect(cornerRadius: theme.shape.controlRadius))
         .overlay {
             if isNew {
-                RoundedRectangle(cornerRadius: theme.shape.controlRadius)
-                    .strokeBorder(theme.colors.accent, lineWidth: 2)
+                shape.strokeBorder(theme.colors.text, lineWidth: 2).allowsHitTesting(false)
             }
-        }
-    }
-
-    private func icon(isNew: Bool) -> some View {
-        Image(systemName: isNew ? "envelope.badge.fill" : "text.bubble.fill")
-            .foregroundStyle(theme.colors.accent)
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private func newBadge(_ isNew: Bool) -> some View {
-        if isNew {
-            Text("Nouveau")
-                .font(TotemFont.badge)
-                .foregroundStyle(theme.colors.primaryText)
-                .padding(.horizontal, 8)
-                .frame(height: 20)
-                .background(theme.colors.accent, in: Capsule())
-        }
-    }
-
-    @ViewBuilder
-    private func author(_ message: Message) -> some View {
-        if let author = message.author {
-            Text(author)
-                .font(TotemFont.caption)
-                .foregroundStyle(theme.colors.textMuted)
-                .lineLimit(1)
-                .layoutPriority(1)
-        }
-    }
-
-    @ViewBuilder
-    private func counter(_ count: Int) -> some View {
-        if count > 1 {
-            Text("+\(count - 1)")
-                .font(TotemFont.captionBold)
-                .foregroundStyle(theme.colors.textMuted)
-                .padding(.horizontal, 8)
-                .frame(height: 24)
-                .background(theme.colors.surface2, in: Capsule())
         }
     }
 
@@ -109,5 +84,56 @@ struct HomeMessagesBanner: View {
         }
         let head = messages.count == 1 ? "Message. " : "\(messages.count) messages. "
         return (isNew ? "Nouveau. " : "") + head + texts.joined(separator: ". ")
+    }
+}
+
+/// Les messages visibles en entier, du plus récent au plus ancien.
+private struct HomeMessagesSheet: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let messages = services.supabase.messages.visibleMessages
+        let format = FrenchFormat(time: services.environment.time)
+        let now = services.environment.clock.now
+        VStack(alignment: .leading, spacing: theme.space.section) {
+            HStack {
+                Text("Messages")
+                    .font(TotemFont.title)
+                    .foregroundStyle(theme.colors.text)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Fermer") { dismiss() }
+                    .buttonStyle(SurfaceButtonStyle())
+            }
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: theme.space.section) {
+                    ForEach(messages) { message in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(message.text)
+                                .font(TotemFont.body)
+                                .foregroundStyle(theme.colors.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(detail(message, now: now, format: format))
+                                .font(TotemFont.caption)
+                                .foregroundStyle(theme.colors.textMuted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+        .padding(theme.space.screen)
+        .onChange(of: messages.isEmpty) { _, isEmpty in
+            if isEmpty { dismiss() }
+        }
+    }
+
+    private func detail(_ message: Message, now: Date, format: FrenchFormat) -> String {
+        let when = "\(format.relativeDay(message.createdAt, now: now)) à \(format.clock(message.createdAt))"
+        return message.author.map { "\($0), \(when.lowercased())" } ?? when
     }
 }

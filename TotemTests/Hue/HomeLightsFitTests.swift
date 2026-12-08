@@ -13,12 +13,29 @@ struct HomeLightsFitTests {
     }
 
     @Test func aShortAreaShowsOnlyWholeRows() {
-        // 122 pt ne laissent pas deux rangées : une seule, entière, les autres défilent.
+        // 122 pt ne laissent pas deux rangées : une seule, entière.
         let grid = HomeLightsFit.tileGrid(count: 6, width: 514.9, height: 122, minWidth: 150, tileHeight: 60, spacing: 10)
         #expect(grid.visibleRows == 1)
         #expect(grid.height == 60)
         let wide = HomeLightsFit.tileGrid(count: 5, width: 936, height: 300, minWidth: 150, tileHeight: 60, spacing: 10)
         #expect(wide == .init(columns: 5, visibleRows: 1, height: 60))
+    }
+
+    @Test func threeColumnsOf140HoldSixRoomsInTheWideSlot() {
+        // Emplacement large de 500 pt en remplissage compact : 468 pt, trois tuiles de 149 pt.
+        let grid = HomeLightsFit.tileGrid(count: 6, width: 468, height: 130, minWidth: 140, tileHeight: 60, spacing: 10)
+        #expect(grid == .init(columns: 3, visibleRows: 2, height: 130))
+        #expect(HomeLightsFit.visibleTiles(count: 6, grid: grid) == (6, 0))
+    }
+
+    @Test func roomsBeyondTheGridEndOnAMoreTile() {
+        let grid = HomeLightsFit.TileGrid(columns: 3, visibleRows: 2, height: 130)
+        #expect(HomeLightsFit.visibleTiles(count: 5, grid: grid) == (5, 0))
+        // Sept pièces dans six places : cinq tuiles et « +2 ».
+        #expect(HomeLightsFit.visibleTiles(count: 7, grid: grid) == (5, 2))
+        #expect(HomeLightsFit.visibleTiles(count: 10, grid: grid) == (5, 5))
+        let one = HomeLightsFit.TileGrid(columns: 1, visibleRows: 1, height: 60)
+        #expect(HomeLightsFit.visibleTiles(count: 3, grid: one) == (0, 3))
     }
 
     @Test func scenesThatDoNotFitLeaveRoomForMore() {

@@ -100,6 +100,8 @@ struct TransitGroupRow: View {
                         .font(.system(size: compact ? 20 : 28, weight: .bold).monospacedDigit())
                         .foregroundStyle(first.date.timeIntervalSince(now) < 60 ? theme.colors.positive : theme.colors.text)
                         .lineLimit(1)
+                        // Jamais coupé : c'est la destination qui se réduit dans une colonne étroite.
+                        .fixedSize()
                     Text(compact ? compactCaption : format.clock(first.date))
                         .font(TotemFont.caption.monospacedDigit())
                         .foregroundStyle(theme.colors.textMuted)

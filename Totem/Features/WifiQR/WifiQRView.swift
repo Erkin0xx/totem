@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// QR code du Wi-Fi invités en plein écran, ouvert d'un toucher depuis le profil.
+/// QR code du Wi-Fi invités en plein écran, ouvert depuis Réglages, Wi-Fi invités. Depuis les pages, c'est
+/// la fenêtre surgissante `WifiQRPopup`.
 struct WifiQRView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
-    /// Fourni quand le QR est présenté localement (depuis les Réglages) plutôt que par le routeur.
-    var onClose: (() -> Void)?
+    let onClose: () -> Void
 
     var body: some View {
         let wifi = GuestWifi.current(services)
@@ -23,9 +23,7 @@ struct WifiQRView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            RoundIconButton(systemImage: "xmark", label: "Fermer") {
-                if let onClose { onClose() } else { services.router.dismiss(.wifiQR) }
-            }
+            RoundIconButton(systemImage: "xmark", label: "Fermer", action: onClose)
             .padding(.top, 16)
             .padding(.trailing, 16)
         }
@@ -40,12 +38,10 @@ struct WifiQRView: View {
             Text("Wi-Fi invités à configurer")
                 .font(TotemFont.pageTitle)
                 .foregroundStyle(theme.colors.text)
-            Text("Renseigne le nom du réseau et son mot de passe dans Réglages, Wi-Fi invités.")
+            Text("Renseigne le nom du réseau et son mot de passe ci-dessus.")
                 .font(TotemFont.body)
                 .foregroundStyle(theme.colors.textMuted)
-            Button("Ouvrir les réglages") {
-                if let onClose { onClose() } else { services.router.present(.settings) }
-            }
+            Button("Fermer", action: onClose)
             .buttonStyle(SurfaceButtonStyle(minHeight: theme.space.minTouch))
         }
     }
