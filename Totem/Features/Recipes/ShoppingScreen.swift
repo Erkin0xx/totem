@@ -34,11 +34,12 @@ struct ShoppingScreen: View {
                                 .font(.system(size: 22, weight: .semibold))
                                 .foregroundStyle(theme.colors.textMuted)
                                 .accessibilityLabel("Ajouter un article")
+                                .accessibilityAddTraits(.isHeader)
                             ShoppingAddRow(onError: feedback.show)
                         }
                     }
                     if !recipes.recipes.isEmpty {
-                        RecipeIngredientsCard(recipes: Array(recipes.recipes.prefix(3)), feedback: feedback)
+                        RecipeIngredientsCard(recipes: Array(recipes.recipes.prefix(3)))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .top)
@@ -67,6 +68,7 @@ struct ShoppingScreen: View {
                 }
                 .lineLimit(1)
                 .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
                 if items.isEmpty {
                     Text("Liste vide")
                         .font(TotemFont.body)
@@ -106,12 +108,16 @@ struct ShoppingScreen: View {
     }
 }
 
-/// Dernières recettes : un toucher ajoute leurs ingrédients manquants à la liste.
+/// Dernières recettes : un toucher ajoute leurs ingrédients manquants à la liste. Le message s'affiche
+/// sous les recettes, près du bouton touché.
 private struct RecipeIngredientsCard: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     let recipes: [Recipe]
-    let feedback: ShoppingFeedback
+    @State private var feedback = ShoppingFeedback()
+    /// Recette en cours d'ajout : un double toucher ne doit pas ajouter deux fois ses ingrédients,
+    /// la liste n'étant relue qu'après la réponse de Supabase.
+    @State private var addingId: Recipe.ID?
 
     var body: some View {
         Card {
@@ -120,6 +126,7 @@ private struct RecipeIngredientsCard: View {
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(theme.colors.textMuted)
                     .accessibilityLabel("Depuis une recette")
+                    .accessibilityAddTraits(.isHeader)
                 VStack(spacing: 0) {
                     ForEach(recipes) { recipe in
                         HStack(spacing: theme.space.grid) {
@@ -134,6 +141,7 @@ private struct RecipeIngredientsCard: View {
                                             kind: .secondary, diameter: 44) {
                                 Task { await add(recipe) }
                             }
+                            .disabled(addingId != nil)
                         }
                         .overlay(alignment: .bottom) {
                             if recipe.id != recipes.last?.id {
@@ -142,11 +150,20 @@ private struct RecipeIngredientsCard: View {
                         }
                     }
                 }
+                if let message = feedback.message {
+                    Text(message)
+                        .font(TotemFont.body)
+                        .foregroundStyle(theme.colors.textMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
 
     private func add(_ recipe: Recipe) async {
+        guard addingId == nil else { return }
+        addingId = recipe.id
+        defer { addingId = nil }
         let service = services.supabase.recipes
         let plan = ShoppingListBuilder.plan(for: recipe, existing: service.shoppingItems)
         do {
