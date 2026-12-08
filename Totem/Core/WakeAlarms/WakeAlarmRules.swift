@@ -178,6 +178,14 @@ enum WakeAlarmRules {
                                isDefault: false, reason: defaultChoice.reason)
     }
 
+    /// Choix enregistré depuis l'écran : un choix égal au défaut reste un défaut, que Totem pourra encore suivre
+    /// (RTT posé plus tard) ; tout autre choix est celui d'Erki, jamais réécrit.
+    static func savedChoice(_ enabled: Set<WallClock>, defaultChoice: WakeAlarmChoice) -> WakeAlarmChoice {
+        let kept = enabled.intersection(defaultChoice.alarms)
+        return WakeAlarmChoice(day: defaultChoice.day, alarms: defaultChoice.alarms, enabled: kept,
+                               isDefault: kept == defaultChoice.enabled, reason: defaultChoice.reason)
+    }
+
     /// Faut-il réécrire le défaut ? Jamais par-dessus un choix d'Erki ; sinon seulement s'il a changé.
     static func needsDefaultWrite(stored: WakeAlarmChoice?, defaultChoice: WakeAlarmChoice) -> Bool {
         guard let stored, stored.day == defaultChoice.day else { return true }

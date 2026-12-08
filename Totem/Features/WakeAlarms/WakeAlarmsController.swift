@@ -31,7 +31,19 @@ final class WakeAlarmsController {
     /// Dernier choix connu en base, pour ne relire Supabase que si le jour ou le défaut change.
     @ObservationIgnored private var lastKnown: WakeAlarmChoice?
     @ObservationIgnored private var lastKnownDefault: WakeAlarmChoice?
+    /// Service auquel se rapporte ce cache : un autre service (démo vers réel, autre projet) le vide.
+    @ObservationIgnored private var cacheOwner: ObjectIdentifier?
     @ObservationIgnored private var loop: Task<Void, Never>?
+    /// Réglages, droit d'écrire et service au dernier passage : un changement relance le défaut sans attendre.
+    @ObservationIgnored private var lastTrigger: Trigger?
+    @ObservationIgnored private var isEnsuring = false
+    @ObservationIgnored private var needsRerun = false
+
+    private struct Trigger: Equatable {
+        var settings: WakeAlarmSettings
+        var canWrite: Bool
+        var service: ObjectIdentifier
+    }
 
     convenience init(services: AppServices) {
         let environment = services.environment
@@ -75,11 +87,42 @@ final class WakeAlarmsController {
                 try? await clock.sleep(for: Self.checkInterval)
             }
         }
+        observeTriggers()
     }
 
     func stop() {
         loop?.cancel()
         loop = nil
+    }
+
+    private func currentTrigger() -> Trigger {
+        let service = service()
+        return Trigger(settings: settings(), canWrite: service.canWrite, service: ObjectIdentifier(service))
+    }
+
+    /// Connexion à Supabase, changement de service ou des réglages des réveils : le défaut est reposé tout de
+    /// suite, sans attendre le prochain passage de la boucle.
+    private func observeTriggers() {
+        lastTrigger = currentTrigger()
+        withObservationTracking {
+            _ = currentTrigger()
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.loop != nil else { return }
+                let changed = self.currentTrigger() != self.lastTrigger
+                self.observeTriggers()
+                if changed { await self.ensureDefault() }
+            }
+        }
+    }
+
+    /// Vide le cache si le service a changé depuis la dernière lecture.
+    private func syncCache(with service: any WakeAlarmsService) {
+        let owner = ObjectIdentifier(service)
+        guard cacheOwner != owner else { return }
+        cacheOwner = owner
+        lastKnown = nil
+        lastKnownDefault = nil
     }
 
     func targetDay() -> Date {
@@ -94,8 +137,10 @@ final class WakeAlarmsController {
         let defaultChoice = WakeAlarmRules.defaultChoice(dayFacts, settings: settings(), time: time)
         var stored: WakeAlarmChoice?
         var loadError: String?
+        let service = service()
+        syncCache(with: service)
         do {
-            stored = try await service().choice(for: day)
+            stored = try await service.choice(for: day)
             lastKnown = stored
         } catch {
             loadError = error.localizedDescription
@@ -108,14 +153,20 @@ final class WakeAlarmsController {
     }
 
     /// Enregistre le choix d'Erki, puis prévient l'iPhone si le raccourci doit lire autre chose qu'avant.
+    /// Un choix égal au défaut reste un défaut : un RTT posé ensuite le fera encore suivre.
     /// Renvoie le message à afficher ; lève une erreur si l'enregistrement échoue.
     func save(_ enabled: Set<WallClock>, snapshot: WakeAlarmsSnapshot) async throws -> String {
-        let base = snapshot.defaultChoice
-        let choice = WakeAlarmChoice(day: base.day, alarms: base.alarms, enabled: enabled.intersection(base.alarms),
-                                     isDefault: false, reason: base.reason)
+        let choice = WakeAlarmRules.savedChoice(enabled, defaultChoice: snapshot.defaultChoice)
         let service = service()
-        try await service.save(choice)
+        syncCache(with: service)
         let previous = snapshot.stored
+        // La base refuse de repasser une ligne manuelle en défaut par mise à jour : on la retire d'abord.
+        let manualStored = previous.map { !$0.isDefault && $0.day == choice.day } == true
+            || lastKnown.map { !$0.isDefault && $0.day == choice.day } == true
+        if choice.isDefault, manualStored {
+            try await service.clear(choice.day)
+        }
+        try await service.save(choice)
         lastKnown = choice
         guard previous?.enabled != choice.enabled || previous == nil else {
             return "Enregistré. Rien ne change pour l'iPhone."
@@ -139,8 +190,23 @@ final class WakeAlarmsController {
     /// Pose le défaut du prochain matin si Erki n'a rien choisi, ou le met à jour s'il a changé (RTT posé
     /// dans la journée). Ne touche jamais au choix d'Erki ni n'envoie de notification.
     func ensureDefault() async {
+        // Un seul passage à la fois ; une demande pendant un passage en relance un autre à la fin.
+        guard !isEnsuring else {
+            needsRerun = true
+            return
+        }
+        isEnsuring = true
+        defer { isEnsuring = false }
+        repeat {
+            needsRerun = false
+            await writeDefaultIfNeeded()
+        } while needsRerun
+    }
+
+    private func writeDefaultIfNeeded() async {
         let settings = settings()
         let service = service()
+        syncCache(with: service)
         guard !settings.isEmpty, service.canWrite else { return }
         let day = targetDay()
         let defaultChoice = WakeAlarmRules.defaultChoice(await facts(day), settings: settings, time: time)
@@ -148,7 +214,11 @@ final class WakeAlarmsController {
            !WakeAlarmRules.needsDefaultWrite(stored: lastKnown, defaultChoice: defaultChoice) { return }
         do {
             let stored = try await service.choice(for: day)
+            // Pendant la lecture, Erki a pu enregistrer son choix ou le service changer : ne rien écraser.
+            // La base refuse aussi de repasser une ligne manuelle en défaut (migration 0006).
+            guard cacheOwner == ObjectIdentifier(service) else { return }
             lastKnownDefault = defaultChoice
+            guard lastKnown.map({ $0.day == day && !$0.isDefault }) != true else { return }
             guard WakeAlarmRules.needsDefaultWrite(stored: stored, defaultChoice: defaultChoice) else {
                 lastKnown = stored
                 return

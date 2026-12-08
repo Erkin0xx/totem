@@ -10,6 +10,9 @@ protocol WakeAlarmsService: TotemService {
     /// Choix enregistré pour ce jour, nil s'il n'y en a pas. Lève une erreur si la lecture échoue.
     func choice(for day: Date) async throws -> WakeAlarmChoice?
     func save(_ choice: WakeAlarmChoice) async throws
+    /// Retire le choix d'un jour. Sert à rendre la main au défaut : la base refuse de repasser une ligne
+    /// choisie par Erki en ligne par défaut par une simple mise à jour (migration 0006).
+    func clear(_ day: Date) async throws
 }
 
 /// Démo : les choix restent en mémoire, rien ne part vers Supabase.
@@ -32,6 +35,10 @@ final class DemoWakeAlarmsService: WakeAlarmsService {
 
     func save(_ choice: WakeAlarmChoice) async throws {
         choices[time.startOfDay(choice.day)] = choice
+    }
+
+    func clear(_ day: Date) async throws {
+        choices.removeValue(forKey: time.startOfDay(day))
     }
 }
 
@@ -96,6 +103,20 @@ final class LiveWakeAlarmsService: WakeAlarmsService, SupabaseSyncing {
             lastError = nil
         } catch {
             Log.supabase.error("Réveils non enregistrés : \(String(describing: error), privacy: .public)")
+            let message = Self.describe(error)
+            lastError = message
+            throw SupabaseServiceError.failure(message)
+        }
+    }
+
+    func clear(_ day: Date) async throws {
+        let backend = try signedInBackend()
+        do {
+            try await backend.client.from(Self.table).delete(returning: .minimal)
+                .eq("day", value: HouseLogRules.dayKey(day, time: time)).execute()
+            lastError = nil
+        } catch {
+            Log.supabase.error("Réveils non effacés : \(String(describing: error), privacy: .public)")
             let message = Self.describe(error)
             lastError = message
             throw SupabaseServiceError.failure(message)

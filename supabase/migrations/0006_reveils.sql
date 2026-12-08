@@ -1,12 +1,12 @@
--- Totem : réveils de demain (lot D8). À appliquer après 0001_init.sql et 0003_partage.sql.
+-- Totem : réveils de demain (lot D8). À appliquer après 0001_init.sql, avant ou après 0003_partage.sql.
 --
 -- Totem choisit sur l'iPad les alarmes de l'iPhone à activer pour le prochain réveil ; un raccourci
 -- de l'iPhone lit ce choix par la RPC get_wake_alarms, avec un jeton dédié, puis active les alarmes
 -- cochées et désactive les autres (docs/raccourcis.md §12, décision 026).
 -- Même règles que 0001 : idempotente (if not exists, create or replace, blocs do qui lisent le
 -- catalogue), droits réservés aux membres par la RLS, fonctions en search_path vide. Le seul drop
--- remplace la contrainte des scopes de device_tokens, qui doit apprendre le scope 'wake' ; elle
--- reprend les scopes de 0003. Rejouer 0003 après coup retirerait 'wake' : rejouer alors 0006.
+-- remplace la contrainte des scopes de device_tokens quand elle ne connaît pas encore 'wake' ; 0003
+-- fait de même pour 'share', avec la même liste complète : l'ordre de rejeu est indifférent.
 --
 -- Après l'application, à faire à la main dans l'éditeur SQL (détail dans docs/raccourcis.md §12) :
 --
@@ -23,9 +23,21 @@
 -- Jetons : nouveau scope 'wake', lecture seule du choix des réveils
 -- ---------------------------------------------------------------------------------------------
 
-alter table public.device_tokens drop constraint if exists device_tokens_scope_check;
-alter table public.device_tokens
-  add constraint device_tokens_scope_check check (scope in ('presence', 'all_off', 'share', 'wake'));
+-- Contrainte des scopes partagée avec les autres migrations : réécrite seulement si elle ne connaît pas
+-- encore 'wake', toujours avec la liste complète. Rejouer 0003 et 0006 dans n'importe quel ordre ne
+-- retire donc jamais un scope.
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.device_tokens'::regclass and conname = 'device_tokens_scope_check'
+      and pg_get_constraintdef(oid) like '%''wake''%'
+  ) then
+    alter table public.device_tokens drop constraint if exists device_tokens_scope_check;
+    alter table public.device_tokens
+      add constraint device_tokens_scope_check check (scope in ('presence', 'all_off', 'share', 'wake'));
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------------------------------
 -- Choix des réveils, une ligne par matin
@@ -74,6 +86,29 @@ create table if not exists public.wake_alarm_choices (
 create or replace trigger wake_alarm_choices_updated_at
   before insert or update on public.wake_alarm_choices
   for each row execute function private.set_updated_at();
+
+-- Un choix d'Erki n'est jamais remplacé par un défaut : Totem pose le défaut en tâche de fond et
+-- pourrait le faire juste après qu'Erki a choisi (lecture faite avant son choix). La mise à jour est
+-- alors ignorée sans erreur (return null), y compris dans un upsert de PostgREST. Pour revenir au
+-- défaut, Totem efface d'abord la ligne d'Erki.
+create or replace function private.wake_alarm_choices_keep_manual()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if not old.is_default and new.is_default then
+    return null;
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function private.wake_alarm_choices_keep_manual() from public, anon, authenticated;
+
+create or replace trigger wake_alarm_choices_keep_manual
+  before update on public.wake_alarm_choices
+  for each row execute function private.wake_alarm_choices_keep_manual();
 
 -- Une ligne par jour : chaque écriture retire celles de plus de 30 jours, la table ne grossit pas.
 create or replace function private.wake_alarm_choices_purge()

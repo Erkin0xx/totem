@@ -211,6 +211,15 @@ struct WakeAlarmChoiceTests {
         #expect(WakeAlarmRules.needsDefaultWrite(stored: defaultChoice, defaultChoice: changed))
     }
 
+    @Test func aSelectionEqualToTheDefaultStaysADefault() {
+        let same = WakeAlarmRules.savedChoice([clock(7, 30)], defaultChoice: defaultChoice)
+        #expect(same.isDefault)
+        let other = WakeAlarmRules.savedChoice([clock(7, 15), clock(6, 0)], defaultChoice: defaultChoice)
+        #expect(!other.isDefault)
+        #expect(other.enabled == [clock(7, 15)])
+        #expect(other.day == wednesday)
+    }
+
     @Test func summaryListsTheEnabledTimes() {
         var choice = defaultChoice
         #expect(WakeAlarmRules.summary(choice) == "7:30")

@@ -2,7 +2,8 @@
 --
 -- Suppose 0001_init.sql appliquée. Rejouable comme elle : if not exists, create or replace,
 -- blocs do qui lisent le catalogue. Le seul drop remplace la contrainte des scopes de
--- device_tokens, qui doit apprendre le scope 'share'.
+-- device_tokens quand elle ne connaît pas encore 'share' ; 0006 fait de même pour 'wake', avec la
+-- même liste complète : l'ordre de rejeu est indifférent.
 --
 -- Après l'application, à faire à la main dans l'éditeur SQL (détail dans docs/raccourcis.md §10) :
 --
@@ -29,9 +30,21 @@ alter table public.device_tokens
   add column if not exists display_name text
     check (char_length(display_name) between 1 and 60 and btrim(display_name) <> '');
 
-alter table public.device_tokens drop constraint if exists device_tokens_scope_check;
-alter table public.device_tokens
-  add constraint device_tokens_scope_check check (scope in ('presence', 'all_off', 'share'));
+-- Contrainte des scopes partagée avec les autres migrations : réécrite seulement si elle ne connaît pas
+-- encore 'share', toujours avec la liste complète. Rejouer 0003 et 0006 dans n'importe quel ordre ne
+-- retire donc jamais un scope.
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.device_tokens'::regclass and conname = 'device_tokens_scope_check'
+      and pg_get_constraintdef(oid) like '%''share''%'
+  ) then
+    alter table public.device_tokens drop constraint if exists device_tokens_scope_check;
+    alter table public.device_tokens
+      add constraint device_tokens_scope_check check (scope in ('presence', 'all_off', 'share', 'wake'));
+  end if;
+end $$;
 
 -- Un jeton de partage sans nom donnerait des mots anonymes : refusé dès l'insertion.
 do $$

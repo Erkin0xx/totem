@@ -100,6 +100,79 @@ struct WakeAlarmsControllerTests {
         #expect(later.targetDay() == iso("2026-12-10T00:00:00+01:00"))
     }
 
+    @Test func savingTheDefaultSelectionKeepsFollowingTheCalendar() async throws {
+        let box = Box()
+        let (controller, service, _) = make(box: box)
+        _ = try await controller.save([WallClock(hour: 7, minute: 15)], snapshot: await controller.load())
+        _ = try await controller.save([WallClock(hour: 7, minute: 30)], snapshot: await controller.load())
+        #expect(try await service.choice(for: wednesday)?.isDefault == true)
+        box.status = .rtt
+        await controller.ensureDefault()
+        #expect(try await service.choice(for: wednesday)?.enabled.isEmpty == true)
+    }
+
+    @Test func aDefaultReadBeforeErkisChoiceNeverOverwritesIt() async throws {
+        let service = GatedWakeAlarmsService(time: paris)
+        let settings = settings
+        let controller = WakeAlarmsController(
+            clock: TestClock(iso("2026-12-08T21:00:00+01:00")), time: paris,
+            service: { service }, settings: { settings },
+            facts: { day in WakeDayFacts(day: day) }, notifier: { DemoNotifierService() }
+        )
+        service.holdsReads = true
+        let background = Task { await controller.ensureDefault() }
+        while service.gate == nil { await Task.yield() }
+        service.holdsReads = false
+        _ = try await controller.save([WallClock(hour: 7, minute: 15)], snapshot: await controller.load())
+        service.gate?.resume()
+        await background.value
+        let stored = try await service.choice(for: wednesday)
+        #expect(stored?.isDefault == false)
+        #expect(stored?.enabled == [WallClock(hour: 7, minute: 15)])
+    }
+
+    @Test func anotherServiceStartsWithAnEmptyCache() async throws {
+        final class Holder {
+            var service: DemoWakeAlarmsService
+            init(_ service: DemoWakeAlarmsService) { self.service = service }
+        }
+        let first = DemoWakeAlarmsService(time: paris)
+        let holder = Holder(first)
+        let settings = settings
+        let controller = WakeAlarmsController(
+            clock: TestClock(iso("2026-12-08T21:00:00+01:00")), time: paris,
+            service: { holder.service }, settings: { settings },
+            facts: { day in WakeDayFacts(day: day) }, notifier: { DemoNotifierService() }
+        )
+        await controller.ensureDefault()
+        #expect(try await first.choice(for: wednesday) != nil)
+        let second = DemoWakeAlarmsService(time: paris)
+        holder.service = second
+        await controller.ensureDefault()
+        #expect(try await second.choice(for: wednesday)?.enabled == [WallClock(hour: 7, minute: 30)])
+    }
+
+    @Test func changingTheSettingsWritesTheDefaultAtOnce() async throws {
+        let store = SettingsStore(store: InMemoryLocalStore())
+        let service = DemoWakeAlarmsService(time: paris)
+        let controller = WakeAlarmsController(
+            clock: TestClock(iso("2026-12-08T21:00:00+01:00")), time: paris,
+            service: { service }, settings: { store.value.wakeAlarms },
+            facts: { day in WakeDayFacts(day: day) }, notifier: { DemoNotifierService() }
+        )
+        controller.start()
+        defer { controller.stop() }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(try await service.choice(for: wednesday) == nil)
+        store.value.wakeAlarms = settings
+        var stored: WakeAlarmChoice?
+        for _ in 0..<500 where stored == nil {
+            await Task.yield()
+            stored = try await service.choice(for: wednesday)
+        }
+        #expect(stored?.enabled == [WallClock(hour: 7, minute: 30)])
+    }
+
     @Test func screenCannotOpenOverGuestMode() {
         let router = AppRouter()
         #expect(router.present(.guest))
@@ -109,5 +182,36 @@ struct WakeAlarmsControllerTests {
 
     @Test func wakeAlarmsScreenReturnsHomeAfterInactivity() {
         #expect(!HomeReturnRules.isExempt(HomeReturnState(screen: .wakeAlarms)))
+    }
+}
+
+/// Service dont la lecture peut rester suspendue : elle rend ce qu'elle a lu avant l'attente, comme une
+/// réponse réseau partie avant qu'Erki n'enregistre.
+@MainActor
+final class GatedWakeAlarmsService: WakeAlarmsService {
+    let mode = ServiceMode.live
+    let health = ServiceHealth.ok
+    let canWrite = true
+    var holdsReads = false
+    var gate: CheckedContinuation<Void, Never>?
+    private var choices: [Date: WakeAlarmChoice] = [:]
+    private let time: TimeContext
+
+    init(time: TimeContext) {
+        self.time = time
+    }
+
+    func choice(for day: Date) async throws -> WakeAlarmChoice? {
+        let read = choices[time.startOfDay(day)]
+        if holdsReads { await withCheckedContinuation { gate = $0 } }
+        return read
+    }
+
+    func save(_ choice: WakeAlarmChoice) async throws {
+        choices[time.startOfDay(choice.day)] = choice
+    }
+
+    func clear(_ day: Date) async throws {
+        choices.removeValue(forKey: time.startOfDay(day))
     }
 }

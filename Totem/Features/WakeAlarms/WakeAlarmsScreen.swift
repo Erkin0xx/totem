@@ -121,7 +121,8 @@ struct WakeAlarmsScreen: View {
     private func summaryCard(_ snapshot: WakeAlarmsSnapshot) -> some View {
         let shown = WakeAlarmChoice(day: snapshot.defaultChoice.day, alarms: snapshot.defaultChoice.alarms,
                                     enabled: selection, isDefault: false, reason: nil)
-        let isSaved = snapshot.choice.enabled == selection && !snapshot.choice.isDefault
+        let stored = snapshot.stored.flatMap { $0.day == snapshot.defaultChoice.day ? $0 : nil }
+        let isSaved = stored?.enabled == selection
         return Card {
             VStack(alignment: .leading, spacing: theme.space.grid) {
                 Image(systemName: selection.isEmpty ? "alarm" : "alarm.fill")
@@ -134,8 +135,8 @@ struct WakeAlarmsScreen: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(isSaved ? "Choix enregistré" : snapshot.choice.isDefault && selection == snapshot.choice.enabled
-                     ? "Proposé par défaut" : "Pas encore enregistré")
+                Text(isSaved ? "Enregistré pour l'iPhone"
+                     : selection == snapshot.defaultChoice.enabled ? "Proposé par défaut" : "Pas encore enregistré")
                     .font(TotemFont.caption)
                     .foregroundStyle(theme.colors.textTertiary)
                 Spacer(minLength: 0)
@@ -176,8 +177,7 @@ struct WakeAlarmsScreen: View {
         defer { isSaving = false }
         do {
             feedback = try await controller.save(selection, snapshot: current)
-            let saved = WakeAlarmChoice(day: current.defaultChoice.day, alarms: current.defaultChoice.alarms,
-                                        enabled: selection, isDefault: false, reason: current.defaultChoice.reason)
+            let saved = WakeAlarmRules.savedChoice(selection, defaultChoice: current.defaultChoice)
             var updated = current
             updated.choice = saved
             updated.stored = saved
