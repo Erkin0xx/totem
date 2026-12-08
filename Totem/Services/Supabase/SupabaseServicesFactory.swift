@@ -13,7 +13,7 @@ enum SupabaseServicesFactory {
             if backend == nil { Log.supabase.info("Supabase non configuré : services Réel à vide") }
             return SupabaseServices(
                 auth: LiveSupabaseAuthService(backend: backend),
-                recipes: LiveRecipesService(backend: backend),
+                recipes: LiveRecipesService(backend: backend, clock: environment.clock),
                 messages: LiveMessagesService(backend: backend, clock: environment.clock),
                 commands: LiveCommandsService(backend: backend, clock: environment.clock),
                 presence: LivePresenceService(backend: backend)
@@ -23,7 +23,7 @@ enum SupabaseServicesFactory {
                 auth: DemoSupabaseAuthService(),
                 recipes: DemoRecipesService(clock: environment.clock),
                 messages: DemoMessagesService(clock: environment.clock),
-                commands: DemoCommandsService(),
+                commands: DemoCommandsService(clock: environment.clock),
                 presence: DemoPresenceService(clock: environment.clock)
             )
         }

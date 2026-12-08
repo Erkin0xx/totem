@@ -28,6 +28,7 @@ final class AppServices {
     private(set) var sport: any SportService
     private(set) var sites: any SiteMonitorService
     private(set) var schoolHolidays: any SchoolHolidayService
+    private(set) var health: any HealthService
     private(set) var homeKit: any HomeKitService
     let externalDisplay = ExternalDisplayController()
 
@@ -35,6 +36,7 @@ final class AppServices {
     @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
     @ObservationIgnored private(set) var ambiance: AmbianceController!
     @ObservationIgnored private(set) var admin: AdminController!
+    @ObservationIgnored private(set) var importantDates: ImportantDatesCenter!
     @ObservationIgnored private var commandRunner: CommandRunner?
     private(set) var automations: AutomationEngine?
     @ObservationIgnored private var standby: StandbyMonitor?
@@ -70,12 +72,14 @@ final class AppServices {
         sport = SportServiceFactory.make(mode: mode(.sport), environment: environment, settings: settings)
         sites = SiteMonitorServiceFactory.make(mode: mode(.sites), environment: environment, settings: settings)
         schoolHolidays = SchoolHolidayServiceFactory.make(mode: mode(.schoolHolidays), environment: environment, settings: settings)
+        health = HealthServiceFactory.make(mode: mode(.health), environment: environment, settings: settings)
         homeKit = HomeKitServiceFactory.make(mode: mode(.homeKit), environment: environment, settings: settings)
 
         house = HouseController(services: self)
         kitchenTimers = KitchenTimerCenter(services: self)
         ambiance = AmbianceController(services: self)
         admin = AdminController(services: self)
+        importantDates = ImportantDatesCenter(services: self)
         modes.register(CinemaModeHandler(services: self))
         modes.register(GoodNightModeHandler(services: self))
         modes.register(GuestModeHandler(services: self))
@@ -101,6 +105,7 @@ final class AppServices {
         case .sport: SportServiceFactory.isLiveAvailable
         case .sites: SiteMonitorServiceFactory.isLiveAvailable
         case .schoolHolidays: SchoolHolidayServiceFactory.isLiveAvailable
+        case .health: HealthServiceFactory.isLiveAvailable
         case .homeKit: HomeKitServiceFactory.isLiveAvailable
         }
     }
@@ -189,6 +194,9 @@ final class AppServices {
         case .schoolHolidays:
             // Sans minuterie : la page Quotidien relance la lecture quand elle est regardée.
             schoolHolidays = SchoolHolidayServiceFactory.make(mode: mode, environment: environment, settings: settings)
+        case .health:
+            // Sans minuterie propre : la carte d'accueil relance la lecture quand elle est regardée.
+            health = HealthServiceFactory.make(mode: mode, environment: environment, settings: settings)
         case .homeKit:
             // Sans minuterie : la liste des Réglages relance la lecture quand elle est regardée.
             homeKit = HomeKitServiceFactory.make(mode: mode, environment: environment, settings: settings)
@@ -229,6 +237,7 @@ final class AppServices {
         standby.start()
         ambiance.start()
         admin.start()
+        importantDates.start()
         await GuestModeHandler.restoreIfNeeded(self)
     }
 
@@ -237,6 +246,7 @@ final class AppServices {
         guard isStarted else { return }
         device.setIdleTimerDisabled(true)
         automations?.wake()
+        importantDates.wake()
         signing.refresh()
         await hue.start()
         await weather.refresh(force: false)

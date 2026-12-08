@@ -104,7 +104,7 @@ end $$;
 ```sql
 create table if not exists public.device_tokens (
   name text primary key,
-  scope text not null check (scope in ('presence', 'all_off')),
+  scope text not null check (scope in ('presence', 'all_off', 'share')), -- share : 0003_partage.sql
   token_hash bytea not null,
   created_at timestamptz not null default now()
 );

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Page Quotidien (V2) : une grille par lot, empilées (travail sur trois colonnes, vie administrative sur deux).
+/// Page Quotidien (V2) : une grille par lot, empilées (travail sur trois colonnes, vie administrative sur deux,
+/// puis les dates importantes).
 struct LifePage: View {
     @Environment(\.theme) private var theme
 
@@ -16,6 +17,7 @@ struct LifePage: View {
                         LifeWorkCards()
                     }
                     LifeAdminCards()
+                    ImportantDatesLifeCard()
                 }
                 .padding(.bottom, 8)
             }

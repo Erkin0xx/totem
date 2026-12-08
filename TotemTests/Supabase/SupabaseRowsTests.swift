@@ -167,7 +167,7 @@ struct SupabaseRowsTests {
         #expect(try roundTrip(presence) == presence)
 
         #expect(try keys(RecipeRow(recipe.model)) == Set(RecipeRow.CodingKeys.allCases.map(\.rawValue)))
-        #expect(try keys(item) == ["id", "label", "quantity", "recipe_id", "checked", "created_at"])
+        #expect(try keys(item) == ["id", "label", "quantity", "recipe_id", "checked", "created_at", "author"])
         #expect(try keys(message) == ["id", "text", "author", "show_from", "expires_at", "created_at"])
         #expect(try keys(command) == ["id", "action", "params", "status", "result", "source", "created_at"])
         #expect(try keys(presence) == ["id", "kind", "source", "created_at"])
