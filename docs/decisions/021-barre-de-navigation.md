@@ -24,3 +24,14 @@ Décisions du 8 décembre (`docs/A-INTEGRER-2026-12-08.md`, sections 1 et 6, ré
 - Les colonnes de la rangée 2 de l'accueil passent de 312 à 284 pt. Une carte qui ne tient pas dans 284 pt est repliée ; la carte Soleil a été refaite pour 284 pt par le lot D4 et revient sur l'accueil le matin.
 - Les pages qui posaient leurs propres boutons à droite n'ont plus à éviter le chrome.
 - Une nouvelle feuille ou fenêtre ouverte depuis une page ferme toujours par `.onHomeReturn` (décision 020).
+
+## Révision : finition de l'accueil (lot F2)
+
+Date : 9 décembre 2026. La passe de contrôle a relevé des écarts à la spécification (section 4) ; les points ci-dessous complètent le point 5 et le point 10.
+
+1. **Sept cartes au plus**, en-tête non compris (`HomeGridFit.maxCards`). Les lampes et la colonne principale (message, agenda) passent d'abord ; les cartes qui coulent prennent le reste du budget, dans l'ordre du moment, les cartes datées du jour en premier. Celles qui dépassent sont repliées derrière « +N » même si elles tiendraient. Le matin et le soir comptaient huit cartes.
+2. **Quatre pastilles au plus dans l'en-tête** (`HomeHeaderRules`) : météo, pluie, une seule pastille pour l'air et le pollen (le picto de chacun, la couleur du plus grave), puis « +N ». Quatre par construction : « +N » ne peut pas être écartée, c'est la seule entrée des cartes repliées.
+3. **Deux couleurs sémantiques au plus.** Le soir montrait orange (air, pollen, date importante), vert (énergie) et rouge (point du match en direct). Le point du direct devient blanc : un match n'a rien de grave, et `danger` reste aux pannes et aux perturbations. Le compte à rebours des dates importantes perd son orange (capsule blanche aujourd'hui et demain, neutre dans la semaine) : une date qui approche n'est pas une alerte. Le métro à moins d'une minute n'est plus vert sur l'accueil.
+4. **Pictos plutôt que légendes, plus de chevron** : `CardSymbol` (22 pt, texte secondaire, libellé VoiceOver et trait de titre) pour Électricité (`bolt.fill`), Sport (`sportscourt.fill`), Métro (`tram.fill`), Sorties (`ticket.fill`), Santé (`figure.walk`, calories derrière `fork.knife`), Anniversaires (`gift.fill`), Dates importantes (`star.fill`).
+5. **Métro sans texte coupé** : destination en entier si elle tient, sinon abrégée (« Univ. », « St »), sinon coupée après un mot entier ; titre de perturbation coupé de même, sans perdre la ligne ni finir sur un mot vide (`TransitHomeRules`, testé ; la vue essaie les variantes avec `ViewThatFits`). Minutes en valeur et « min » en corps, passages suivants sur la page Trajets.
+6. **Lampes réparties sur les rangées qui tiennent** (`HomeLightsFit.tileGrid`) : le moins de colonnes qui montre toutes les pièces dans la hauteur. La nuit, la carte pleine largeur passe de cinq tuiles sur une rangée (80 pt vides dessous) à deux rangées de trois.
