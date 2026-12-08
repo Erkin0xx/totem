@@ -17,6 +17,10 @@ struct Recipe: Identifiable, Hashable, Sendable, Codable {
     var ingredients: [Ingredient]
     var steps: [RecipeStep]
     var createdAt: Date
+    /// Calories fournies par Claude, facultatives (`RecipeCalories` complète l'une par l'autre).
+    var kcalPerServing: Int?
+    var kcalTotal: Int?
+    var isFavorite = false
 }
 
 struct ShoppingItem: Identifiable, Hashable, Sendable, Codable {
