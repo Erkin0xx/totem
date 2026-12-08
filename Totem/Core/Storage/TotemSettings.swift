@@ -60,6 +60,7 @@ struct TotemSettings: Codable, Equatable, Sendable {
     var ambiance = AmbianceSettings()
     var work = WorkSettings()
     var admin = AdminSettings()
+    var tv = TVSettings()
     var style = StyleSettings()
     var demo = DemoSettings()
 
@@ -82,6 +83,7 @@ struct TotemSettings: Codable, Equatable, Sendable {
         ambiance = c.value(.ambiance, default: AmbianceSettings())
         work = c.value(.work, default: WorkSettings())
         admin = c.value(.admin, default: AdminSettings())
+        tv = c.value(.tv, default: TVSettings())
         style = c.value(.style, default: StyleSettings())
         demo = c.value(.demo, default: DemoSettings())
     }

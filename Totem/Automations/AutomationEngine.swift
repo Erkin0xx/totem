@@ -322,8 +322,6 @@ final class AutomationEngine {
         if on {
             guard !router.isBlackout, !screenOwnedByMode else { return }
             if state.brightnessBeforeBlackout == nil { state.brightnessBeforeBlackout = host.device.brightness }
-            // La Veille s'afficherait par-dessus le voile noir : on la ferme.
-            router.dismiss(.standby)
             router.isBlackout = true
             wasBlackout = true
             host.device.setBrightness(0)

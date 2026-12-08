@@ -9,7 +9,8 @@ struct FireplaceView: View {
         let session = services.fireplace
         ZStack {
             Color.black.ignoresSafeArea()
-            FireAnimation(isPaused: reduceMotion)
+            // Quand la télé montre déjà le feu, l'iPad le fige : deux Canvas à 15 i/s pèsent sur l'A10.
+            FireAnimation(isPaused: reduceMotion || services.externalDisplay.isShowingFireplace)
                 .ignoresSafeArea()
             VStack {
                 FireplaceTopBar(phase: session.phase) {
@@ -91,11 +92,13 @@ private struct FireplaceTopBar: View {
 struct FireAnimation: View {
     static let frameInterval = 1.0 / 15
     var isPaused = false
+    /// Largeur maximale du foyer ; la télé la lève pour un feu à la même échelle que sur l'iPad.
+    var maxWidth: CGFloat = FirePainter.defaultMaxWidth
 
     var body: some View {
         TimelineView(.animation(minimumInterval: Self.frameInterval, paused: isPaused)) { context in
             Canvas { context2D, size in
-                FirePainter(size: size, time: context.date.timeIntervalSinceReferenceDate).draw(in: &context2D)
+                FirePainter(size: size, time: context.date.timeIntervalSinceReferenceDate, maxWidth: maxWidth).draw(in: &context2D)
             }
         }
         .accessibilityHidden(true)
@@ -103,12 +106,15 @@ struct FireAnimation: View {
 }
 
 struct FirePainter {
+    static let defaultMaxWidth: CGFloat = 460
+
     let size: CGSize
     let time: Double
+    var maxWidth: CGFloat = FirePainter.defaultMaxWidth
 
     private var centerX: CGFloat { size.width / 2 }
     private var baseY: CGFloat { size.height * 0.8 }
-    private var width: CGFloat { min(size.width * 0.42, 460) }
+    private var width: CGFloat { min(size.width * 0.42, maxWidth) }
     private var height: CGFloat { size.height * 0.52 }
 
     private static let ember = Color(red: 0.55, green: 0.08, blue: 0.02)

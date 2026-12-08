@@ -109,7 +109,7 @@ struct HomeLayoutRulesTests {
     @Test func daytimeKeepsTheFirstVersionOrderWithTheSkyLast() {
         let day = plan(.day)
         #expect(day.main == [.messages, .lights, .agenda])
-        #expect(day.side == [.music, .bins, .sport, .birthdays, .importantDates, .energy, .waze, .trips, .sunsetSky])
+        #expect(day.side == [.music, .bins, .sport, .birthdays, .importantDates, .outings, .energy, .waze, .trips, .sunsetSky])
         #expect(!plan(.day, off: true).side.contains(.trips))
         #expect(!plan(.evening).side.contains(.trips))
         #expect(plan(.day, off: true).side.last == .sunsetSky)
@@ -151,6 +151,20 @@ struct HomeLayoutRulesTests {
             #expect(absent.main == [.messages, .lights])
             #expect(absent.side == [.energy])
         }
+    }
+
+    @Test func weekendOutingsShowDuringTheDayAndTheEveningOnly() {
+        #expect(HomeCardSlot.outings.column == .side)
+        #expect(plan(.day).side.contains(.outings))
+        #expect(plan(.day, off: true).side.contains(.outings))
+        #expect(plan(.evening).side.contains(.outings))
+        #expect(!plan(.morning).side.contains(.outings))
+        #expect(!plan(.morning, off: true).side.contains(.outings))
+        #expect(!plan(.night).side.contains(.outings))
+        for period in DayPeriod.allCases {
+            #expect(!plan(period, absent: true).side.contains(.outings))
+        }
+        #expect(!HomeLayoutPlan.firstVersion.side.contains(.outings))
     }
 
     @Test func everySlotStaysInItsColumn() {

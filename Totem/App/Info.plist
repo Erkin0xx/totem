@@ -41,6 +41,8 @@
 	<string>Totem affiche les prochains anniversaires de vos contacts.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Totem affiche vos pas et les calories saisies dans Yazio, en lecture seule.</string>
+	<key>NSHomeKitUsageDescription</key>
+	<string>Totem affiche l'état des accessoires de la maison (capteurs, prises, thermostats), sans les commander.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Totem cherche le pont Hue et le Mac relié à l'enceinte sur le réseau de la maison.</string>
 	<key>UIApplicationSceneManifest</key>

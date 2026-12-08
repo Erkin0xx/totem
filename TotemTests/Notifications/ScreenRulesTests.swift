@@ -94,49 +94,6 @@ struct GuestRulesTests {
     }
 }
 
-struct StandbyRulesTests {
-    let last = iso("2026-12-07T15:00:00+01:00")
-
-    @Test func entersAfterTheDelay() {
-        #expect(!StandbyRules.shouldEnter(now: last.addingTimeInterval(299), lastInteraction: last, afterMinutes: 5, blockers: .init()))
-        #expect(StandbyRules.shouldEnter(now: last.addingTimeInterval(300), lastInteraction: last, afterMinutes: 5, blockers: .init()))
-    }
-
-    @Test func zeroMeansNever() {
-        #expect(!StandbyRules.shouldEnter(now: last.addingTimeInterval(86_400), lastInteraction: last, afterMinutes: 0, blockers: .init()))
-    }
-
-    @Test func blockers() {
-        let late = last.addingTimeInterval(3600)
-        let cases: [StandbyBlockers] = [
-            StandbyBlockers(isTimerRinging: true),
-            StandbyBlockers(isCooking: true),
-            StandbyBlockers(isGuestMode: true),
-            StandbyBlockers(isGoodNight: true),
-            StandbyBlockers(isBlackout: true),
-            StandbyBlockers(isStandbyShown: true),
-        ]
-        for blockers in cases {
-            #expect(!StandbyRules.shouldEnter(now: late, lastInteraction: last, afterMinutes: 5, blockers: blockers))
-        }
-    }
-
-    @Test func nextEventPrefersTimedEvents() {
-        let now = iso("2026-12-07T10:00:00+01:00")
-        func event(_ id: String, _ start: String, _ end: String, allDay: Bool = false) -> CalendarEvent {
-            CalendarEvent(id: id, title: id, start: iso(start), end: iso(end), isAllDay: allDay, calendarId: "c")
-        }
-        let events = [
-            event("journee", "2026-12-07T00:00:00+01:00", "2026-12-08T00:00:00+01:00", allDay: true),
-            event("passe", "2026-12-07T08:00:00+01:00", "2026-12-07T09:00:00+01:00"),
-            event("midi", "2026-12-07T12:00:00+01:00", "2026-12-07T13:00:00+01:00"),
-            event("encours", "2026-12-07T09:30:00+01:00", "2026-12-07T10:30:00+01:00"),
-        ]
-        #expect(StandbyRules.nextEvent(events, now: now)?.id == "encours")
-        #expect(StandbyRules.nextEvent(Array(events.prefix(2)), now: now)?.id == "journee")
-        #expect(StandbyRules.nextEvent([events[1]], now: now) == nil)
-    }
-}
 
 struct GoodNightRulesTests {
     let time = TimeContext.paris

@@ -26,6 +26,13 @@ struct CookingView: View {
             timersStrip
         }
         .padding(theme.space.screen)
+        // La télé suit l'étape affichée ici (vue `ExternalDisplayView`).
+        .onChange(of: stepIndex, initial: true) { _, index in
+            services.externalDisplay.cookingStep = CookingStep(recipeId: recipeId, index: index)
+        }
+        .onDisappear {
+            if services.externalDisplay.cookingStep?.recipeId == recipeId { services.externalDisplay.cookingStep = nil }
+        }
     }
 
     private func header(_ recipe: Recipe?) -> some View {

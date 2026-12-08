@@ -35,7 +35,7 @@ Totem (app SwiftUI, iPad)
 ├── Supabase (recettes, messages, courses, commandes de Claude, présence, journal)
 ├── Conso API (Linky, veille)
 ├── API jours fériés (calendrier.api.gouv.fr)
-└── ntfy (notifications vers l'iPhone)
+└── PWA Totem sur l'iPhone (Web Push, notifications)
 ```
 
 Organisation du code, à affiner dans le plan :
@@ -131,7 +131,7 @@ Moteur unique, piloté par une horloge injectable (testable), qui évalue les r�
 - L'iPhone signale arrivée et départ par des automatisations Raccourcis qui insèrent une ligne dans la table `presence_events` de Supabase (`kind` = `arrive` ou `leave`, `source` = `wifi`, `location` ou `carplay`). Le déclencheur exact reste à choisir : l'app accepte les trois sources.
 - Totem écoute la table en temps réel et tient un état `present` ou `absent`. Une arrivée alors qu'il est déjà `present` est ignorée.
 - À l'arrivée : salon et entrée allumés si le soleil est couché, dernière ambiance restaurée, écran rallumé, résumé (messages arrivés, rappels).
-- Au départ : tout s'éteint, musique en pause, écran éteint ; si des lampes restent allumées malgré tout, notification « Lampes oubliées » avec un bouton d'action « Éteindre » (ntfy, voir 5.10).
+- Au départ : tout s'éteint, musique en pause, écran éteint ; si des lampes restent allumées malgré tout, notification « Lampes oubliées » avec une action « Éteindre » (PWA, voir 5.10).
 - Pense-bête au départ le matin : notification avec ce qu'il ne faut pas oublier (parapluie si pluie prévue, éléments notés pour le jour).
 - Livrer dans `docs/raccourcis.md` la recette pas à pas des raccourcis iPhone à créer.
 - Installation des raccourcis depuis Totem : section « Raccourcis iPhone » dans les Réglages, qui liste chaque raccourci (présence, et plus tard réveils, mot, courses) avec son QR code et un bouton « Envoyer sur l'iPhone » (notification de la PWA Totem dont le lien ouvre l'import dans Raccourcis). Les liens sont des liens de partage iCloud des raccourcis, saisis une fois dans les Réglages. Piste à tester pour s'en passer : générer les fichiers `.shortcut` depuis le dépôt et les signer sur le Mac avec `shortcuts sign --mode anyone`, puis les servir par un lien. Les valeurs propres à Erki (URL et clé Supabase, jeton de raccourci) passent par les questions d'import du raccourci, jamais en dur dans le dépôt.
@@ -147,8 +147,8 @@ Moteur unique, piloté par une horloge injectable (testable), qui évalue les r�
 
 - Supabase, table `recipes`, écoutée en temps réel : une recette écrite par Claude apparaît aussitôt.
 - Mode cuisine : une étape à la fois en très gros caractères, toucher n'importe où pour passer à l'étape suivante, minuteur lancé depuis l'étape.
-- Minuteurs par aliment : plusieurs minuteurs nommés en parallèle (riz, pâtes, poulet), durées prédéfinies modifiables. À la fin : son, lampe de la cuisine qui clignote (effet ou alerte Hue), notification locale et notification ntfy vers l'iPhone.
-- Liste de courses (`shopping_items`) : générée depuis une recette, cochable, envoyée vers l'iPhone via ntfy.
+- Minuteurs par aliment : plusieurs minuteurs nommés en parallèle (riz, pâtes, poulet), durées prédéfinies modifiables. À la fin : son, lampe de la cuisine qui clignote (effet ou alerte Hue), notification locale et notification vers l'iPhone par la PWA.
+- Liste de courses (`shopping_items`) : générée depuis une recette, cochable, envoyée vers l'iPhone par une notification de la PWA.
 
 ### 5.9 Claude pilote la maison
 
@@ -160,9 +160,9 @@ Moteur unique, piloté par une horloge injectable (testable), qui évalue les r�
 
 ### 5.10 Notifications vers l'iPhone
 
-- ntfy : `POST https://ntfy.sh/<sujet>` avec en-têtes `Title`, `Priority`, `Tags`, `Click` (lien à ouvrir) et `Actions` (bouton d'action HTTP). Sujet long et aléatoire, saisi dans les Réglages.
-- Usages V1 : fin de minuteur, lampes oubliées (bouton « Éteindre » qui insère une commande `all.off` dans Supabase), pense-bête, trajet Waze.
-- Trajet Waze : boutons de destination réglables (Limoges, bureau, etc.) qui envoient une notification avec `Click: https://waze.com/ul?ll=<lat>,<lon>&navigate=yes`.
+- Canal : la PWA Totem, ajoutée à l'écran d'accueil de l'iPhone, reçoit des notifications Web Push que l'iPad chiffre et envoie lui-même (décision 008, `docs/notifications-iphone.md`). iOS n'affiche pas de bouton dans ces notifications : les toucher ouvre la PWA sur le message et ses actions. ntfy reste dans le code en secours, à retirer après validation de la PWA.
+- Usages V1 : fin de minuteur, lampes oubliées (action « Éteindre » qui ouvre le raccourci iPhone ou appelle la RPC `request_all_off`), pense-bête, trajet Waze.
+- Trajet Waze : boutons de destination réglables (Limoges, bureau, etc.) qui envoient une notification dont le lien ouvre `https://waze.com/ul?ll=<lat>,<lon>&navigate=yes`.
 - Notifications locales de l'iPad pour les minuteurs quand l'écran affiche autre chose.
 
 ### 5.11 Écrans dédiés
@@ -174,7 +174,7 @@ Moteur unique, piloté par une horloge injectable (testable), qui évalue les r�
 
 ### 5.12 Réglages et styles
 
-- Engrenage sur chaque page. Sections : Pont Hue, Pièces et scènes, Musique (nom du Mac, playlists favorites), Météo (coordonnées), Agenda (calendriers), Poubelles, Automatisations, Présence, Énergie (jeton, PRM, prix du kWh), Supabase (URL, clé publishable, connexion), ntfy (sujet), Raccourcis iPhone (liens d'installation), Wi-Fi invités, Mode invité (activation, code à 4 chiffres), Destinations Waze, Style, Démo, État des services, Signature (date d'expiration du profil, lue dans `embedded.mobileprovision`, bandeau d'alerte à J-2).
+- Engrenage sur chaque page. Sections : Pont Hue, Pièces et scènes, Musique (nom du Mac, playlists favorites), Météo (coordonnées), Agenda (calendriers), Poubelles, Automatisations, Présence, Énergie (jeton, PRM, prix du kWh), Supabase (URL, clé publishable, connexion), Notifications iPhone (appairage de la PWA), Raccourcis iPhone (liens d'installation), Wi-Fi invités, Mode invité (activation, code à 4 chiffres), Destinations Waze, Style, Démo, État des services, Signature (date d'expiration du profil, lue dans `embedded.mobileprovision`, bandeau d'alerte à J-2).
 - Style : liste des styles réalisés avec aperçu, changement immédiat, choix gardé sur l'iPad. Un seul style en V1 : « liquid glass noir » (voir section 8). Le système de thèmes porte couleurs, typographie et mise en page, pour que chaque style futur ait sa propre disposition.
 
 ## 6. V1 bis : le chat
@@ -256,7 +256,7 @@ Tables V1 : `recipes`, `shopping_items`, `messages`, `commands`, `presence_event
 4. Météo et agenda : Open-Meteo, page Météo, EventKit, statut du jour, jours fériés, anniversaires, poubelles.
 5. Automatisations : moteur, lumière du matin, luminosité, batterie et prise Hue.
 6. Supabase : connexion, recettes, mode cuisine, minuteurs, courses, commandes de Claude, présence.
-7. ntfy, écrans Bonne nuit, Invité, QR code.
+7. Notifications iPhone, écrans Bonne nuit, Invité, QR code.
 8. Énergie Linky.
 9. Signature (date d'expiration), GitHub Actions, source SideStore.
 
@@ -268,7 +268,7 @@ Les lots 3, 4 et 8 sont parallélisables une fois le socle posé.
 - Nom du Mac tel qu'il apparaît en AirPlay.
 - Projet Supabase sur le bon compte (URL, clé publishable, compte utilisateur).
 - Jeton Conso API et numéro PRM Linky, après accord dans l'espace Enedis et activation de la courbe de charge.
-- Sujet ntfy et app ntfy sur l'iPhone.
+- PWA Totem ajoutée à l'écran d'accueil de l'iPhone et appairée.
 - SSID et mot de passe du Wi-Fi invités.
 - Coordonnées des destinations Waze.
 - Équipe de signature Xcode (Apple ID).

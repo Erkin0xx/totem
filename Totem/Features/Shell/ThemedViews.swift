@@ -52,7 +52,6 @@ enum BaseLayout {
         var body: some View {
             switch screen {
             case .settings: SettingsView()
-            case .standby: StandbyView()
             case .goodNight: GoodNightView()
             case .guest: GuestView()
             case .cooking(let id): CookingView(recipeId: id)

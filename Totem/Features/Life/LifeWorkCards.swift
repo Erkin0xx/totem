@@ -199,6 +199,7 @@ private struct BridgesCard: View {
         } message: { bridge in
             Text("\(BridgeRules.gainText(bridge)). Le statut RTT est créé dans le calendrier Totem.")
         }
+        .onHomeReturn { pending = nil }
     }
 
     private func row(_ bridge: Bridge, partnerName: String?, format: FrenchFormat, canPose: Bool) -> some View {

@@ -219,7 +219,7 @@ enum RadarRefreshPolicy {
 }
 
 /// Animation du radar : lancée au toucher, quelques boucles puis arrêt sur l'image la plus récente.
-/// Aucune boucle infinie : la page cachée, la Veille ou l'absence l'arrêtent aussi.
+/// Aucune boucle infinie : la page cachée, Bonne nuit ou l'absence l'arrêtent aussi.
 struct RadarPlayback: Equatable, Sendable {
     static let loops = 3
     static let stepInterval: Duration = .milliseconds(700)
@@ -269,7 +269,7 @@ struct RadarPlayback: Equatable, Sendable {
     /// Délai avant la première avance après `play()`.
     static var firstDelay: Duration { stepInterval }
 
-    /// L'animation ne tourne que page visible, application active, hors Veille, Bonne nuit et absence.
+    /// L'animation ne tourne que page visible, application active, hors Bonne nuit et absence.
     mutating func enforce(isVisible: Bool) {
         if !isVisible, isPlaying { stop() }
     }

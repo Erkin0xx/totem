@@ -5,7 +5,7 @@ Version du 7 décembre 2026. État : **validé le 7 décembre 2026, construction
 Décisions prises le 7 décembre 2026 :
 - Runtime iOS 17.5 installé ; simulateur de référence « Totem iPad 6 (17.5) » (iPad 6e génération, 1024x768 pt) créé.
 - Commits en français, Conventional Commits, sans ligne d'attribution.
-- Raccourcis iPhone et bouton ntfy : RPC `security definer` avec jeton dédié (`device_tokens`), aucun secret dans ntfy.
+- Raccourcis iPhone et bouton « Éteindre » des notifications : RPC `security definer` avec jeton dédié (`device_tokens`), aucun secret dans la notification.
 - Stockage local en fichiers JSON `Codable` (`docs/decisions/001-stockage-local.md`), pas de SwiftData.
 
 Sources : `docs/CDC.md` (fait foi), `docs/cadrage.md`, résumés de la référence web dans `docs/spec/` (hue, contrats-regles, meteo-agenda, supabase, design). Les sous-agents lisent le CDC, `CLAUDE.md`, ce plan et le résumé `docs/spec/` de leur domaine. Ils ne lisent `reference/web-spec/` que pour lever un doute.
@@ -68,7 +68,7 @@ Totem/
     Shell/                     pager 6 pages, barre commune (engrenage, profil), bandeaux
     Home/                      mise en page de l'accueil, assemble les cartes des domaines
     Lights/  Plan/  Music/  Recipes/  Kitchen/  Weather/  Agenda/  Energy/
-    Standby/  GoodNight/  Guest/  WifiQR/  Settings/  Sport/
+    HomeReturn/  GoodNight/  Guest/  WifiQR/  Settings/  Sport/
   DesignSystem/                Theme, ThemeStore, jetons, composants partagés
 TotemTests/                    un dossier par domaine
 supabase/migrations/           0001_init.sql
@@ -97,7 +97,7 @@ Tous `@MainActor`, implémentés par une classe `@Observable` Live et une Démo.
 | `CommandsService` | flux `AsyncStream<RemoteCommand>` des commandes en attente | `complete(id, status, result)` |
 | `PresenceService` | `state` (present, absent, inconnu), flux des événements | |
 | `EnergyService` | `yesterday` (courbe demi-heure, kWh, coût, Pmax, comparaison J-7), `status` | `refresh()` |
-| `NotifierService` (ntfy) | | `send(NtfyMessage)` |
+| `NotifierService` (PWA, ntfy en secours) | | `send(PushMessage)` |
 | `LocalNotificationService` | | `schedule(id, title, at)`, `cancel(id)` |
 | `DeviceService` | `batteryLevel`, `isCharging` | `setBrightness(Double)`, `setIdleTimerDisabled(Bool)` |
 | `SigningService` | `expirationDate` | |
@@ -129,7 +129,7 @@ Critère de fin commun à tous les lots : build sans avertissement, tests verts 
 | 8 | Énergie | sous-agent Énergie | 2 | 1 | `Services/Energy/`, `Core/Energy/`, `Features/Energy/`, `TotemTests/Energy/` | routes Conso API vérifiées dans sa documentation, courbe demi-heure, kWh, coût, Pmax, comparaison J-7, mention « données de la veille », carte d'accueil et écran plein écran |
 | 9 | Signature et CI | sous-agent Signature-CI | 2 | 1 | `Services/Signing/`, `Core/Signing/`, `Features/Signing/`, `.github/workflows/`, `scripts/`, `sidestore/` | lecture de `embedded.mobileprovision` testée, date dans les Réglages, bandeau à J-2, workflow GitHub Actions (`.ipa` non signé sur push `main`) et source SideStore JSON, rien de poussé |
 | 5 | Automatisations | sous-agent Automatisations | 2 | 2, 4, 6 fusionnés | `Automations/`, `Services/Device/`, `Features/Automations/`, `TotemTests/Automations/` | moteur à la minute sur horloge injectée, lumière du matin, luminosité selon le soleil, écran noir en absence, batterie et prise Hue (alerte si injoignable), écran toujours allumé, réactions d'arrivée et de départ, lampes oubliées, pense-bête ; tests jours fériés, statuts, week-end, changement d'heure |
-| 7 | Notifications et écrans dédiés | sous-agent Écrans | 2 | 3, 6 fusionnés | `Services/Notifications/`, `Core/Notifications/`, `Features/{Standby,GoodNight,Guest,WifiQR,Waze,Notifications}/`, `TotemTests/Notifications/`, `docs/raccourcis.md` | ntfy (Title, Priority, Tags, Click, Actions), notifications locales, Veille après N min, Bonne nuit en étapes, Invité avec sortie par code, QR du Wi-Fi par Core Image, boutons Waze, recette des raccourcis iPhone |
+| 7 | Notifications et écrans dédiés | sous-agent Écrans | 2 | 3, 6 fusionnés | `Services/Notifications/`, `Core/Notifications/`, `Features/{HomeReturn,GoodNight,Guest,WifiQR,Waze,Notifications}/`, `TotemTests/Notifications/`, `docs/raccourcis.md` | ntfy (Title, Priority, Tags, Click, Actions), notifications locales, retour à l'accueil après N min (Veille remplacée, décision 020), Bonne nuit en étapes, Invité avec sortie par code, QR du Wi-Fi par Core Image, boutons Waze, recette des raccourcis iPhone |
 
 Vague 1 : 4 lots en parallèle (2, 3, 4, 6). Vague 2 : 8 et 9 tout de suite, 5 et 7 dès que leurs dépendances sont fusionnées. Je limite à 4 builds simultanés pour ne pas saturer le Mac. Après chaque lot : un sous-agent de revue distinct (lecture au regard du CDC et de `CLAUDE.md`, build et tests relancés, liste d'écarts), correction par le sous-agent du lot, fusion par moi.
 
@@ -173,10 +173,10 @@ Hors périmètre : V1 bis (chat), V2, backlog. Aucun push sur `main`, aucun proj
 
 1. **`daily_log` n'existe pas dans `0001_init.sql`** de la référence : il faut la créer, pas la « garder ». `meal_ideas` et `food_preferences` non plus, et le cadrage ne leur donne aucune colonne : je ne les crée pas (V2, migration ultérieure).
 2. **Raccourcis iPhone et Supabase** : avec la RLS réservée au compte d'Erki, un raccourci ne peut pas insérer dans `presence_events` sans stocker une session (expire en 1 h) ou le mot de passe. Retenu : fonction RPC `record_presence(token, kind, source)` en `security definer`, appelée avec la clé publishable et un jeton dédié dont seule l'empreinte est en base.
-3. **Bouton ntfy « Éteindre »** : un bouton d'action HTTP ntfy transporte ses en-têtes en clair par ntfy.sh, visibles de quiconque connaît le sujet. Y mettre une clé ou un jeton Supabase est une mauvaise idée. Proposition : le bouton ouvre un raccourci iPhone (`shortcuts://run-shortcut?name=...`) qui appelle une RPC `request_all_off(token)` ; aucun secret ne transite par ntfy.
+3. **Bouton « Éteindre » des lampes oubliées** : ce qui transite par le canal de notification ne doit porter ni clé ni jeton Supabase. Proposition : le bouton ouvre un raccourci iPhone (`shortcuts://run-shortcut?name=...`) qui appelle une RPC `request_all_off(token)` ; aucun secret ne transite par la notification. Avec la PWA (décision 008), l'action s'affiche dans la PWA, qui peut aussi appeler la RPC elle-même.
 4. **« Pense-bête : éléments notés pour le jour »** : le CDC ne dit pas où ils sont notés. Proposition : les `messages` visibles ce jour-là, plus « parapluie » si pluie prévue.
 5. **Statuts du jour lus où ?** La lumière du matin doit-elle voir un « RTT » posé depuis l'iPhone dans un autre calendrier ? Proposition : titres exacts cherchés dans tous les calendriers de l'iPad sauf celui de sa copine.
-6. **Priorité entre écrans** non définie : retenu, Bonne nuit > Invité > Veille > écrans ouverts à la main > pages. L'écran noir d'absence ferme la Veille et les écrans ouverts à la main ; il ne s'applique ni pendant Bonne nuit ni en mode Invité.
+6. **Priorité entre écrans** non définie : retenu, Bonne nuit > Invité > écrans ouverts à la main > pages (la Veille est remplacée par le retour à l'accueil, décision 020). L'écran noir d'absence ferme les écrans ouverts à la main ; il ne s'applique ni pendant Bonne nuit ni en mode Invité.
 7. **Jours fériés** : l'API seule laisse la lumière du matin sans réponse hors ligne. Proposition : API comme source, calcul local (Pâques et dates fixes) en repli, testé.
 8. **Ordre des pages** : le cadrage met Sport en 5 et Météo en 6, le CDC l'inverse. Le CDC fait foi. Idem pour l'énergie sur l'accueil (V1 au CDC, V2 au cadrage) et l'étape « réveil » de Bonne nuit (retirée au CDC).
 9. **Swift 5.10** : je compile en mode Swift 6, plus strict, ce qui satisfait l'exigence de concurrence stricte.
@@ -193,7 +193,7 @@ Hors périmètre : V1 bis (chat), V2, backlog. Aucun push sur `main`, aucun proj
 
 - Projet Supabase sur le bon compte, `supabase/migrations/0001_init.sql` appliqué, membre ajouté, jetons des raccourcis (empreintes seules en base).
 - Jeton Conso API, PRM, collecte horaire activée chez Enedis.
-- Sujet ntfy (bouton « Générer ») et app ntfy sur l'iPhone.
+- PWA Totem ajoutée à l'écran d'accueil de l'iPhone et appairée (`docs/notifications-iphone.md`).
 - Wi-Fi invités (SSID, mot de passe), code de sortie du mode Invité, scènes invitées, lampe de chevet, destinations Waze.
 - Dans les Réglages : prise du chargeur, pièce du matin, pièces d'arrivée, calendrier de sa copine, nom du récepteur AirPlay.
 
@@ -230,9 +230,9 @@ Hors périmètre : V1 bis (chat), V2, backlog. Aucun push sur `main`, aucun proj
 
 ### Notifications et écrans
 
-- « Envoyer un test » ntfy ; « Lampes oubliées » avec bouton « Éteindre » qui ouvre le raccourci (avec confirmation).
+- « Envoyer un test » vers la PWA ; « Lampes oubliées » : la notification ouvre la PWA, dont l'action « Éteindre » ouvre le raccourci (avec confirmation).
 - Raccourcis de présence (`record_presence`) par Wi-Fi, localisation ou CarPlay.
-- Veille après N minutes, pas pendant une saisie ; Bonne nuit (fondu, chevet, luminosité 0, réveil bref, fin à 7:00) ; Invité (QR scanné par un iPhone et un Android, sortie par code).
+- Retour à l'accueil après N minutes sans toucher (décision 020), pas pendant une saisie ; Bonne nuit (fondu, chevet, luminosité 0, réveil bref, fin à 7:00) ; Invité (QR scanné par un iPhone et un Android, sortie par code).
 - Lien Waze ouvert sur l'iPhone.
 
 ### Automatisations

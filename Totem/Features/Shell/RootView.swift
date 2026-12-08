@@ -46,7 +46,7 @@ private struct BlackoutView: View {
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture { services.router.isBlackout = false }
-            .accessibilityLabel("Écran en veille. Toucher pour rallumer.")
+            .accessibilityLabel("Écran éteint. Toucher pour rallumer.")
     }
 }
 

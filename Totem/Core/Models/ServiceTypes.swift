@@ -4,6 +4,8 @@ enum ServiceDomain: String, CaseIterable, Codable, Sendable, Identifiable {
     case hue, music, airplay, weather, calendar, contacts, holidays, supabase, energy, notifications, device, signing, trips, sport, health
     case sites
     case schoolHolidays
+    case outings
+    case homeKit
 
     var id: String { rawValue }
 
@@ -25,7 +27,9 @@ enum ServiceDomain: String, CaseIterable, Codable, Sendable, Identifiable {
         case .sport: "Sport"
         case .sites: "État des sites"
         case .schoolHolidays: "Vacances scolaires"
+        case .outings: "Sorties du week-end"
         case .health: "Santé"
+        case .homeKit: "Maison connectée"
         }
     }
 }

@@ -6,9 +6,9 @@ import Testing
 struct RouterTests {
     @Test func higherPriorityScreenWins() {
         let router = AppRouter()
-        #expect(router.present(.standby))
+        #expect(router.present(.energy))
         #expect(router.present(.guest))
-        #expect(!router.present(.standby))
+        #expect(!router.present(.energy))
         #expect(router.screen == .guest)
         #expect(router.present(.goodNight))
         #expect(!router.present(.settings))
@@ -18,10 +18,44 @@ struct RouterTests {
     @Test func dismissOnlyTargetsTheCurrentScreen() {
         let router = AppRouter()
         router.present(.settings)
-        router.dismiss(.standby)
+        router.dismiss(.energy)
         #expect(router.screen == .settings)
         router.dismiss(.settings)
         #expect(router.screen == nil)
+    }
+
+    @Test func returnHomeClosesTheScreenAndShowsHome() {
+        let router = AppRouter()
+        router.show(.weather)
+        router.present(.settings)
+        #expect(router.returnHome())
+        #expect(router.screen == nil)
+        #expect(router.page == .home)
+        #expect(router.homeReturns == 1)
+        // Déjà sur l'accueil : rien ne bouge, mais les feuilles des pages sont prévenues.
+        #expect(!router.returnHome())
+        #expect(router.homeReturns == 2)
+    }
+
+    @Test func codeNavigationCountsAsActivityButNotTheAutomaticReturn() {
+        let clock = TestClock(iso("2026-12-07T15:00:00+01:00"))
+        let router = AppRouter(now: clock.now, clock: clock)
+        router.show(.weather)
+        #expect(router.activityCount == 1)
+        router.returnHome()
+        #expect(router.activityCount == 1)
+        clock.advance(by: 600)
+        router.show(.music)
+        router.present(.settings)
+        #expect(router.activityCount == 3)
+        #expect(router.lastActivity == clock.now)
+        // Même page : rien ne change.
+        router.page = .music
+        #expect(router.activityCount == 3)
+        clock.advance(by: 60)
+        router.noteInteraction(at: clock.now)
+        #expect(router.activityCount == 4)
+        #expect(router.lastActivity == clock.now)
     }
 }
 

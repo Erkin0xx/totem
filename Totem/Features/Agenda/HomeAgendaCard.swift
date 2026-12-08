@@ -51,6 +51,7 @@ struct HomeAgendaCard: View {
         .sheet(isPresented: $showsStatuses, onDismiss: { statusRevision += 1 }) {
             DayStatusSheet()
         }
+        .onHomeReturn { showsStatuses = false }
     }
 
     private func header(calendar: any CalendarService) -> some View {

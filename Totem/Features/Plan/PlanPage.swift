@@ -39,6 +39,7 @@ struct PlanPage: View {
                     .frame(minHeight: 60)
             }
         }
+        .onHomeReturn { setPlacing(false) }
         .task(id: hue.mode) {
             layoutStore.load(from: services.environment.store)
             if hue.mode == .demo { layoutStore.seedIfEmpty(DemoHueService.planPositions) }

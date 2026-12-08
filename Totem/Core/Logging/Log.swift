@@ -20,4 +20,5 @@ enum Log {
     static let signing = Logger(subsystem: subsystem, category: "signing")
     static let trips = Logger(subsystem: subsystem, category: "trips")
     static let work = Logger(subsystem: subsystem, category: "work")
+    static let homeKit = Logger(subsystem: subsystem, category: "homekit")
 }

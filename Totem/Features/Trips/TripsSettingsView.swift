@@ -81,7 +81,7 @@ struct TripsSettingsView: View {
             } header: {
                 Text("Rafraîchissement")
             } footer: {
-                Text("Seulement quand la page Trajets ou la carte d'accueil est à l'écran ; jamais en Veille, Bonne nuit, absence ou arrière-plan. Les messages de perturbation sont relus toutes les 5 minutes.")
+                Text("Seulement quand la page Trajets ou la carte d'accueil est à l'écran ; jamais en Bonne nuit, absence ou arrière-plan. Les messages de perturbation sont relus toutes les 5 minutes.")
             }
         }
         .onAppear { hasKey = services.environment.secrets.string(for: .tisseoKey) != nil }

@@ -19,10 +19,10 @@ struct TransitPolicyTests {
         #expect(!TransitPolicy.isVisible(other))
     }
 
-    @Test func neverInStandbyGoodNightAbsenceOrBackground() {
-        var standby = shown
-        standby.hasCoveringScreen = true
-        #expect(!TransitPolicy.isVisible(standby))
+    @Test func neverUnderAScreenInGoodNightAbsenceOrBackground() {
+        var covered = shown
+        covered.hasCoveringScreen = true
+        #expect(!TransitPolicy.isVisible(covered))
         var night = shown
         night.isGoodNight = true
         #expect(!TransitPolicy.isVisible(night))

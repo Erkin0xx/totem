@@ -243,7 +243,7 @@ struct DestinationWeatherTests {
         #expect(WeatherExtrasVisibility.isActive(page: .weather, screen: nil, isBlackout: false, isSceneActive: true))
         #expect(!WeatherExtrasVisibility.isActive(page: .home, screen: nil, isBlackout: false, isSceneActive: true))
         #expect(!WeatherExtrasVisibility.isActive(page: nil, screen: nil, isBlackout: false, isSceneActive: true))
-        #expect(!WeatherExtrasVisibility.isActive(page: .weather, screen: .standby, isBlackout: false, isSceneActive: true))
+        #expect(!WeatherExtrasVisibility.isActive(page: .weather, screen: .energy, isBlackout: false, isSceneActive: true))
         #expect(!WeatherExtrasVisibility.isActive(page: .weather, screen: nil, isBlackout: true, isSceneActive: true))
         #expect(!WeatherExtrasVisibility.isActive(page: .weather, screen: nil, isBlackout: false, isSceneActive: false))
     }

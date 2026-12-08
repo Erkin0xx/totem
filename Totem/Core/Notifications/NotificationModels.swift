@@ -64,8 +64,8 @@ struct WazeDestination: Identifiable, Hashable, Sendable, Codable {
 }
 
 struct ScreensSettings: Codable, Equatable, Sendable {
-    /// Minutes sans interaction avant la Veille. 0 : jamais.
-    var standbyAfterMinutes: Int = 5
+    /// Minutes sans interaction avant le retour à l'accueil. 0 : jamais.
+    var homeReturnAfterMinutes: Int = HomeReturnRules.defaultMinutes
     var guestWifiSSID: String = ""
     var guestSceneIds: [String] = []
     var goodNightBedsideLightId: String?
@@ -84,7 +84,10 @@ struct ScreensSettings: Codable, Equatable, Sendable {
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        standbyAfterMinutes = c.value(.standbyAfterMinutes, default: 5)
+        // Ancienne clé de la Veille, retirée : son délai devient celui du retour à l'accueil.
+        let legacy = try? decoder.container(keyedBy: LegacyKeys.self)
+        let legacyMinutes = legacy?.value(.standbyAfterMinutes, default: HomeReturnRules.defaultMinutes)
+        homeReturnAfterMinutes = c.value(.homeReturnAfterMinutes, default: legacyMinutes ?? HomeReturnRules.defaultMinutes)
         guestWifiSSID = c.value(.guestWifiSSID, default: "")
         guestSceneIds = c.value(.guestSceneIds, default: [])
         goodNightBedsideLightId = c.value(.goodNightBedsideLightId, default: nil)
@@ -92,5 +95,9 @@ struct ScreensSettings: Codable, Equatable, Sendable {
         allOffShortcutName = c.value(.allOffShortcutName, default: Self.defaultAllOffShortcutName)
         guestInfoText = c.value(.guestInfoText, default: "")
         goodNightWakeTime = c.value(.goodNightWakeTime, default: Self.defaultWakeTime)
+    }
+
+    private enum LegacyKeys: String, CodingKey {
+        case standbyAfterMinutes
     }
 }

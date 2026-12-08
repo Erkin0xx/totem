@@ -64,6 +64,7 @@ struct HomePage: View {
         case .sport: HomeSportCard()
         case .health: HomeHealthCard()
         case .importantDates: HomeImportantDatesCard()
+        case .outings: HomeOutingsCard()
         case .waze: HomeWazeCard()
         }
     }
