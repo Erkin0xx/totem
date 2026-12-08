@@ -85,10 +85,16 @@ private struct ImportantDateRow: View {
                         .background(soon ? theme.colors.warning : Color.clear, in: Capsule())
                         .fixedSize()
                 }
-                Text(ImportantDateRules.detail(item, format: format))
-                    .font(TotemFont.caption)
-                    .foregroundStyle(theme.colors.textMuted)
-                    .lineLimit(1)
+                if compact {
+                    WordClippedText(text: ImportantDateRules.detail(item, format: format), font: TotemFont.caption,
+                                    size: 13)
+                        .foregroundStyle(theme.colors.textMuted)
+                } else {
+                    Text(ImportantDateRules.detail(item, format: format))
+                        .font(TotemFont.caption)
+                        .foregroundStyle(theme.colors.textMuted)
+                        .lineLimit(1)
+                }
                 ideaLine
             }
         }
@@ -105,11 +111,9 @@ private struct ImportantDateRow: View {
                 .font(TotemFont.caption)
                 .foregroundStyle(theme.colors.textMuted)
         case .idea(let text):
-            (Text("Idée de Claude : ").bold() + Text(text))
-                .font(TotemFont.caption)
+            // Deux lignes, coupées à une fin de mot : l'idée entière se lit sur la page Quotidien.
+            WordClippedText(text: text, prefix: Text("Idée de Claude : ").bold(), font: TotemFont.caption, size: 13)
                 .foregroundStyle(theme.colors.text)
-                .lineLimit(compact ? 3 : 2)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

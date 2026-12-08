@@ -31,6 +31,14 @@ struct HomeAgendaCard: View {
                                 }
                             }
                             .scrollIndicators(.hidden)
+                            // La ligne coupée en bas s'efface : on voit qu'il y a une suite, pas un débordement.
+                            .mask {
+                                VStack(spacing: 0) {
+                                    Color.black
+                                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                        .frame(height: 28)
+                                }
+                            }
                         }
                     case .notDetermined:
                         ErrorNote(message: "L'agenda n'est pas encore relié.") {
