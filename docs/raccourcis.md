@@ -299,17 +299,29 @@ Un lien iCloud est **public** : quiconque l'a peut importer le raccourci. Il ne 
 
 Les deux raccourcis de présence partagés envoient `p_source` fixe : **Totem Arrivée** `arrive` + `wifi` (automatisation Wi-Fi « Rejoint »), **Totem Départ** `leave` + `location` (automatisation « Départ » de la maison), suivant le conseil du paragraphe 4. Après l'import, crée l'automatisation et choisis « Exécuter le raccourci » avec le raccourci importé.
 
+### Vérifier qu'aucun secret ne part avec le lien (avant de le donner à Totem)
+
+Apple ne vide **que** les champs qui portent une question d'importation. Un jeton tapé directement dans le corps JSON d'« Obtenir le contenu de l'URL », comme dans les recettes des paragraphes 4, 5 et 10, partirait en clair avec le lien, lisible par quiconque l'a.
+
+1. Copie le lien iCloud (étape suivante) et ouvre-le sur un autre appareil, ou dans Raccourcis sur le Mac, **sans** répondre aux questions (ou en répondant n'importe quoi).
+2. Ouvre la copie importée : les trois actions « Texte » doivent être vides (ou contenir ta réponse bidon), et aucun corps JSON, en-tête ou URL ne doit montrer d'adresse de projet, de clé ni de jeton.
+3. Supprime ensuite cette copie de test.
+
+Si un jeton apparaît : **ne donne pas ce lien à Totem**. Considère le jeton comme publié, révoque-le (paragraphe 7), crée-en un nouveau (paragraphe 2), corrige le raccourci pour qu'il passe par les questions d'importation, puis repartage-le : Raccourcis crée un nouveau lien.
+
 ### Copier le lien et le donner à Totem
 
 1. Sur l'iPhone, dans Raccourcis, appui long sur le raccourci, **Partager**, puis **Copier le lien iCloud**. Le lien a la forme `https://www.icloud.com/shortcuts/<identifiant>`.
 2. Sur l'iPad, Totem, Réglages, **Raccourcis iPhone** : colle le lien dans le champ du raccourci (presse-papiers universel, ou AirDrop dans une note). Totem refuse tout autre lien.
-3. En bas de la section, **Envoyer la liste à l'iPhone** : une notification « Raccourcis Totem » arrive dans la PWA, qui garde la liste. Il faut le canal PWA (Réglages, Notifications iPhone) et un iPhone appairé.
+3. En bas de la section, **Envoyer la liste à l'iPhone** : une notification « Raccourcis Totem » arrive dans la PWA, qui garde la liste. Il faut le canal PWA (Réglages, Notifications iPhone) et un iPhone appairé. Sans aucun lien saisi, l'envoi retire la liste de la PWA.
+
+La notification expire au bout de 12 heures : si l'iPhone est resté éteint ou hors ligne plus longtemps, elle n'arrive jamais. Si la carte « Raccourcis iPhone » de la PWA ne se remplit pas, renvoie la liste.
 
 Un raccourci modifié garde son ancien lien, qui montre l'ancienne version : repartage-le, colle le nouveau lien et renvoie la liste.
 
 ### Ajouter un raccourci sur un iPhone
 
-- **Ton iPhone** : PWA Totem, carte « Raccourcis iPhone », bouton **Ajouter le raccourci**. La page d'Apple s'ouvre, puis Raccourcis : réponds aux questions (adresse, clé, jeton) et touche « Ajouter le raccourci ».
+- **Ton iPhone** : PWA Totem, carte « Raccourcis iPhone », bouton **Ajouter le raccourci**. La page d'Apple s'ouvre dans une vue Safari intégrée à la PWA, puis Raccourcis : réponds aux questions (adresse, clé publishable, jeton) et touche « Ajouter le raccourci ». Si Raccourcis ne s'ouvre pas depuis cette vue, touche **Copier le lien** dans la PWA et colle-le dans Safari, ou scanne le QR code de l'iPad.
 - **L'iPhone de ta copine** : Réglages de l'iPad, Raccourcis iPhone, touche le QR code de « Mot pour Totem » (puis la flèche pour « Ajouter aux courses ») ; elle le vise avec l'appareil photo de son iPhone. Elle répond aux questions avec **son** jeton de partage (paragraphe 10), jamais le tien.
 
 ### Plus tard : fichiers `.shortcut` signés
