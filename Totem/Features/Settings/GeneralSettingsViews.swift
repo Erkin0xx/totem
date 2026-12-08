@@ -5,51 +5,125 @@ struct StyleSettingsView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        let style = services.settings.value.style
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 16)], spacing: 16) {
+            VStack(alignment: .leading, spacing: 28) {
                 ForEach(Theme.all) { option in
-                    let isSelected = option.id == theme.id
-                    Button {
-                        services.settings.value.style.themeId = option.id
-                    } label: {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(spacing: 6) {
-                                ForEach([option.colors.background, option.colors.surface, option.colors.surface2,
-                                         option.colors.accent, option.colors.positive], id: \.self) { color in
-                                    Circle().fill(color).frame(width: 22, height: 22)
-                                        .overlay(Circle().strokeBorder(theme.colors.border, lineWidth: 1))
-                                }
-                                Spacer()
-                                if isSelected {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 22))
-                                        .foregroundStyle(theme.colors.primary)
-                                }
-                            }
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text(option.name)
-                                .font(TotemFont.tileName)
+                                .font(TotemFont.sectionTitle)
                                 .foregroundStyle(theme.colors.text)
-                            Text(option.summary)
-                                .font(TotemFont.status)
-                                .foregroundStyle(theme.colors.textMuted)
-                                .multilineTextAlignment(.leading)
-                        }
-                        .padding(18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(theme.colors.surface, in: .rect(cornerRadius: theme.shape.cardRadius))
-                        .overlay {
-                            if isSelected {
-                                RoundedRectangle(cornerRadius: theme.shape.cardRadius)
-                                    .strokeBorder(theme.colors.primary, lineWidth: 2)
+                                .accessibilityAddTraits(.isHeader)
+                            if option.id == theme.id {
+                                Text("Actif")
+                                    .font(TotemFont.badge)
+                                    .foregroundStyle(theme.colors.positive)
                             }
+                        }
+                        Text(option.summary)
+                            .font(TotemFont.status)
+                            .foregroundStyle(theme.colors.textMuted)
+                        HStack(alignment: .top, spacing: 16) {
+                            rendering(option, flat: false, title: "Verre dépoli",
+                                      detail: "Flou d'arrière-plan et ombres. Le rendu prévu.", style: style)
+                            rendering(option, flat: true, title: "Aplat translucide",
+                                      detail: "Sans flou ni ombre, plus léger si l'iPad rame.", style: style)
                         }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
+                Text("D'autres styles viendront, chacun avec sa palette et sa mise en page.")
+                    .font(TotemFont.caption)
+                    .foregroundStyle(theme.colors.textMuted)
             }
             .padding(24)
         }
+    }
+
+    private func rendering(_ option: Theme, flat: Bool, title: String, detail: String, style: StyleSettings) -> some View {
+        let isSelected = option.id == theme.id && style.flatGlass == flat
+        return Button {
+            services.settings.value.style.themeId = option.id
+            services.settings.value.style.flatGlass = flat
+        } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                StylePreview()
+                    .environment(\.theme, option.flattened(flat))
+                    .environment(\.isInsideGlass, false)
+                    .frame(height: 190)
+                    .clipShape(.rect(cornerRadius: theme.shape.controlRadius, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: theme.shape.controlRadius, style: .continuous)
+                            .strokeBorder(isSelected ? theme.colors.primary : theme.colors.border,
+                                          lineWidth: isSelected ? 3 : 1)
+                    }
+                HStack(spacing: 8) {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 22))
+                        .foregroundStyle(isSelected ? theme.colors.primary : theme.colors.textMuted)
+                    Text(title)
+                        .font(TotemFont.tileName)
+                        .foregroundStyle(theme.colors.text)
+                }
+                Text(detail)
+                    .font(TotemFont.status)
+                    .foregroundStyle(theme.colors.textMuted)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Aperçu figé d'un style : fond, une carte, une lampe allumée et le bouton principal.
+private struct StylePreview: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ZStack {
+            ThemeBackdrop(fullScreen: false)
+            HStack(spacing: 12) {
+                Card(padding: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("18:38")
+                            .font(.system(size: 34, weight: .bold).monospacedDigit())
+                            .foregroundStyle(theme.colors.text)
+                        HStack(spacing: 8) {
+                            IconCircle(systemImage: "lightbulb.fill", fill: Color(hex: 0xFFC46B),
+                                       foreground: theme.colors.inkDark, diameter: 32, glows: true)
+                            Text("Salon")
+                                .font(TotemFont.captionBold)
+                                .foregroundStyle(theme.colors.text)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(8)
+                        .glass(RoundedRectangle(cornerRadius: 14, style: .continuous), role: .control)
+                    }
+                }
+                VStack(spacing: 10) {
+                    Text("Scène")
+                        .font(TotemFont.captionBold)
+                        .foregroundStyle(theme.colors.text)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .glass(RoundedRectangle(cornerRadius: 14, style: .continuous), role: .control)
+                    Text("Tout éteindre")
+                        .font(TotemFont.captionBold)
+                        .foregroundStyle(theme.colors.primaryText)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background(theme.colors.primary, in: .rect(cornerRadius: 14, style: .continuous))
+                }
+                .frame(width: 110)
+            }
+            .padding(16)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
