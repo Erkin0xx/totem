@@ -29,22 +29,21 @@ Aucun retour public d'une app installée par SideStore qui lirait HomeKit n'a é
 
 ## Télé
 
-1. **Scène d'écran externe** : `TotemAppDelegate` (par `@UIApplicationDelegateAdaptor`) répond à `configurationForConnecting` ; pour le rôle `windowExternalDisplayNonInteractive` (iOS 16 et plus), il donne `ExternalDisplaySceneDelegate`, qui pose une fenêtre avec `ExternalDisplayView`. Pour la scène de l'iPad, la configuration est rendue sans délégué et SwiftUI garde la sienne : `WindowGroup`, paysage seul et `UIApplicationSupportsMultipleScenes: false` sont inchangés. Les services passent de `TotemApp` au délégué d'app, seul objet que la scène de la télé peut retrouver.
-2. **Contenu** (`TVRules.content`, pur) : réglage coupé, rien ; Bonne nuit, écran noir ; maison vide ou écran noir d'absence, écran noir, sauf en mode Invité (des gens sont là) ; cheminée, feu de bois en plein écran (même `FireAnimation` que l'iPad, 15 images par seconde) ; mode cuisine, l'étape affichée sur l'iPad en grand et les minuteurs (jamais en mode Invité) ; match suivi en direct, le score (deux au plus) ; sinon fond noir, horloge, météo en pictos (température, maximum, minimum) et lueur fixe du moment de la journée, heure du coucher le soir.
-3. **Mode Invité** : aucune donnée personnelle sur la télé. « Bienvenue » remplace la date ; pas de recette ; ni agenda, ni messages, ni photo nulle part sur la télé.
-4. **Sobriété** : une seule vue, non interactive, sans carte, vidéo, flou ni matériau animé ; `TimelineView` à la minute, au plus 30 images par seconde (`TVRules.minimumFrameInterval`, vérifié par un test). Dessinée pour 1920 x 1080 points et ramenée à la taille de l'écran relié.
-5. **Réglage** « Afficher Totem sur la télé » (par défaut oui) : coupé, la fenêtre de la télé est masquée et iOS doit rendre la recopie de l'iPad. Décodage tolérant comme les autres réglages.
+1. **Scène d'écran externe** : la première version passait par `configurationForConnecting` et un délégué de scène. La relecture a montré dans le simulateur (écran externe 1080p) que le délégué interne de SwiftUI ne relaie pas cet appel : la scène `windowExternalDisplayNonInteractive` arrivait sans délégué ni fenêtre. Désormais `ExternalDisplayHost`, créé par `TotemAppDelegate` au lancement, écoute `UIScene.willConnectNotification` et `didDisconnectNotification`, parcourt une fois `connectedScenes`, et pose lui-même `UIWindow(windowScene:)` avec `ExternalDisplayView` sur la scène de ce rôle (iOS 16 et plus). La scène de l'iPad reste entièrement celle de SwiftUI : `WindowGroup`, paysage seul et `UIApplicationSupportsMultipleScenes: false` sont inchangés. Les services passent de `TotemApp` au délégué d'app, qui les donne à l'hôte de la télé.
+2. **Contenu** (`TVRules.content`, pur) : réglage coupé, rien ; Bonne nuit, écran noir ; voile noir d'absence baissé, écran noir, sauf en mode Invité (le voile est sous l'écran Invité). La seule présence « absent » ne suffit pas : quelqu'un peut être là et avoir levé le voile d'un toucher. Ensuite : cheminée, feu de bois en plein écran (même `FireAnimation` que l'iPad, 15 images par seconde, foyer à la même échelle que sur l'iPad) ; mode cuisine, l'étape affichée sur l'iPad en grand et les minuteurs (jamais en mode Invité) ; match suivi en direct, le score (deux au plus) ; sinon horloge, météo en pictos (température, maximum, minimum), lueur fixe du moment de la journée, heure du coucher le soir et minuteurs en cours.
+3. **Mode Invité** : aucune donnée personnelle sur la télé. « Bienvenue » remplace la date ; ni recette, ni minuteurs (leurs noms viennent des recettes), ni agenda, ni messages, ni photo.
+4. **Sobriété** : une seule vue, non interactive, sans carte, vidéo, flou ni matériau animé ; `TimelineView` à la minute (à la seconde pour les minuteurs), feu à 15 images par seconde. Quand la télé montre le feu, l'écran Cheminée de l'iPad fige le sien (`ExternalDisplayController.isShowingFireplace`) : un seul `Canvas` animé à la fois. Dessinée pour 1920 x 1080 points et ramenée à la taille de l'écran relié. Couleurs du thème courant (`services.theme`), comme le reste de l'app.
+5. **Réglage** « Afficher Totem sur la télé » (par défaut oui) : coupé, aucune fenêtre n'existe sur la scène de la télé ; elle est créée quand le réglage repasse à oui et libérée quand on le coupe, pour que iOS reprenne la recopie de l'iPad. Décodage tolérant comme les autres réglages.
 
 ## Écarts
 
 - **Pas de photos** : aucune source de photos n'existe dans Totem et PhotoKit demanderait un accès de plus et de la mémoire ; la vue de repos montre l'ambiance du moment.
 - **Score du match** : la télé lit le cache du domaine Sport, qui ne se rafraîchit que quand l'accueil ou la page Sport sont regardés sur l'iPad (règle d'économie du lot Sport). L'iPad reste en général sur l'accueil, mais un score peut prendre du retard si une autre page est ouverte.
 
-## À vérifier sur l'iPad
+## À vérifier
 
-- Recopie AirPlay vers l'Apple TV : la scène non interactive s'ouvre bien, la télé montre la vue de Totem et non une copie, l'iPad reste en paysage. Non testé dans le simulateur (le menu I/O > External Displays n'était pas pilotable ici) : seul le rendu de la vue l'a été, en 1920 x 1080.
-- Réglage coupé pendant la recopie : la fenêtre masquée rend-elle bien la recopie de l'iPad ?
-- Charge de l'A10 avec le feu dessiné deux fois (iPad et télé).
+- Dans le simulateur, puis sur l'iPad en recopie AirPlay vers l'Apple TV : la fenêtre de l'hôte apparaît bien sur la scène externe, la télé montre la vue de Totem et non une copie, l'iPad reste en paysage. La correction n'a pas pu être capturée ici : la session du Mac était verrouillée, le simulateur n'ouvrait aucune fenêtre et l'écran externe n'avait pas de surface (`simctl io ... --display=external` : « Timeout waiting for screen surfaces »). Le rendu de la vue a été vérifié en 1920 x 1080 dans chaque état par `ImageRenderer`.
+- Réglage coupé pendant la recopie : sans fenêtre, iOS rend-il bien la recopie de l'iPad ?
 
 ## Conséquences
 
