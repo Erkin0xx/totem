@@ -18,7 +18,7 @@ struct ExternalDisplayView: View {
                     case .disabled, .black:
                         EmptyView()
                     case .fireplace:
-                        FireAnimation(isPaused: reduceMotion)
+                        FireAnimation(isPaused: reduceMotion, maxWidth: .infinity)
                     case .cooking(let step):
                         TVCookingView(step: step, unit: unit)
                     case .liveMatch(let games):
@@ -28,11 +28,14 @@ struct ExternalDisplayView: View {
                     }
                 }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.8), value: Kind(content))
+                .onChange(of: content == .fireplace, initial: true) { _, isFire in
+                    services.externalDisplay.isShowingFireplace = isFire
+                }
             }
         }
         .ignoresSafeArea()
-        .environment(\.theme, .maison)
-        .preferredColorScheme(.dark)
+        .environment(\.theme, services.theme)
+        .preferredColorScheme(services.theme.colorScheme)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -66,7 +69,7 @@ private struct TVAmbientView: View {
         let format = FrenchFormat(time: services.environment.time)
         let period = services.ambiance.moment(at: now).period
         ZStack {
-            Color.black
+            theme.colors.background
             // Lueur statique, jamais animée : la seule couleur vient du moment de la journée.
             RadialGradient(colors: [Self.glow(period).opacity(0.35), .clear], center: .bottomTrailing,
                            startRadius: 0, endRadius: 1300 * unit)
@@ -91,8 +94,11 @@ private struct TVAmbientView: View {
                             .foregroundStyle(theme.colors.textMuted)
                     }
                 }
-                TVTimersStrip(unit: unit)
-                    .padding(.top, 32 * unit)
+                // Les minuteurs portent des noms de recettes : rien en mode Invité.
+                if !isGuest {
+                    TVTimersStrip(unit: unit)
+                        .padding(.top, 32 * unit)
+                }
             }
             .padding(.horizontal, 120 * unit)
             .padding(.vertical, 90 * unit)
@@ -174,7 +180,7 @@ private struct TVCookingView: View {
         }
         .padding(.horizontal, 120 * unit)
         .padding(.vertical, 90 * unit)
-        .background(Color.black)
+        .background(theme.colors.background)
     }
 }
 
@@ -223,7 +229,7 @@ private struct TVMatchView: View {
         }
         .padding(.horizontal, 120 * unit)
         .padding(.vertical, 90 * unit)
-        .background(Color.black)
+        .background(theme.colors.background)
     }
 }
 

@@ -8,6 +8,12 @@ final class ExternalDisplayController {
     private(set) var connectedSize: CGSize?
     /// Étape montrée par le mode cuisine, pour que la télé suive.
     var cookingStep: CookingStep?
+    /// Une fenêtre de Totem est posée sur la télé (écran relié et réglage actif).
+    var hasWindow = false {
+        didSet { if !hasWindow { isShowingFireplace = false } }
+    }
+    /// La télé dessine le feu ; l'écran Cheminée de l'iPad fige alors le sien.
+    var isShowingFireplace = false
 
     var isConnected: Bool { connectedSize != nil }
 
@@ -30,7 +36,6 @@ extension AppServices {
             isEnabled: settings.value.tv.isEnabled,
             isGoodNight: modes.isActive(.goodNight) || router.screen == .goodNight,
             isGuest: modes.isActive(.guest) || router.screen == .guest,
-            isAbsent: supabase.presence.state == .absent,
             isBlackout: router.isBlackout,
             screen: router.screen,
             cookingStep: externalDisplay.cookingStep,
