@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Totem">
+  <title>Totem</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="lib.js" defer></script>
+  <script src="store.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="top">
+      <img src="icons/icon-192.png" alt="" width="40" height="40">
+      <h1>Totem</h1>
+    </header>
+
+    <noscript><p class="card">La PWA Totem a besoin de JavaScript.</p></noscript>
+
+    <section id="message-view" class="card" hidden aria-live="polite">
+      <p id="message-date" class="muted"></p>
+      <h2 id="message-title"></h2>
+      <p id="message-body" class="message-body"></p>
+      <div id="message-actions" class="actions"></div>
+      <p id="message-status" class="status" role="status"></p>
+      <button id="message-close" type="button" class="secondary">Retour</button>
+    </section>
+
+    <div id="home">
+      <section class="card">
+        <h2>Notifications de l’iPad</h2>
+        <ol class="steps">
+          <li id="step-install">
+            <h3>Ajouter à l’écran d’accueil</h3>
+            <p class="state" id="install-state"></p>
+            <p id="install-help">Dans Safari, touche Partager, puis « Sur l’écran d’accueil ». Ouvre ensuite Totem depuis son icône : les notifications ne marchent que là.</p>
+          </li>
+
+          <li id="step-key">
+            <h3>Clé de l’iPad</h3>
+            <p class="state" id="key-state"></p>
+            <div id="key-known" hidden>
+              <button id="key-copy" type="button" class="secondary">Copier la clé</button>
+              <button id="key-change" type="button" class="secondary">Changer de clé</button>
+            </div>
+            <form id="key-form" hidden>
+              <label for="key-input">Colle la clé ou le lien affiché par l’iPad (Réglages, Notifications iPhone).</label>
+              <textarea id="key-input" rows="3" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+              <div class="row">
+                <button id="key-paste" type="button" class="secondary">Coller</button>
+                <button type="submit">Enregistrer la clé</button>
+              </div>
+            </form>
+          </li>
+
+          <li id="step-enable">
+            <h3>Activer les notifications</h3>
+            <p class="state" id="enable-state"></p>
+            <button id="enable" type="button">Activer les notifications</button>
+          </li>
+
+          <li id="step-pair">
+            <h3>Appairer l’iPad</h3>
+            <p class="state" id="pair-state">Après l’activation, copie ce texte et colle-le dans Totem, Réglages, Notifications iPhone.</p>
+            <textarea id="pair-text" rows="4" readonly hidden></textarea>
+            <button id="pair-copy" type="button" hidden>Copier</button>
+          </li>
+        </ol>
+        <p id="setup-status" class="status" role="status"></p>
+      </section>
+
+      <section class="card">
+        <h2>Derniers messages</h2>
+        <ul id="history" class="history"></ul>
+        <p id="history-empty" class="muted">Aucun message pour l’instant.</p>
+      </section>
+
+      <details class="card" id="settings">
+        <summary>Réglages facultatifs : éteindre sans raccourci</summary>
+        <p class="muted">Avec ces trois valeurs, le bouton « Éteindre » appelle Supabase directement. Sans elles, il ouvre le raccourci « Totem Éteindre ». Elles restent sur cet iPhone.</p>
+        <form id="supabase-form">
+          <label for="supabase-url">Adresse du projet</label>
+          <input id="supabase-url" type="url" inputmode="url" placeholder="https://<projet>.supabase.co" autocapitalize="off" autocomplete="off" spellcheck="false">
+          <label for="supabase-key">Clé publishable</label>
+          <input id="supabase-key" type="text" placeholder="sb_publishable_..." autocapitalize="off" autocomplete="off" spellcheck="false">
+          <label for="supabase-token">Jeton « Éteindre »</label>
+          <input id="supabase-token" type="password" autocapitalize="off" autocomplete="off" spellcheck="false">
+          <div class="row">
+            <button type="submit">Enregistrer</button>
+            <button id="supabase-clear" type="button" class="secondary">Effacer</button>
+          </div>
+          <p id="supabase-status" class="status" role="status"></p>
+        </form>
+      </details>
+    </div>
+  </main>
+</body>
+</html>

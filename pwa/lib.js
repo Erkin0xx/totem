@@ -1,0 +1,183 @@
+// Règles pures de la PWA, sans DOM : partagées par la page, le service worker et les tests node.
+(function (root) {
+  'use strict';
+
+  var PAIRING_PREFIX = 'totem-push:v1:';
+  var SAFE_SCHEMES = ['https:', 'shortcuts:'];
+  var MAX_ACTIONS = 4;
+
+  function bytesToBase64Url(bytes) {
+    var binary = '';
+    var view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    for (var i = 0; i < view.length; i += 1) binary += String.fromCharCode(view[i]);
+    return root.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function base64UrlToBytes(text) {
+    if (typeof text !== 'string' || !/^[A-Za-z0-9_-]*={0,2}$/.test(text)) return null;
+    var body = text.replace(/=+$/, '');
+    if (body.length % 4 === 1) return null;
+    var standard = body.replace(/-/g, '+').replace(/_/g, '/');
+    standard += '===='.slice(0, (4 - (standard.length % 4)) % 4);
+    try {
+      var binary = root.atob(standard);
+      var bytes = new Uint8Array(binary.length);
+      for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      return bytes;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // Clé publique VAPID de l'iPad : point P-256 non compressé, 65 octets commençant par 0x04.
+  function isServerKey(text) {
+    var bytes = base64UrlToBytes(text);
+    return !!bytes && bytes.length === 65 && bytes[0] === 4;
+  }
+
+  function fragmentParams(hash) {
+    return new root.URLSearchParams(String(hash || '').replace(/^#/, ''));
+  }
+
+  function keyFromFragment(hash) {
+    var key = (fragmentParams(hash).get('k') || '').trim();
+    return isServerKey(key) ? key : null;
+  }
+
+  function messageIdFromFragment(hash) {
+    var id = (fragmentParams(hash).get('m') || '').trim();
+    return /^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : null;
+  }
+
+  // Accepte la clé seule ou le lien complet affiché par l'iPad.
+  function extractServerKey(text) {
+    var value = String(text || '').replace(/\s+/g, '');
+    if (!value) return null;
+    var hashIndex = value.indexOf('#');
+    if (hashIndex >= 0) return keyFromFragment(value.slice(hashIndex));
+    return isServerKey(value) ? value : null;
+  }
+
+  function sameKey(buffer, serverKey) {
+    if (!buffer) return false;
+    return bytesToBase64Url(new Uint8Array(buffer)) === serverKey;
+  }
+
+  // Texte d'appairage lu par Totem : préfixe versionné puis JSON de l'abonnement en base64url.
+  function pairingText(subscription, serverKey) {
+    var json = subscription && typeof subscription.toJSON === 'function' ? subscription.toJSON() : subscription;
+    if (!json || typeof json.endpoint !== 'string' || !json.keys || !json.keys.p256dh || !json.keys.auth) {
+      throw new Error('Abonnement incomplet.');
+    }
+    if (!/^https:\/\//.test(json.endpoint)) throw new Error('Adresse d’abonnement non sécurisée.');
+    var content = { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } };
+    if (serverKey) content.k = serverKey;
+    return PAIRING_PREFIX + bytesToBase64Url(new root.TextEncoder().encode(JSON.stringify(content)));
+  }
+
+  // Les liens finissent en href : seuls https et shortcuts passent, jamais javascript: ni data:.
+  function safeLink(value) {
+    if (typeof value !== 'string' || !value) return null;
+    try {
+      var url = new root.URL(value);
+      return SAFE_SCHEMES.indexOf(url.protocol) >= 0 ? url.href : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function text(value, max) {
+    return typeof value === 'string' ? value.slice(0, max) : '';
+  }
+
+  // Charge utile de Totem (title, body, url, tag, actions) ; tout ce qui manque ou déroute est écarté.
+  function normalizePayload(raw) {
+    var data = raw;
+    if (typeof raw === 'string') {
+      try {
+        data = JSON.parse(raw);
+      } catch (error) {
+        return { title: 'Totem', body: raw.slice(0, 4000), url: null, tag: '', actions: [] };
+      }
+    }
+    if (!data || typeof data !== 'object') data = {};
+    var actions = Array.isArray(data.actions) ? data.actions : [];
+    return {
+      title: text(data.title, 200).trim() || 'Totem',
+      body: text(data.body, 4000),
+      url: safeLink(data.url),
+      tag: /^[A-Za-z0-9_-]{1,64}$/.test(data.tag || '') ? data.tag : '',
+      actions: actions
+        .map(function (action) {
+          if (!action || typeof action !== 'object') return null;
+          var label = text(action.label, 60).trim();
+          var url = safeLink(action.url);
+          if (!label || !url) return null;
+          return { label: label, url: url, kind: action.kind === 'all-off' ? 'all-off' : null };
+        })
+        .filter(Boolean)
+        .slice(0, MAX_ACTIONS),
+    };
+  }
+
+  // Réglages Supabase facultatifs : les trois valeurs ou aucune.
+  function validateSupabase(input) {
+    var url = String((input && input.url) || '').trim().replace(/\/+$/, '');
+    var key = String((input && input.key) || '').trim();
+    var token = String((input && input.token) || '').trim();
+    if (!url && !key && !token) return { config: null, error: null };
+    if (!url || !key || !token) return { config: null, error: 'Renseigne les trois champs, ou aucun.' };
+    var parsed;
+    try {
+      parsed = new root.URL(url);
+    } catch (error) {
+      return { config: null, error: 'Adresse du projet illisible.' };
+    }
+    if (parsed.protocol !== 'https:' || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+      return { config: null, error: 'Adresse du projet attendue sous la forme https://<projet>.supabase.co.' };
+    }
+    if (/^sb_secret_/.test(key) || /service_role/.test(key)) {
+      return { config: null, error: 'Clé secrète refusée : utilise la clé publishable (sb_publishable_...).' };
+    }
+    return { config: { url: parsed.origin, key: key, token: token }, error: null };
+  }
+
+  function allOffRequest(config) {
+    return {
+      url: config.url + '/rest/v1/rpc/request_all_off',
+      init: {
+        method: 'POST',
+        headers: { apikey: config.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_token: config.token }),
+        cache: 'no-store',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      },
+    };
+  }
+
+  function allOffResult(status) {
+    if (status >= 200 && status < 300) return { ok: true, text: 'Demande envoyée : Totem éteint la maison.' };
+    if (status === 401 || status === 403) {
+      return { ok: false, text: 'Jeton refusé : vérifie le jeton dans les réglages de la PWA.' };
+    }
+    return { ok: false, text: 'Supabase a répondu ' + status + '.' };
+  }
+
+  root.TotemLib = {
+    PAIRING_PREFIX: PAIRING_PREFIX,
+    bytesToBase64Url: bytesToBase64Url,
+    base64UrlToBytes: base64UrlToBytes,
+    isServerKey: isServerKey,
+    keyFromFragment: keyFromFragment,
+    messageIdFromFragment: messageIdFromFragment,
+    extractServerKey: extractServerKey,
+    sameKey: sameKey,
+    pairingText: pairingText,
+    safeLink: safeLink,
+    normalizePayload: normalizePayload,
+    validateSupabase: validateSupabase,
+    allOffRequest: allOffRequest,
+    allOffResult: allOffResult,
+  };
+})(typeof self !== 'undefined' ? self : globalThis);
