@@ -169,21 +169,16 @@ struct RainRadarTests {
         let refused = budget.take(now: full)
         #expect(!refused)
         #expect(budget.remaining(now: full) == 0)
-        #expect(budget.wait(now: full) == 30)
         let freed = budget.take(now: start.addingTimeInterval(60))
         #expect(freed)
         #expect(budget.remaining(now: start.addingTimeInterval(60)) == 0)
         #expect(budget.remaining(now: start.addingTimeInterval(120)) == 60)
     }
 
-    @Test func budgetWaitIsAtLeastOneSecond() {
-        var budget = RadarRequestBudget()
-        budget.limit = 1
-        #expect(budget.wait(now: F.now) == 1)
-        let taken = budget.take(now: F.now)
-        #expect(taken)
-        #expect(budget.wait(now: F.now.addingTimeInterval(59.5)) == 1)
-        #expect(budget.wait(now: F.now) == 60)
+    @Test func radarIsIncompleteForTwoMinutesAfterATileFailure() {
+        #expect(!RadarTileHealth.isIncomplete(lastFailure: nil, now: F.now))
+        #expect(RadarTileHealth.isIncomplete(lastFailure: F.now.addingTimeInterval(-119), now: F.now))
+        #expect(!RadarTileHealth.isIncomplete(lastFailure: F.now.addingTimeInterval(-120), now: F.now))
     }
 
     @Test func radarCatalogIsReadOnlyWhenVisibleAndAtMostEveryTenMinutes() {

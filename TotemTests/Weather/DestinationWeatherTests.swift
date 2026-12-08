@@ -44,6 +44,34 @@ struct DestinationWeatherTests {
         #expect(DestinationPlaces.places(destinations: [], extra: nil).isEmpty)
     }
 
+    @Test func extraCityTooCloseToAWazeDestinationIsExplained() {
+        let parents = waze("Parents", 45.8340, 1.2615)
+        let note = DestinationPlaces.exclusionNote(extra: F.limoges, destinations: [parents])
+        #expect(note == "Limoges est à moins d'un kilomètre environ de la destination Waze « Parents » : "
+            + "elle n'apparaît qu'une fois, sous ce nom.")
+        #expect(DestinationPlaces.exclusionNote(extra: F.bordeaux, destinations: [parents]) == nil)
+    }
+
+    @Test func extraCityBeyondTheSixPlacesIsExplained() {
+        let destinations = (0..<6).map { waze("Lieu \($0)", 43 + Double($0) * 0.1, 1) }
+        let note = DestinationPlaces.exclusionNote(extra: F.bordeaux, destinations: destinations)
+        #expect(note == "Bordeaux n'apparaît pas : les destinations Waze occupent déjà les 6 places.")
+        #expect(DestinationPlaces.exclusionNote(extra: F.bordeaux, destinations: Array(destinations.prefix(5))) == nil)
+    }
+
+    @Test func rowWithoutRecentDaysSaysSoUnlessACallIsRunning() {
+        let now = iso("2026-12-08T13:50:00+01:00")
+        let fresh = PlaceForecast(place: F.limoges, days: [day(0), day(1)])
+        let old = PlaceForecast(place: F.limoges, days: [day(-3), day(-2)])
+        #expect(DestinationRowContent.state(forecast: fresh, status: .stale("hors ligne"), now: now, time: .paris)
+            == .days([day(0), day(1)]))
+        #expect(DestinationRowContent.state(forecast: old, status: .stale("hors ligne"), now: now, time: .paris) == .unavailable)
+        #expect(DestinationRowContent.state(forecast: nil, status: .failed("hors ligne"), now: now, time: .paris) == .unavailable)
+        #expect(DestinationRowContent.state(forecast: old, status: .loaded, now: now, time: .paris) == .unavailable)
+        #expect(DestinationRowContent.state(forecast: nil, status: .loading, now: now, time: .paris) == .loading)
+        #expect(DestinationRowContent.state(forecast: old, status: .idle, now: now, time: .paris) == .loading)
+    }
+
     @Test func visibleDaysAreTodayAndTomorrow() {
         let days = [day(2), day(-1), day(1), day(0)]
         let visible = DestinationPlaces.visibleDays(days, now: iso("2026-12-08T13:50:00+01:00"), time: .paris)
