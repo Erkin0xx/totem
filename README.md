@@ -1,18 +1,18 @@
 # Totem
 
-App iPad SwiftUI pour l'iPad mural de l'appartement : lumières Hue, son, météo, agenda, recettes envoyées par Claude, présence, énergie.
+Application iPad personnelle. Projet privé, non destiné à être réutilisé ; aucune contribution attendue.
 
-- Cahier des charges : `docs/CDC.md`
-- Cadrage complet : `docs/cadrage.md`
-- Instructions pour Claude Code : `CLAUDE.md`
-- Prompt de lancement : `PROMPT.md`
-- Ancienne version web, servant de spécification : `reference/web-spec/`
+## Construire
 
-## Lancer la construction
+Prérequis : Xcode et [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```bash
-cd ~/Development/totem
-claude
+xcodegen generate
+open Totem.xcodeproj
 ```
 
-Puis coller le contenu de `PROMPT.md`.
+Sans configuration, l'application démarre en mode démo.
+
+## Licence
+
+Tous droits réservés.
