@@ -12,12 +12,12 @@ Aucune valeur réelle dans ce document : `<projet>`, `<clé publishable>` et `<j
 
 L'iPhone n'a pas de compte Supabase : il appelle deux fonctions dédiées, `record_presence` et `request_all_off`, avec la clé publishable (publique par nature) et un **jeton** que toi seul connais. La base ne garde que l'empreinte du jeton : même quelqu'un qui lirait la base ne pourrait pas le retrouver.
 
-Rien de secret ne passe par ntfy : le bouton « Éteindre » de la notification ouvre simplement un raccourci de l'iPhone, et c'est ce raccourci qui porte le jeton.
+Rien de secret ne quitte l'iPad : le bouton « Éteindre » de la notification ouvre simplement un raccourci de l'iPhone, et c'est ce raccourci qui porte le jeton. La PWA Totem peut aussi appeler la fonction elle-même avec un jeton gardé sur l'iPhone (voir `docs/notifications-iphone.md`).
 
 ## 1. Ce qu'il te faut
 
 - Le projet Supabase créé, avec `supabase/migrations/0001_init.sql` appliqué (voir Réglages de Totem, section Supabase).
-- L'app **Raccourcis** de l'iPhone (installée d'office) et l'app **ntfy** (App Store), abonnée au sujet saisi dans Totem, Réglages, ntfy.
+- L'app **Raccourcis** de l'iPhone (installée d'office) et la **PWA Totem** installée et appairée (voir `docs/notifications-iphone.md`). En secours, l'app **ntfy** (App Store) abonnée au sujet saisi dans Totem, Réglages, Notifications iPhone, canal ntfy.
 - Le Mac, pour générer les jetons.
 
 ### Où trouver l'URL du projet et la clé publishable
@@ -130,7 +130,7 @@ Conseil de départ : **arrivée par le Wi-Fi, départ par la localisation**. Tu 
 
 ## 5. Le bouton « Éteindre » des lampes oubliées
 
-Quand tu pars et que des lampes restent allumées malgré tout, Totem t'envoie par ntfy une notification « Lampes oubliées » avec un bouton **« Éteindre »**. Ce bouton, et lui seul, ouvre le raccourci de l'iPhone dont le nom est réglé dans Totem, Réglages, ntfy (par défaut **`Totem Éteindre`**). Toucher la notification pour la lire n'éteint rien.
+Quand tu pars et que des lampes restent allumées malgré tout, Totem t'envoie une notification « Lampes oubliées ». iOS n'affiche pas de bouton dans une notification de la PWA : touche-la, la PWA s'ouvre sur le message avec un bouton **« Éteindre »**. Ce bouton, et lui seul, ouvre le raccourci de l'iPhone dont le nom est réglé dans Totem, Réglages, Notifications iPhone (par défaut **`Totem Éteindre`**). Si la PWA a reçu ses réglages Supabase, elle appelle `request_all_off` elle-même après confirmation, sans ce raccourci. Avec ntfy en secours, le bouton est directement dans la notification. Lire la notification n'éteint rien.
 
 Ce n'est pas une automatisation mais un raccourci ordinaire :
 
@@ -142,7 +142,7 @@ Ce n'est pas une automatisation mais un raccourci ordinaire :
 
 Totem reçoit la commande `all.off` en quelques secondes et éteint toutes les lampes, sauf la prise du chargeur de l'iPad. Si l'iPad est hors ligne, la commande attend puis expire au bout de 10 minutes.
 
-Si l'app ntfy de l'iPhone n'affiche pas le bouton, lance le raccourci `Totem Éteindre` à la main depuis l'app Raccourcis ou un widget : il demande la même confirmation.
+Si le bouton n'ouvre pas Raccourcis, lance le raccourci `Totem Éteindre` à la main depuis l'app Raccourcis ou un widget : il demande la même confirmation.
 
 ## 6. Tester
 
@@ -192,7 +192,8 @@ Les raccourcis sont synchronisés par iCloud : quiconque a accès à ton iPhone 
 - **Jeton de présence** : simuler des arrivées et des départs. Totem allumerait ou éteindrait des lampes, mettrait la musique en pause, éteindrait l'écran. Il ne permet de lire aucune donnée, ni d'envoyer d'autre commande.
 - **Jeton « Éteindre »** : tout éteindre (la prise du chargeur reste allumée), autant de fois qu'il veut. Rien d'autre : ni lire, ni allumer.
 - **La clé publishable seule** : rien. Les tables sont fermées au rôle public, et les deux fonctions refusent un jeton absent ou faux.
-- **Le sujet ntfy** : il permet de lire tes notifications et de t'en envoyer de fausses. Garde-le long et aléatoire (bouton « Générer un sujet aléatoire » dans Totem) ; s'il fuit, change-le dans Totem et dans l'app ntfy.
+- **Le texte d'appairage de la PWA** : il permet d'envoyer des notifications à ton iPhone (pas de les lire : elles sont chiffrées pour lui seul). S'il fuit, touche « Régénérer les clés » dans Totem et réappaire.
+- **Le sujet ntfy** (canal de secours) : il permet de lire tes notifications et de t'en envoyer de fausses. Garde-le long et aléatoire (bouton « Générer un sujet aléatoire » dans Totem) ; s'il fuit, change-le dans Totem et dans l'app ntfy.
 
 En cas de doute : révoque (paragraphe 7), c'est instantané et sans effet sur le reste.
 
