@@ -12,9 +12,16 @@ enum WeatherTab: String, CaseIterable, Identifiable {
         case .radar: "Radar et destinations"
         }
     }
+
+    var systemImage: String {
+        switch self {
+        case .forecast: "cloud.sun.fill"
+        case .radar: "map.fill"
+        }
+    }
 }
 
-/// Sélecteur d'onglet à grosses cibles, lisible de loin (le segmenté système est trop petit).
+/// Sélecteur d'onglet en pictos, à grosses cibles (le segmenté système est trop petit). Le titre va à VoiceOver.
 struct WeatherTabSwitch: View {
     @Environment(\.theme) private var theme
     @Binding var tab: WeatherTab
@@ -25,15 +32,15 @@ struct WeatherTabSwitch: View {
                 Button {
                     tab = item
                 } label: {
-                    Text(item.title)
-                        .font(TotemFont.bodyBold)
+                    Image(systemName: item.systemImage)
+                        .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(item == tab ? theme.colors.text : theme.colors.textMuted)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 44)
+                        .frame(width: 64, height: 44)
                         .background(item == tab ? theme.colors.surface3 : .clear, in: Capsule())
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(item.title)
                 .accessibilityAddTraits(item == tab ? .isSelected : [])
             }
         }
@@ -62,11 +69,12 @@ struct WeatherExtrasView: View {
                     .frame(width: 370)
             }
             .frame(maxHeight: .infinity)
+            // Mentions exigées par RainViewer et par la licence d'Open-Meteo (CC BY 4.0).
             HStack(spacing: 4) {
                 Link(RainViewer.attribution, destination: RainViewer.attributionURL)
-                    .foregroundStyle(theme.colors.accent)
-                Text("· Weather data by Open-Meteo.com")
                     .foregroundStyle(theme.colors.textMuted)
+                Text("· Weather data by Open-Meteo.com")
+                    .foregroundStyle(theme.colors.textTertiary)
             }
             .font(TotemFont.caption)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -162,34 +170,42 @@ private struct RadarCard: View {
         }
     }
 
+    /// Heure de l'image affichée en chiffres ; un picto d'alerte si le radar est en retard ou incomplet.
     private func header(frames: [RadarFrame], now: Date, format: FrenchFormat) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                CardLabel("Radar de pluie")
-                if frames.indices.contains(playback.index) {
-                    let stale = RadarFrameSelection.isStale(frames, now: now)
-                    Text(RadarText.frameLabel(frames[playback.index], now: now, format: format)
-                         + (stale && playback.isOnLatest ? ", radar en retard" : ""))
-                        .font(TotemFont.tileName)
-                        .monospacedDigit()
-                        .foregroundStyle(stale ? theme.colors.warning : theme.colors.text)
-                }
-                if RadarTileHealth.isIncomplete(lastFailure: radar.lastTileFailure, now: now) {
-                    Text("Radar incomplet")
-                        .font(TotemFont.caption)
-                        .foregroundStyle(theme.colors.warning)
-                }
+        HStack(spacing: theme.space.grid) {
+            Image(systemName: "cloud.rain.fill")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(theme.colors.textMuted)
+                .accessibilityHidden(true)
+            if frames.indices.contains(playback.index) {
+                let frame = frames[playback.index]
+                Text(format.clock(frame.time))
+                    .font(theme.typography.title.monospacedDigit())
+                    .foregroundStyle(theme.colors.text)
+                    .accessibilityLabel("Radar de pluie, " + RadarText.frameLabel(frame, now: now, format: format))
+            }
+            let warnings = warnings(frames: frames, now: now)
+            if !warnings.isEmpty {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(theme.colors.warning)
+                    .accessibilityLabel(warnings.joined(separator: ", "))
             }
             Spacer()
-            Button {
+            RoundIconButton(systemImage: playback.isPlaying ? "stop.fill" : "play.fill",
+                            label: playback.isPlaying ? "Arrêter l'animation du radar" : "Animer la dernière heure du radar",
+                            kind: .secondary) {
                 toggle(frameCount: frames.count)
-            } label: {
-                Label(playback.isPlaying ? "Arrêter" : "Animer", systemImage: playback.isPlaying ? "stop.fill" : "play.fill")
             }
-            .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
             .disabled(frames.count < 2)
-            .accessibilityLabel(playback.isPlaying ? "Arrêter l'animation du radar" : "Animer la dernière heure du radar")
         }
+    }
+
+    private func warnings(frames: [RadarFrame], now: Date) -> [String] {
+        var warnings: [String] = []
+        if playback.isOnLatest, RadarFrameSelection.isStale(frames, now: now) { warnings.append("Radar en retard") }
+        if RadarTileHealth.isIncomplete(lastFailure: radar.lastTileFailure, now: now) { warnings.append("Radar incomplet") }
+        return warnings
     }
 
     private func timeline(frames: [RadarFrame], format: FrenchFormat) -> some View {
@@ -197,7 +213,7 @@ private struct RadarCard: View {
             Text(frames.first.map { format.clock($0.time) } ?? "")
             ForEach(Array(frames.enumerated()), id: \.element.path) { index, frame in
                 Capsule()
-                    .fill(index == playback.index ? theme.colors.accent
+                    .fill(index == playback.index ? theme.colors.text
                           : (frame.isForecast ? theme.colors.surface2 : theme.colors.surface3))
                     .frame(height: 6)
             }
@@ -253,20 +269,27 @@ private struct DestinationsCard: View {
             let format = FrenchFormat(time: services.environment.time)
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        CardLabel("Destinations")
+                    let offlineSince = offlineSince(now: context.date)
+                    HStack(spacing: theme.space.iconGap) {
+                        Image(systemName: "car.fill")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(theme.colors.textMuted)
                         Spacer()
-                        if let forecasts = service.forecasts, !places.isEmpty {
-                            Text(WeatherFreshness.text(status: service.status, fetchedAt: forecasts.fetchedAt,
-                                                       now: context.date, format: format))
-                                .font(TotemFont.caption)
-                                .foregroundStyle(WeatherFreshness.isOffline(status: service.status, fetchedAt: forecasts.fetchedAt,
-                                                                            now: context.date)
-                                                 ? theme.colors.warning : theme.colors.textMuted)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
+                        if let forecasts = offlineSince {
+                            Image(systemName: "wifi.slash")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(theme.colors.textTertiary)
+                            Text(format.clock(forecasts.fetchedAt))
+                                .font(TotemFont.caption.monospacedDigit())
+                                .foregroundStyle(theme.colors.textMuted)
                         }
                     }
+                    .frame(minHeight: 28)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(offlineSince.map {
+                        "Destinations, " + WeatherFreshness.spokenText(status: service.status, fetchedAt: $0.fetchedAt,
+                                                                       now: context.date, format: format).lowercased()
+                    } ?? "Destinations")
                     content(now: context.date, format: format)
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
@@ -277,12 +300,14 @@ private struct DestinationsCard: View {
     @ViewBuilder
     private func content(now: Date, format: FrenchFormat) -> some View {
         if places.isEmpty {
-            Text("Aucune destination. Les destinations Waze et la ville choisie dans les Réglages de la météo s'affichent ici.")
+            Text("Aucune destination")
                 .font(TotemFont.body)
-                .foregroundStyle(theme.colors.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Ouvrir les Réglages") { services.router.present(.settings) }
-                .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
+                .foregroundStyle(theme.colors.textTertiary)
+            Button { services.router.present(.settings) } label: {
+                Label("Réglages", systemImage: "gearshape.fill")
+            }
+            .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
+            .accessibilityLabel("Ajouter une destination dans les Réglages")
         } else if service.forecasts == nil, case .failed(let message) = service.status {
             ErrorNote(message: "Prévisions indisponibles. \(message)" + (retryNote.map { " \($0)." } ?? "")) {
                 retry()
@@ -296,13 +321,20 @@ private struct DestinationsCard: View {
                                  row: DestinationRowContent.state(forecast: forecast, status: service.status, now: now, time: format.time),
                                  now: now, format: format)
                         if place != places.last {
-                            Divider().overlay(theme.colors.border)
+                            Divider().overlay(theme.colors.separator)
                         }
                     }
                 }
             }
             .scrollIndicators(.hidden)
         }
+    }
+
+    /// Prévisions affichées alors que le service est hors ligne ; nil si elles sont fraîches ou absentes.
+    private func offlineSince(now: Date) -> DestinationForecasts? {
+        guard let forecasts = service.forecasts, !places.isEmpty,
+              WeatherFreshness.isOffline(status: service.status, fetchedAt: forecasts.fetchedAt, now: now) else { return nil }
+        return forecasts
     }
 
     private func retry() {
@@ -339,9 +371,16 @@ private struct PlaceRow: View {
             case .loading:
                 Skeleton(height: 60)
             case .unavailable:
-                Text(DestinationRowContent.unavailableText)
-                    .font(TotemFont.body)
-                    .foregroundStyle(theme.colors.textMuted)
+                HStack(spacing: theme.space.iconGap) {
+                    Image(systemName: "wifi.slash")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(theme.colors.textTertiary)
+                    Text("--")
+                        .font(TotemFont.body)
+                        .foregroundStyle(theme.colors.textMuted)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(DestinationRowContent.unavailableText)
             }
         }
         .accessibilityElement(children: .combine)
@@ -355,33 +394,42 @@ private struct DayBlock: View {
     let format: FrenchFormat
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(format.relativeDay(day.date, now: now))
-                .font(TotemFont.captionBold)
+        let rain = DestinationRain.of(day)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(format.relativeDay(day.date, now: now, short: true))
+                .font(TotemFont.caption)
                 .foregroundStyle(theme.colors.textMuted)
                 .lineLimit(1)
-            HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .center, spacing: theme.space.iconGap) {
                 WeatherSymbol(code: day.weatherCode, size: 22)
                 Text(format.temperature(day.maxC))
-                    .font(TotemFont.tileName)
+                    .font(TotemFont.body)
                     .foregroundStyle(theme.colors.text)
                 Text(format.temperature(day.minC))
-                    .font(TotemFont.status)
+                    .font(TotemFont.body)
                     .foregroundStyle(theme.colors.textMuted)
             }
             .monospacedDigit()
-            Text(DestinationText.rain(day, format: format))
-                .font(TotemFont.caption)
-                .foregroundStyle(day.precipitationMm.map { $0 >= DestinationText.rainThresholdMm } == true
-                                 ? theme.colors.accent : theme.colors.textMuted)
-                .lineLimit(1)
-            if let wind = DestinationText.wind(day) {
-                Text(wind)
-                    .font(TotemFont.caption)
-                    .foregroundStyle(theme.colors.textMuted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+            .lineLimit(1)
+            // La place reste réservée un jour sec, pour aligner les lignes.
+            HStack(spacing: 4) {
+                Image(systemName: "drop.fill")
+                Text(rain?.value(format: format) ?? " ")
+                    .monospacedDigit()
             }
+            .font(TotemFont.caption)
+            .foregroundStyle(theme.colors.textMuted)
+            .lineLimit(1)
+            .opacity(rain == nil ? 0 : 1)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken(rain))
+    }
+
+    private func spoken(_ rain: DestinationRain?) -> String {
+        var text = "\(format.relativeDay(day.date, now: now)), \(WeatherCode.label(day.weatherCode).lowercased()), "
+            + "de \(format.temperature(day.minC)) à \(format.temperature(day.maxC))"
+        if let rain { text += ", \(rain.spoken(format: format))" }
+        return text
     }
 }

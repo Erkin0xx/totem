@@ -37,6 +37,12 @@ struct FrenchFormat: Sendable {
         return "\(wall.hour):\(String(format: "%02d", wall.minute))"
     }
 
+    /// Heure dite par VoiceOver : « 9 h 05 », « 14 h », « 0 h 30 ».
+    func spokenClock(_ date: Date) -> String {
+        let wall = time.wallClock(of: date)
+        return wall.minute == 0 ? "\(wall.hour) h" : "\(wall.hour) h \(String(format: "%02d", wall.minute))"
+    }
+
     /// « Aujourd'hui », « Demain », « Hier », sinon « Mardi 8 » ou « Mar. 8 ».
     func relativeDay(_ date: Date, now: Date, short: Bool = false) -> String {
         switch time.daysBetween(now, date) {

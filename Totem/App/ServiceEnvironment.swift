@@ -18,12 +18,24 @@ struct ServiceEnvironment: Sendable {
         #endif
         return ServiceEnvironment(
             clock: SystemClock(),
-            time: .paris,
+            time: launchTime(),
             secrets: KeychainStore(),
             store: FileLocalStore.applicationSupport(),
             http: URLSessionTransport(),
             defaultMode: defaultMode
         )
+    }
+
+    /// Paris ; en Debug, `-TotemTimeZone America/Los_Angeles` change l'heure murale, pour capturer de jour
+    /// comme de nuit dans le simulateur sans toucher à l'horloge du Mac. Sans effet en Release.
+    private static func launchTime() -> TimeContext {
+        #if DEBUG
+        if let identifier = UserDefaults.standard.string(forKey: "TotemTimeZone"),
+           let zone = TimeZone(identifier: identifier) {
+            return TimeContext(timeZone: zone)
+        }
+        #endif
+        return .paris
     }
 
     static func preview() -> ServiceEnvironment {

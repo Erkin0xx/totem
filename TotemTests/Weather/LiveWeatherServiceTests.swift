@@ -261,7 +261,10 @@ struct DemoWeatherServiceTests {
         #expect(snapshot?.current.weatherCode == 2)
         #expect(service.airQuality?.level == .fair)
         #expect(service.airQuality?.notablePollens.isEmpty == false)
-        #expect(RainOutlook.evaluate(service.nowcast, now: WeatherFixtures.now) == .startsAt(iso("2026-12-07T13:40:00Z")))
+        // Quarts d'heure calés comme ceux d'Open-Meteo : il est 13:20, la pluie commence au quart de 13:45.
+        #expect(RainOutlook.evaluate(service.nowcast, now: WeatherFixtures.now) == .startsAt(iso("2026-12-07T13:45:00Z")))
+        #expect(service.nowcast?.slots.allSatisfy { $0.start.timeIntervalSince1970.truncatingRemainder(dividingBy: 900) == 0 }
+                == true)
         #expect(snapshot?.daily.allSatisfy { $0.sunrise != nil && $0.sunset != nil } == true)
     }
 }

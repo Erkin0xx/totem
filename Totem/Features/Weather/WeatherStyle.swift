@@ -1,18 +1,8 @@
 import SwiftUI
 
 extension Theme {
-    /// Bon et moyen en vert, dégradé en orange, au-delà en rouge.
-    func tint(_ level: AirQualityLevel?) -> Color {
-        switch level {
-        case .good, .fair: colors.positive
-        case .moderate: colors.warning
-        case .poor, .veryPoor, .extremelyPoor: colors.danger
-        case nil: colors.textMuted
-        }
-    }
-
-    /// Pastille de l'accueil : elle n'apparaît qu'à partir de « Moyen », donc jamais en vert.
-    func homeTint(_ level: AirQualityLevel) -> Color {
+    /// Picto de l'air (accueil et page Météo) : il n'apparaît qu'à partir de « Moyen », donc jamais en vert.
+    func airTint(_ level: AirQualityLevel) -> Color {
         switch level {
         case .good, .fair, .moderate: colors.warning
         case .poor, .veryPoor, .extremelyPoor: colors.danger

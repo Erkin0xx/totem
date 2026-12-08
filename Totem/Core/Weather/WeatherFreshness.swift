@@ -12,7 +12,16 @@ enum WeatherFreshness {
 
     /// « Mis à jour à 14:05 », « Hors ligne, données de 14:05 », « Hors ligne, données d'hier 22:10 ».
     static func text(status: FetchStatus, fetchedAt: Date, now: Date, format: FrenchFormat) -> String {
-        let clock = format.clock(fetchedAt)
+        describe(status: status, fetchedAt: fetchedAt, now: now, format: format, clock: format.clock(fetchedAt))
+    }
+
+    /// Même mention pour VoiceOver, heure dite : « Hors ligne, données de 20 h 42 ».
+    static func spokenText(status: FetchStatus, fetchedAt: Date, now: Date, format: FrenchFormat) -> String {
+        describe(status: status, fetchedAt: fetchedAt, now: now, format: format, clock: format.spokenClock(fetchedAt))
+    }
+
+    private static func describe(status: FetchStatus, fetchedAt: Date, now: Date, format: FrenchFormat,
+                                 clock: String) -> String {
         let offline = isOffline(status: status, fetchedAt: fetchedAt, now: now)
         switch format.time.daysBetween(fetchedAt, now) {
         case 0:

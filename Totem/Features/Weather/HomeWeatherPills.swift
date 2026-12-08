@@ -28,7 +28,7 @@ struct HomeWeatherPills: View {
 
                 if let level = HomeAirBadges.air(weather.airQuality) {
                     pill(label: "Qualité de l'air : \(level.label.lowercased())") {
-                        InfoPill(value: "", systemImage: "aqi.medium", symbolTint: theme.homeTint(level))
+                        InfoPill(value: "", systemImage: "aqi.medium", symbolTint: theme.airTint(level))
                     }
                 }
 
