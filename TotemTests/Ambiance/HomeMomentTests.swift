@@ -282,4 +282,48 @@ struct HomeGridFitTests {
         #expect(HomeGridFit.widths(total: 968, fractions: [1, 1, 1], used: [true, false, true], spacing: 16) == [476, 0, 476])
         #expect(HomeGridFit.widths(total: 968, fractions: [1, 1, 1], used: [false, false, false], spacing: 16) == [0, 0, 0])
     }
+
+    @Test func bothRowsUsedKeepTheSameHeight() {
+        // À droite de la barre de navigation : 884 x 728, en-tête de 96, rangées de 300.
+        let rows = HomeGridFit.rows(rowHeight: 300, spacing: 16, firstRowUsed: true, secondRowUsed: true)
+        #expect(rows == HomeGridFit.Rows(firstRowHeight: 300, secondRowOffset: 316, mainHeight: 300,
+                                         flowHeights: [300, 300, 300]))
+    }
+
+    @Test func anEmptyRowGivesItsHeightToTheOther() {
+        let firstOnly = HomeGridFit.rows(rowHeight: 300, spacing: 16, firstRowUsed: true, secondRowUsed: false)
+        #expect(firstOnly.firstRowHeight == 616)
+        #expect(firstOnly.flowHeights == [616, 0, 0])
+        let secondOnly = HomeGridFit.rows(rowHeight: 300, spacing: 16, firstRowUsed: false, secondRowUsed: true)
+        #expect(secondOnly.secondRowOffset == 0)
+        #expect(secondOnly.mainHeight == 616)
+        #expect(secondOnly.flowHeights == [0, 616, 616])
+    }
+
+    @Test func cardsAreRemeasuredAtTheWidthTheyAreActuallyGiven() {
+        // La nuit : seule la colonne principale de la rangée 2 est occupée et prend toute la largeur. Mesurées à
+        // 284, les cartes y étaient posées à 884 : la seconde mesure se fait à 884.
+        let measured: [CGFloat] = [368, 284, 284, 284]
+        let actual: [CGFloat] = [0, 884, 0, 0]
+        #expect(!HomeGridFit.isMeasuredAtActualWidths(measured: measured, actual: actual))
+        let remeasured = HomeGridFit.remeasureWidths(measured: measured, actual: actual)
+        #expect(remeasured == [368, 884, 284, 284])
+        #expect(HomeGridFit.isMeasuredAtActualWidths(measured: remeasured, actual: actual))
+    }
+
+    @Test func emptyColumnsDoNotCountWhenComparingWidths() {
+        #expect(HomeGridFit.isMeasuredAtActualWidths(measured: [368, 284, 284, 284], actual: [368, 284, 284, 284]))
+        #expect(HomeGridFit.isMeasuredAtActualWidths(measured: [368, 284, 284, 284], actual: [368, 0, 0, 0]))
+        #expect(!HomeGridFit.isMeasuredAtActualWidths(measured: [368, 284, 284, 284], actual: [368, 434, 434, 0]))
+    }
+
+    @Test func aCardWiderThanEveryColumnIsFolded() {
+        // Le gabarit donne une hauteur infinie à une carte plus large que la colonne : elle cherche ailleurs.
+        let ideals: [[CGFloat?]] = [[100, .infinity, .infinity], [.infinity, .infinity, .infinity]]
+        let fit = HomeGridFit.fit(ideals: ideals, heights: [0, 300, 300], spacing: 16)
+        #expect(fit.folded == [0, 1])
+        let narrowFits = HomeGridFit.fit(ideals: ideals, heights: [300, 300, 300], spacing: 16)
+        #expect(narrowFits.columns[0].map(\.item) == [0])
+        #expect(narrowFits.folded == [1])
+    }
 }

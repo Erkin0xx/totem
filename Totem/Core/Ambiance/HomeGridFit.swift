@@ -9,7 +9,8 @@ import CoreGraphics
 /// Chaque carte va dans la première colonne où elle tient ; les cartes datées du jour (anniversaire du jour,
 /// bacs à sortir, match en direct) sont placées avant les autres. Dans une colonne, l'ordre de `HomeLayoutRules`
 /// est gardé. Une colonne n'est étirée que si aucune carte repliée n'y tient. Ce qui ne tient nulle part est
-/// replié, jamais coupé, et reste accessible depuis la pastille « +N » ; une colonne vide cède sa largeur.
+/// replié, jamais coupé, et reste accessible depuis la pastille « +N » de l'en-tête ; une colonne vide cède sa
+/// largeur, une rangée vide sa hauteur.
 enum HomeGridFit {
     /// Cartes d'une colonne, dans l'ordre, avec leur hauteur finale et leur position depuis le haut de la colonne.
     struct Slot: Equatable, Sendable {
@@ -22,6 +23,31 @@ enum HomeGridFit {
     struct Fit: Equatable, Sendable {
         var columns: [[Slot]]
         var folded: [Int]
+    }
+
+    /// Hauteurs des deux rangées sous l'en-tête.
+    struct Rows: Equatable, Sendable {
+        var firstRowHeight: CGFloat
+        /// Haut de la rangée 2 sous le haut de la rangée 1 : 0 quand la rangée 1 est vide.
+        var secondRowOffset: CGFloat
+        /// Colonne principale (messages, agenda), première de la rangée 2.
+        var mainHeight: CGFloat
+        /// Colonnes où coulent les autres cartes : étroite de la rangée 1, puis colonnes 2 et 3 de la rangée 2.
+        var flowHeights: [CGFloat]
+    }
+
+    /// Une rangée vide cède sa hauteur à l'autre ; deux rangées occupées gardent la même hauteur.
+    static func rows(rowHeight: CGFloat, spacing: CGFloat, firstRowUsed: Bool, secondRowUsed: Bool) -> Rows {
+        let tall = rowHeight * 2 + spacing
+        if !secondRowUsed {
+            return Rows(firstRowHeight: tall, secondRowOffset: rowHeight + spacing, mainHeight: rowHeight,
+                        flowHeights: [tall, 0, 0])
+        }
+        if !firstRowUsed {
+            return Rows(firstRowHeight: rowHeight, secondRowOffset: 0, mainHeight: tall, flowHeights: [0, tall, tall])
+        }
+        return Rows(firstRowHeight: rowHeight, secondRowOffset: rowHeight + spacing, mainHeight: rowHeight,
+                    flowHeights: [rowHeight, rowHeight, rowHeight])
     }
 
     /// Hauteur minimale d'une carte souple ; en dessous, elle est repliée.
@@ -82,6 +108,16 @@ enum HomeGridFit {
             y += slot.height + spacing
             return slot
         }
+    }
+
+    /// Vrai si chaque colonne occupée (largeur réelle non nulle) est posée à la largeur où ses cartes ont été mesurées.
+    static func isMeasuredAtActualWidths(measured: [CGFloat], actual: [CGFloat]) -> Bool {
+        zip(measured, actual).allSatisfy { measured, actual in actual == 0 || abs(measured - actual) < 0.5 }
+    }
+
+    /// Largeurs de la seconde mesure : la largeur réelle des colonnes occupées, la première mesure pour les autres.
+    static func remeasureWidths(measured: [CGFloat], actual: [CGFloat]) -> [CGFloat] {
+        zip(measured, actual).map { measured, actual in actual > 0 ? actual : measured }
     }
 
     /// Largeurs des colonnes d'une rangée selon leurs parts ; une colonne inutilisée vaut 0 et cède sa place.

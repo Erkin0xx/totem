@@ -11,14 +11,16 @@ struct Card<Content: View>: View {
     @Environment(\.theme) private var theme
     @Environment(\.cardFillsHeight) private var fillsHeight
     var padding: CGFloat?
-    /// Position du contenu quand la carte est plus haute que lui ; `.leading` centre une demi-carte.
-    var alignment: Alignment = .topLeading
+    /// Position du contenu quand la carte est plus haute que lui. Par défaut, une carte étirée par la grille de
+    /// l'accueil centre son contenu en hauteur plutôt que de laisser un vide en bas.
+    var alignment: Alignment?
     @ViewBuilder var content: Content
 
     var body: some View {
         content
             .padding(padding ?? theme.space.cardPadding)
-            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: alignment)
+            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil,
+                   alignment: alignment ?? (fillsHeight ? .leading : .topLeading))
             .glass(RoundedRectangle(cornerRadius: theme.shape.cardRadius, style: .continuous))
     }
 }
