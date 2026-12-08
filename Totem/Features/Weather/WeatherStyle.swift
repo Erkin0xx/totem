@@ -11,6 +11,14 @@ extension Theme {
         }
     }
 
+    /// Pastille de l'accueil : elle n'apparaît qu'à partir de « Moyen », donc jamais en vert.
+    func homeTint(_ level: AirQualityLevel) -> Color {
+        switch level {
+        case .good, .fair, .moderate: colors.warning
+        case .poor, .veryPoor, .extremelyPoor: colors.danger
+        }
+    }
+
     func tint(_ risk: PollenRisk) -> Color {
         switch risk {
         case .none, .low: colors.textMuted
