@@ -85,7 +85,10 @@ final class LiveReportsSupabaseService: ReportsSupabaseService, SupabaseSyncing 
         backend?.register(self)
     }
 
-    var canDeposit: Bool { backend?.isSignedIn == true }
+    var canDeposit: Bool {
+        guard let backend else { return false }
+        return backend.isSignedIn && !backend.isMissingMembership
+    }
 
     var health: ServiceHealth {
         guard let backend else { return .notConfigured("Renseigner l'URL et la clé publishable dans Réglages > Supabase.") }

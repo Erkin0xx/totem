@@ -74,6 +74,17 @@ enum ReportRules {
         kind == .week ? 4 : 15
     }
 
+    /// Jours notés dans le journal pour comparer deux périodes : une semaine de deux jours (iPad éteint,
+    /// premier lancement) contre une semaine pleine ne dit rien.
+    static func minimumLoggedDays(_ kind: ReportKind) -> Int {
+        kind == .week ? 4 : 15
+    }
+
+    static func canCompare(_ totals: ReportTotals, previous: ReportTotals, kind: ReportKind) -> Bool {
+        let minimum = minimumLoggedDays(kind)
+        return totals.loggedDays >= minimum && previous.loggedDays >= minimum
+    }
+
     static let maxHighlights = 3
 
     // MARK: Périodes
@@ -137,7 +148,8 @@ enum ReportRules {
 
     static func energyChange(_ totals: ReportTotals, previous: ReportTotals, kind: ReportKind) -> Double? {
         let minimum = minimumEnergyDays(kind)
-        guard totals.energyDays >= minimum, previous.energyDays >= minimum,
+        guard canCompare(totals, previous: previous, kind: kind),
+              totals.energyDays >= minimum, previous.energyDays >= minimum,
               let now = totals.energyPerDay, let before = previous.energyPerDay, before > 0 else { return nil }
         return (now - before) / before * 100
     }
@@ -193,7 +205,7 @@ enum ReportRules {
             candidates.append((8, "\(totals.timers) minuteur\(totals.timers > 1 ? "s" : "") en cuisine."))
         }
         let absenceDelta = totals.absentHours - previous.absentHours
-        if previous.loggedDays > 0, abs(absenceDelta) >= (kind == .week ? 10 : 30) {
+        if canCompare(totals, previous: previous, kind: kind), abs(absenceDelta) >= (kind == .week ? 10 : 30) {
             candidates.append((14, "Maison vide \(ReportFormat.hours(totals.absentHours)), contre \(ReportFormat.hours(previous.absentHours)) \(kind.previousLabel)."))
         } else if totals.absentHours >= 4, totals.lightsAwayMinutes < 1 {
             candidates.append((9, "Aucune lampe oubliée pendant vos absences."))

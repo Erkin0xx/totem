@@ -257,7 +257,7 @@ Totem tient son journal sur l'iPad et, si Supabase est connecté, dépose chaque
 | `source` | `totem` |
 | `payload` | `{"period": "week-2026-11-30", "from": "2026-11-30", "to": "2026-12-06", "title": "Du lundi 30 novembre au dimanche 6 décembre", "totals": {...}, "previous": {...}, "energyChangePercent": -12.4, "highlights": ["..."]}` |
 
-`totals` et `previous` (période précédente) : `loggedDays`, `energyKWh` (absent si inconnu), `energyDays`, `presentHours`, `absentHours`, `lightsAwayMinutes` (lampes allumées maison vide), `recipes` (titres), `timers`, `goodNights`, `fireplaceSessions`, `siteIncidents`, `siteDownMinutes`. `energyChangePercent` compare la consommation journalière moyenne, absent s'il manque des jours.
+`totals` et `previous` (période précédente) : `loggedDays`, `energyKWh` (absent si inconnu), `energyDays`, `presentHours`, `absentHours`, `lightsAwayMinutes` (lampes allumées maison vide), `recipes` (les 10 recettes les plus cuisinées, `[{"title": "Lasagnes", "count": 2}]`), `timers`, `goodNights`, `fireplaceSessions`, `siteIncidents`, `siteDownMinutes`. `energyChangePercent` compare la consommation journalière moyenne, absent s'il manque des jours ou si l'une des deux périodes a trop peu de jours notés (4 par semaine, 15 par mois).
 
 Lire le dernier rapport :
 

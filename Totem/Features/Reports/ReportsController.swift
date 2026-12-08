@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Journal de la maison et rapports de la semaine et du mois : relevé à la minute sans réseau, notification
 /// iPhone une seule fois le lundi et le 1er du mois, dépôt facultatif dans Supabase pour Claude.
@@ -16,6 +17,7 @@ final class ReportsController {
 
     @ObservationIgnored private var ledger: ReportLedger
     @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var resignObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var isDelivering = false
     @ObservationIgnored private var lastSave: Date?
     @ObservationIgnored private let store: any LocalStore
@@ -28,9 +30,12 @@ final class ReportsController {
 
     convenience init(services: AppServices) {
         let environment = services.environment
+        // Le journal du simulateur est lui-même une démo : il peut suivre les services de démo. Sur l'iPad,
+        // seuls les services réels écrivent dans le journal.
+        let isDemoLog = environment.defaultMode == .demo
         self.init(store: environment.store, clock: environment.clock, time: environment.time,
-                  seedsDemo: environment.defaultMode == .demo,
-                  observe: { [unowned services] in HouseObservation.current(services) },
+                  seedsDemo: isDemoLog,
+                  observe: { [unowned services] in HouseObservation.current(services, includesDemo: isDemoLog) },
                   notifier: { [unowned services] in services.notifier },
                   reportsService: { [unowned services] in services.supabase.reports },
                   isQuiet: { [unowned services] in services.modes.isActive(.goodNight) })
@@ -62,17 +67,41 @@ final class ReportsController {
         let clock = clock
         loop = Task { [weak self] in
             while !Task.isCancelled {
-                self?.sample()
-                await self?.deliver()
+                guard self?.tick() == true else { return }
                 do { try await clock.sleep(for: Self.tickInterval) } catch { return }
             }
+        }
+        // L'iPad peut être tué en arrière-plan : les minutes accumulées depuis le dernier enregistrement partent
+        // sur le disque avant.
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.save() }
         }
     }
 
     func stop() {
         loop?.cancel()
         loop = nil
+        if let resignObserver {
+            NotificationCenter.default.removeObserver(resignObserver)
+        }
+        resignObserver = nil
         save()
+    }
+
+    /// Un passage de la boucle. Renvoie toujours vrai : appelé via une référence faible, nil signale que le
+    /// contrôleur n'existe plus.
+    private func tick() -> Bool {
+        sample()
+        deliverInBackground()
+        return true
+    }
+
+    /// L'envoi peut attendre le réseau plusieurs secondes : le relevé de la minute suivante n'attend pas.
+    private func deliverInBackground() {
+        guard !isDelivering else { return }
+        Task { [weak self] in await self?.deliver() }
     }
 
     func report(_ kind: ReportKind, now: Date) -> HouseReport {
@@ -94,7 +123,7 @@ final class ReportsController {
     // MARK: Notifications et dépôt
 
     /// Notification iPhone et dépôt pour Claude. Chacun n'est marqué fait qu'une fois réussi : après un échec,
-    /// il repart au passage suivant tant que sa fenêtre est ouverte.
+    /// il repart 15 min plus tard, puis toutes les heures, tant que sa fenêtre est ouverte.
     func deliver() async {
         guard !isDelivering else { return }
         isDelivering = true
@@ -108,6 +137,8 @@ final class ReportsController {
                     saveLedger()
                     Log.reports.info("Rapport envoyé à l'iPhone : \(report.period.key, privacy: .public)")
                 } catch {
+                    ledger.markFailed(ReportLedger.notifyKey(report.period.key), at: now)
+                    saveLedger()
                     Log.reports.error("Rapport non envoyé : \(error.localizedDescription, privacy: .public)")
                 }
             }
@@ -120,6 +151,8 @@ final class ReportsController {
                 saveLedger()
                 Log.reports.info("Rapport déposé pour Claude : \(report.period.key, privacy: .public)")
             } catch {
+                ledger.markFailed(ReportLedger.depositKey(report.period.key), at: now)
+                saveLedger()
                 Log.reports.error("Rapport non déposé : \(error.localizedDescription, privacy: .public)")
             }
         }
@@ -147,30 +180,34 @@ final class ReportsController {
 
 extension HouseObservation {
     /// Lecture des services : présence, lampes, modes, cuisine, minuteurs, sites et énergie.
+    /// - Parameter includesDemo: faux sur l'iPad : un service resté en démo n'écrit rien dans le vrai journal.
     @MainActor
-    static func current(_ services: AppServices) -> HouseObservation {
+    static func current(_ services: AppServices, includesDemo: Bool) -> HouseObservation {
+        func counts(_ service: any TotemService) -> Bool { includesDemo || service.mode == .live }
         var observation = HouseObservation()
-        observation.presence = services.supabase.presence.state
+        let presence = services.supabase.presence
+        if counts(presence) {
+            observation.presence = presence.state
+        }
         let hue = services.hue
-        if hue.connection == .connected {
+        if counts(hue), hue.connection == .connected {
             observation.lightsOn = ArrivalDepartureRules.forgottenLights(hue.lights, chargerId: hue.chargerPlugId).count
         }
         observation.isGoodNight = services.modes.isActive(.goodNight)
         observation.isFireplace = services.ambiance.fireplace.isActive
-        if case .cooking(let id) = services.router.screen,
-           let recipe = services.supabase.recipes.recipes.first(where: { $0.id == id }) {
+        let recipes = services.supabase.recipes
+        if counts(recipes), case .cooking(let id) = services.router.screen,
+           let recipe = recipes.recipes.first(where: { $0.id == id }) {
             observation.cooking = Cooking(recipeId: id, title: recipe.title)
         }
         observation.finishedTimers = services.kitchenTimers.history
             .filter { $0.outcome == .finished }
             .map { FinishedTimer(id: $0.id, endedAt: $0.endedAt) }
-        observation.downSiteIds = Set(services.sites.statuses.filter { $0.light == .down }.map(\.id))
-        if let summary = services.energy.summary {
-            // Un jour incomplet (demi-heures manquantes) fausserait les totaux : il attend d'être complet.
-            observation.energyDays = [summary.reference, summary.day].compactMap { day in
-                guard let day, !day.hasCurve || day.missingSlots == 0 else { return nil }
-                return EnergyDayTotal(day: day.date, kWh: day.totalKWh)
-            }
+        if counts(services.sites) {
+            observation.downSiteIds = Set(services.sites.statuses.filter { $0.light == .down }.map(\.id))
+        }
+        if counts(services.energy) {
+            observation.energyDays = HouseLogRules.energyDays(from: services.energy.summary)
         }
         return observation
     }

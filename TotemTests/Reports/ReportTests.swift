@@ -103,6 +103,20 @@ struct HouseLogTests {
         #expect(!HouseLogRules.record(observation, at: iso("2026-12-08T10:01:00+01:00"), into: &log, time: time))
     }
 
+    @Test func incompleteEnergyDaysWaitToBeComplete() {
+        func day(_ date: String, kWh: Double, missing: Int = 0, curve: Bool = true) -> EnergyDay {
+            EnergyDay(date: iso(date), points: [], totalKWh: kWh, missingSlots: missing, hasCurve: curve)
+        }
+        #expect(HouseLogRules.energyDays(from: nil).isEmpty)
+        let partial = EnergySummary(day: day("2026-12-07T00:00:00+01:00", kWh: 4.2, missing: 30),
+                                    reference: day("2026-11-30T00:00:00+01:00", kWh: 13.1), pricePerKWh: 0.2)
+        #expect(HouseLogRules.energyDays(from: partial) == [.init(day: iso("2026-11-30T00:00:00+01:00"), kWh: 13.1)])
+        // Sans courbe de charge, le total journalier d'Enedis vaut pour la journée entière.
+        let dailyOnly = EnergySummary(day: day("2026-12-07T00:00:00+01:00", kWh: 12.4, missing: 48, curve: false),
+                                      reference: nil, pricePerKWh: 0.2)
+        #expect(HouseLogRules.energyDays(from: dailyOnly) == [.init(day: iso("2026-12-07T00:00:00+01:00"), kWh: 12.4)])
+    }
+
     @Test func logIsBoundedToThirteenMonths() {
         var log = HouseLog(days: ["2025-11-07": HouseLogDay(), "2025-11-08": HouseLogDay(), "2026-12-01": HouseLogDay()])
         HouseLogRules.prune(&log, now: iso("2026-12-08T10:00:00+01:00"), time: time)
@@ -202,6 +216,22 @@ struct ReportRulesTests {
         #expect(ReportFormat.change(report.energyChange) == nil)
     }
 
+    @Test func periodsWithTooFewLoggedDaysAreNotCompared() {
+        var days = week("2026-11-30", energy: 12, absentHours: 42)
+        // Semaine précédente : trois jours notés seulement (iPad éteint), très différente.
+        for (key, value) in week("2026-11-23", energy: 20, absentHours: 7) where key <= "2026-11-25" {
+            days[key] = value
+        }
+        let report = ReportRules.lastReport(.week, log: HouseLog(days: days), now: iso("2026-12-07T09:00:00+01:00"), time: time)
+        #expect(report.previous.loggedDays == 3)
+        #expect(report.energyChange == nil)
+        #expect(!report.highlights.contains { $0.contains("contre") || $0.contains("que la semaine précédente") })
+        days["2026-11-26"] = week("2026-11-23", energy: 20, absentHours: 7)["2026-11-26"]
+        let compared = ReportRules.lastReport(.week, log: HouseLog(days: days), now: iso("2026-12-07T09:00:00+01:00"), time: time)
+        #expect(compared.energyChange != nil)
+        #expect(ReportRules.minimumLoggedDays(.month) == 15)
+    }
+
     @Test func highlightsAreRankedAndCappedAtThree() {
         var days = week("2026-11-23", energy: 12, absentHours: 30)
         days.merge(week("2026-11-30", energy: 12.2, absentHours: 45, lightsMinutes: 80,
@@ -249,6 +279,24 @@ struct ReportRulesTests {
         #expect(json.contains("\"source\":\"totem\""))
         #expect(json.contains("\"period\":\"week-2026-11-30\""))
         #expect(try JSONEncoder().encode(deposit.payload).count < 8192)
+    }
+
+    @Test func depositedRecipesAreDistinctCountedAndCapped() throws {
+        let titles = ["Lasagnes", "Gratin", " Lasagnes ", "Soupe", "Gratin", "Lasagnes"]
+            + (1...30).map { "Recette numéro \($0) " + String(repeating: "très longue ", count: 20) }
+        let recipes = ReportDeposit.Totals.recipes(titles)
+        #expect(recipes.count == ReportDeposit.Totals.maxRecipes)
+        #expect(recipes.prefix(3).map(\.title) == ["Lasagnes", "Gratin", "Soupe"])
+        #expect(recipes.prefix(3).map(\.count) == [3, 2, 1])
+        #expect(recipes.allSatisfy { $0.title.count <= ReportDeposit.Totals.maxTitleLength })
+
+        var days = week("2026-11-30", energy: 12)
+        for (index, key) in days.keys.sorted().enumerated() { days[key]?.recipes = Array(titles[(index * 5)..<(index * 5 + 5)]) }
+        let report = ReportRules.lastReport(.week, log: HouseLog(days: days), now: iso("2026-12-07T09:00:00+01:00"), time: time)
+        let payload = try JSONEncoder().encode(ReportDeposit(report, time: time).payload)
+        #expect(payload.count < 8192)
+        #expect(String(decoding: payload, as: UTF8.self).contains(#"{"count":3,"title":"Lasagnes"}"#)
+                || String(decoding: payload, as: UTF8.self).contains(#"{"title":"Lasagnes","count":3}"#))
     }
 }
 
@@ -330,9 +378,61 @@ struct ReportsControllerTests {
         await reports.deliver()
         #expect(notifier.sent.isEmpty)
         notifier.isOffline = false
+        // Pas de nouvel essai à chaque minute : 15 min après le premier échec.
+        clock.advance(by: 14 * 60)
+        await reports.deliver()
+        #expect(notifier.sent.isEmpty)
+        clock.advance(by: 60)
         await reports.deliver()
         await reports.deliver()
         #expect(notifier.sent.map(\.title) == ["Rapport de la semaine"])
+    }
+
+    @Test func repeatedFailuresWaitAnHourAndSurviveARestart() async throws {
+        let store = InMemoryLocalStore()
+        try store.save(log(), key: ReportsController.logKey)
+        let clock = TestClock(iso("2026-12-07T08:30:00+01:00"))
+        let notifier = OfflineNotifier()
+        await controller(store, clock, notifier).deliver()
+        clock.advance(by: 15 * 60)
+        await controller(store, clock, notifier).deliver()
+        notifier.isOffline = false
+        clock.advance(by: 30 * 60)
+        await controller(store, clock, notifier).deliver()
+        #expect(notifier.sent.isEmpty)
+        clock.advance(by: 30 * 60)
+        await controller(store, clock, notifier).deliver()
+        #expect(notifier.sent.count == 1)
+        let ledger = try #require(store.load(ReportLedger.self, key: ReportsController.ledgerKey))
+        #expect(ledger.failures.isEmpty)
+    }
+
+    @Test func failedDepositIsSpacedToo() async throws {
+        let store = InMemoryLocalStore()
+        try store.save(log(), key: ReportsController.logKey)
+        let clock = TestClock(iso("2026-12-07T08:30:00+01:00"))
+        let depot = RecordingReports()
+        depot.canDeposit = true
+        depot.isFailing = true
+        let reports = controller(store, clock, DemoNotifierService(), reports: depot)
+        await reports.deliver()
+        await reports.deliver()
+        #expect(depot.attempts == 2)
+        depot.isFailing = false
+        clock.advance(by: 15 * 60)
+        await reports.deliver()
+        #expect(depot.deposits.map(\.kind) == ["report.week", "report.month"])
+    }
+
+    @Test func demoServicesDoNotWriteIntoTheRealLog() {
+        let services = AppServices(environment: .preview())
+        let real = HouseObservation.current(services, includesDemo: false)
+        #expect(real.presence == .unknown)
+        #expect(real.lightsOn == nil)
+        #expect(real.energyDays.isEmpty)
+        #expect(real.downSiteIds.isEmpty)
+        let demo = HouseObservation.current(services, includesDemo: true)
+        #expect(demo.energyDays == HouseLogRules.energyDays(from: services.energy.summary))
     }
 
     @Test func reportIsDepositedOnceWhenSupabaseIsReady() async throws {
@@ -394,14 +494,20 @@ private final class RecordingReports: ReportsSupabaseService {
     let mode = ServiceMode.live
     let health = ServiceHealth.ok
     var canDeposit = false
+    var isFailing = false
     let mailDigests: [MailDigest] = []
     private(set) var deposits: [ReportDeposit] = []
+    private(set) var attempts = 0
 
     func start() async {}
     func stop() {}
     func refresh() async {}
     func setStatus(_ id: MailDigest.ID, _ status: MailDigestStatus) async throws {}
-    func deposit(_ deposit: ReportDeposit) async throws { deposits.append(deposit) }
+    func deposit(_ deposit: ReportDeposit) async throws {
+        attempts += 1
+        if isFailing { throw HTTPError.offline }
+        deposits.append(deposit)
+    }
 }
 
 struct MailDigestTests {

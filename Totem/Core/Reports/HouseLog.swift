@@ -251,4 +251,14 @@ enum HouseLogRules {
         log.days = log.days.filter { $0.key >= oldest }
         return log.days.count != before
     }
+
+    /// Totaux d'énergie à noter. Un jour dont la courbe a des demi-heures manquantes fausserait les totaux :
+    /// il attend d'être complet. Sans courbe, le total journalier d'Enedis vaut pour la journée entière.
+    static func energyDays(from summary: EnergySummary?) -> [HouseObservation.EnergyDayTotal] {
+        guard let summary else { return [] }
+        return [summary.reference, summary.day].compactMap { day in
+            guard let day, !day.hasCurve || day.missingSlots == 0 else { return nil }
+            return HouseObservation.EnergyDayTotal(day: day.date, kWh: day.totalKWh)
+        }
+    }
 }
