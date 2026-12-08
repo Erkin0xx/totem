@@ -25,6 +25,7 @@ final class AppServices {
 
     @ObservationIgnored private(set) var house: HouseController!
     @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
+    @ObservationIgnored private(set) var ambiance: AmbianceController!
     @ObservationIgnored private var commandRunner: CommandRunner?
     private(set) var automations: AutomationEngine?
     @ObservationIgnored private var standby: StandbyMonitor?
@@ -57,6 +58,7 @@ final class AppServices {
 
         house = HouseController(services: self)
         kitchenTimers = KitchenTimerCenter(services: self)
+        ambiance = AmbianceController(services: self)
         modes.register(CinemaModeHandler(services: self))
         modes.register(GoodNightModeHandler(services: self))
         modes.register(GuestModeHandler(services: self))
@@ -182,6 +184,7 @@ final class AppServices {
         let standby = StandbyMonitor(services: self)
         self.standby = standby
         standby.start()
+        ambiance.start()
         await GuestModeHandler.restoreIfNeeded(self)
     }
 

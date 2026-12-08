@@ -64,6 +64,7 @@ struct PageChrome: View {
         HStack(spacing: 0) {
             Menu {
                 Button("Bonne nuit", systemImage: "moon.zzz") { activate(.goodNight) }
+                Button("Cheminée", systemImage: "flame") { services.router.present(.fireplace) }
                 if services.environment.secrets.string(for: .guestExitCode) != nil {
                     Button("Mode Invité", systemImage: "person.2") { activate(.guest) }
                 } else {
@@ -80,7 +81,7 @@ struct PageChrome: View {
                     .frame(minWidth: theme.space.minTouch, minHeight: theme.space.minTouch)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("Modes : Bonne nuit, Invité")
+            .accessibilityLabel("Modes : Bonne nuit, Cheminée, Invité")
             RoundIconButton(systemImage: "qrcode", label: "QR code du Wi-Fi") {
                 services.router.present(.wifiQR)
             }
