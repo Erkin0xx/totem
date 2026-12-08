@@ -95,7 +95,8 @@ struct TimerPresetButtons: View {
                     services.kitchenTimers.start(preset)
                 } label: {
                     VStack(spacing: 2) {
-                        Text(preset.name).lineLimit(1).minimumScaleFactor(0.75)
+                        // Deux boutons par rangée dans une carte de 268 pt : « Œufs mollets » doit pouvoir se réduire.
+                        Text(preset.name).lineLimit(1).minimumScaleFactor(0.6)
                         Text(KitchenFormat.duration(preset.duration))
                             .font(TotemFont.caption)
                             .opacity(0.7)

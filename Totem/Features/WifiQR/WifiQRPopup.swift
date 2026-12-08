@@ -37,12 +37,16 @@ struct WifiQRPopup: View {
                     .strokeBorder(theme.colors.border, lineWidth: 1)
                     .allowsHitTesting(false)
             }
+            .overlay(alignment: .topTrailing) {
+                RoundIconButton(systemImage: "xmark", label: "Fermer", kind: .secondary, diameter: 44, action: close)
+                    .padding(8)
+            }
             .contentShape(RoundedRectangle(cornerRadius: theme.shape.cardRadius, style: .continuous))
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape) { close() }
         }
         .ignoresSafeArea()
-        .accessibilityAction(.escape) { close() }
     }
 
     private var notConfigured: some View {

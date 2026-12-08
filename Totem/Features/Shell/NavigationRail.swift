@@ -24,9 +24,9 @@ struct NavigationRail: View {
     static let width: CGFloat = 76
     /// Écart entre la barre et le contenu des pages.
     static let contentGap: CGFloat = 24
-    /// Hauteur de la zone tactile de chaque bouton : 8 pages et 3 boutons tiennent dans 728 pt, ronds de 56
-    /// espacés de 8 comme dans la spécification, mais la zone couvre l'écart pour atteindre 60 pt.
-    static let slotHeight: CGFloat = 64
+    /// Hauteur de la zone tactile de chaque bouton : ronds de 56 au pas de 63 ; la zone couvre l'écart pour
+    /// dépasser 60 pt. 11 x 63 + filet 13 + marges 20 = 726, dans les 728 de la barre.
+    static let slotHeight: CGFloat = 63
     static let buttonDiameter: CGFloat = 56
 
     @Environment(AppServices.self) private var services
