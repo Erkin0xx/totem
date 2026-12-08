@@ -5,6 +5,7 @@
   var PAIRING_PREFIX = 'totem-push:v1:';
   var SAFE_SCHEMES = ['https:', 'shortcuts:'];
   var MAX_ACTIONS = 4;
+  var MAX_SHORTCUTS = 12;
 
   function bytesToBase64Url(bytes) {
     var binary = '';
@@ -90,14 +91,45 @@
     return typeof value === 'string' ? value.slice(0, max) : '';
   }
 
-  // Charge utile de Totem (title, body, url, tag, actions) ; tout ce qui manque ou déroute est écarté.
+  // Lien de partage iCloud de Raccourcis, seul lien admis dans la liste : il ouvre la page d'import d'Apple.
+  // Même règle que ShortcutLinkRules sur l'iPad, forme canonique https://www.icloud.com/shortcuts/<id>.
+  function shortcutLink(value) {
+    if (typeof value !== 'string') return null;
+    var url;
+    try {
+      url = new root.URL(value);
+    } catch (error) {
+      return null;
+    }
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+    if (url.hostname !== 'www.icloud.com' && url.hostname !== 'icloud.com') return null;
+    var match = /^\/shortcuts\/([A-Za-z0-9]{16,64})\/?$/i.exec(url.pathname);
+    return match ? 'https://www.icloud.com/shortcuts/' + match[1] : null;
+  }
+
+  // Liste de raccourcis envoyée par l'iPad ; null si le champ manque (message ordinaire).
+  function normalizeShortcuts(raw) {
+    if (!Array.isArray(raw)) return null;
+    return raw
+      .map(function (item) {
+        if (!item || typeof item !== 'object') return null;
+        var name = text(item.name, 80).trim();
+        var url = shortcutLink(item.url);
+        if (!name || !url) return null;
+        return { name: name, url: url, description: text(item.description, 200).trim() };
+      })
+      .filter(Boolean)
+      .slice(0, MAX_SHORTCUTS);
+  }
+
+  // Charge utile de Totem (title, body, url, tag, actions, shortcuts) ; tout ce qui manque ou déroute est écarté.
   function normalizePayload(raw) {
     var data = raw;
     if (typeof raw === 'string') {
       try {
         data = JSON.parse(raw);
       } catch (error) {
-        return { title: 'Totem', body: raw.slice(0, 4000), url: null, tag: '', actions: [] };
+        return { title: 'Totem', body: raw.slice(0, 4000), url: null, tag: '', actions: [], shortcuts: null };
       }
     }
     if (!data || typeof data !== 'object') data = {};
@@ -117,6 +149,7 @@
         })
         .filter(Boolean)
         .slice(0, MAX_ACTIONS),
+      shortcuts: normalizeShortcuts(data.shortcuts),
     };
   }
 
@@ -206,6 +239,8 @@
     pairingText: pairingText,
     safeLink: safeLink,
     normalizePayload: normalizePayload,
+    shortcutLink: shortcutLink,
+    normalizeShortcuts: normalizeShortcuts,
     validateSupabase: validateSupabase,
     isPublicKey: isPublicKey,
     allOffRequest: allOffRequest,

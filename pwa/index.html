@@ -34,6 +34,7 @@
       <h2 id="message-title"></h2>
       <p id="message-body" class="message-body"></p>
       <div id="message-actions" class="actions"></div>
+      <ul id="message-shortcuts" class="shortcuts" hidden></ul>
       <p id="message-status" class="status" role="status"></p>
       <button id="message-close" type="button" class="secondary">Retour</button>
     </section>
@@ -79,6 +80,13 @@
           </li>
         </ol>
         <p id="setup-status" class="status" role="status"></p>
+      </section>
+
+      <section class="card" id="shortcuts-card">
+        <h2>Raccourcis iPhone</h2>
+        <ul id="shortcuts" class="shortcuts"></ul>
+        <p id="shortcuts-help" class="muted" hidden>Un toucher ouvre la page d’Apple, puis « Ajouter le raccourci ». Jeton et adresse sont demandés à l’ajout : garde-les à portée de main.</p>
+        <p id="shortcuts-empty" class="muted">Aucun raccourci reçu. Sur l’iPad : Réglages, Raccourcis iPhone, « Envoyer la liste à l’iPhone ».</p>
       </section>
 
       <section class="card">

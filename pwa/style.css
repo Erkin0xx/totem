@@ -275,3 +275,47 @@ summary {
   flex-wrap: wrap;
   margin: 8px 0;
 }
+
+.shortcuts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.shortcuts li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.shortcuts li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.shortcuts li > div {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.shortcuts strong {
+  display: block;
+}
+
+.shortcuts span {
+  display: block;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.shortcuts .button {
+  margin: 0;
+}
+
+#message-shortcuts {
+  margin-top: 8px;
+}

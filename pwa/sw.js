@@ -1,7 +1,7 @@
 // Service worker de la PWA Totem : affiche les messages Web Push et ouvre la PWA sur le message touché.
 importScripts('lib.js', 'store.js');
 
-var CACHE = 'totem-v1';
+var CACHE = 'totem-v2';
 var SHELL = [
   './',
   'index.html',
@@ -99,6 +99,13 @@ self.addEventListener('push', function (event) {
         await TotemStore.add(record);
       } catch (error) {
         // L'historique est un confort.
+      }
+      if (message.shortcuts) {
+        try {
+          await TotemStore.setShortcuts(message.shortcuts, record.receivedAt);
+        } catch (error) {
+          // La liste reste lisible dans le message lui-même.
+        }
       }
       var windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       windows.forEach(function (client) {
