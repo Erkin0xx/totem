@@ -23,6 +23,8 @@ final class AmbianceController {
     let fireplace: FireplaceSession
     /// Aperçu d'un moment choisi dans les Réglages, non enregistré : l'accueil revient au moment réel au relancement.
     var previewPeriod: DayPeriod?
+    /// Cheminée lancée depuis les Réglages : la fermer y ramène.
+    var fireplaceOpenedFromSettings = false
 
     @ObservationIgnored private unowned let services: AppServices
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -34,6 +36,14 @@ final class AmbianceController {
         fireplace = FireplaceSession(hue: { [unowned services] in services.hue }, settings: services.settings,
                                      store: services.environment.store, clock: services.environment.clock)
         state = services.environment.store.load(AmbianceState.self, key: Self.stateKey) ?? AmbianceState()
+        let fireplace = fireplace
+        let router = services.router
+        services.modes.willActivate = { _ in
+            guard fireplace.isActive else { return }
+            Log.hue.info("Cheminée éteinte : un mode prend les lampes")
+            await fireplace.end(.release)
+            router.dismiss(.fireplace)
+        }
         #if DEBUG
         // Captures d'écran dans le simulateur : `-TotemMoment evening`, `-TotemFireplace YES`.
         previewPeriod = UserDefaults.standard.string(forKey: "TotemMoment").flatMap(DayPeriod.init(rawValue:))
@@ -55,11 +65,6 @@ final class AmbianceController {
         if opensFireplaceAtLaunch { services.router.present(.fireplace) }
     }
 
-    func stop() {
-        loop?.cancel()
-        loop = nil
-    }
-
     // MARK: Moment de l'accueil
 
     /// Moment réel, d'après l'heure, le coucher du soleil, les verdicts des automatisations et la présence.
@@ -74,8 +79,8 @@ final class AmbianceController {
                                       isGoodNight: services.modes.isActive(.goodNight), time: time)
     }
 
-    /// Moment que montre l'accueil : réel, aperçu, ou mise en page fixe si l'adaptation est coupée.
-    func displayedMoment(at now: Date) -> HomeMoment {
+    /// Moment que montre l'accueil : réel ou aperçu ; nil pour la mise en page fixe si l'adaptation est coupée.
+    func displayedMoment(at now: Date) -> HomeMoment? {
         HomeLayoutRules.displayedMoment(computed: moment(at: now), adaptive: services.settings.value.ambiance.adaptiveHome,
                                         preview: previewPeriod)
     }

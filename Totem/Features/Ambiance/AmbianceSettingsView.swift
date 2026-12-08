@@ -27,7 +27,7 @@ struct AmbianceSettingsView: View {
             } header: {
                 Text("Accueil")
             } footer: {
-                Text("Le matin met en avant la météo, l'agenda et le départ ; le soir les lumières, la musique et le ciel ; la nuit ne garde que l'essentiel. Le soir commence 45 minutes avant le coucher du soleil, entre 16 h et 19 h. L'aperçu sert à essayer une mise en page et s'efface au prochain lancement.")
+                Text("Le matin met en avant la météo, l'agenda et le départ (pas de départ un jour de télétravail) ; le soir les lumières, la musique et le ciel ; la nuit ne garde que l'essentiel. Le soir commence 45 minutes avant le coucher du soleil, entre 16 h et 19 h. L'aperçu sert à essayer une mise en page et s'efface au prochain lancement.")
             }
 
             Section {
@@ -43,13 +43,14 @@ struct AmbianceSettingsView: View {
                 }
                 .frame(minHeight: theme.space.minTouch)
                 Button("Allumer la cheminée") {
+                    services.ambiance.fireplaceOpenedFromSettings = true
                     services.router.present(.fireplace)
                 }
                 .frame(minHeight: theme.space.minTouch)
             } header: {
                 Text("Cheminée")
             } footer: {
-                Text("Les lampes qui proposent l'effet Feu ou Bougie l'utilisent ; les autres passent en blanc très chaud tamisé. La prise du chargeur n'est jamais touchée. En sortant, l'éclairage d'avant revient, sauf si Bonne nuit ou un départ ont pris la main.")
+                Text("Les lampes qui proposent l'effet Feu ou Bougie l'utilisent ; les autres passent en blanc très chaud tamisé. La prise du chargeur n'est jamais touchée. En sortant, l'éclairage d'avant revient, sauf si un mode (Cinéma, Bonne nuit, Invité) ou un départ ont pris la main : seuls les effets sont alors coupés.")
             }
 
             Section {

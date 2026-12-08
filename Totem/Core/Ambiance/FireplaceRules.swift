@@ -1,7 +1,7 @@
 import Foundation
 
 /// Ce que la cheminée demande à une lampe.
-enum FireplaceLightAction: Hashable, Sendable {
+enum FireplaceLightAction: Hashable, Sendable, Codable {
     /// Effet dynamique du pont (CLIP v2 `effects`), après réglage de la luminosité.
     case effect(LightEffect, LightPatch)
     /// Blanc très chaud tamisé, pour les lampes sans effet.
@@ -14,7 +14,7 @@ enum FireplaceLightAction: Hashable, Sendable {
     }
 }
 
-struct FireplaceStep: Hashable, Sendable {
+struct FireplaceStep: Hashable, Sendable, Codable {
     var lightId: Light.ID
     var action: FireplaceLightAction
 }
@@ -27,6 +27,31 @@ struct FireplacePlan: Hashable, Sendable {
     var lightIds: [Light.ID] { steps.map(\.lightId) }
     var effectLightIds: [Light.ID] {
         steps.compactMap { if case .effect = $0.action { $0.lightId } else { nil } }
+    }
+}
+
+/// Instantané d'avant la cheminée, gardé sur le disque tant que le feu brûle : si l'app est tuée
+/// pendant le feu, l'éclairage d'avant est rendu au démarrage suivant.
+struct FireplaceMemory: Codable, Equatable, Sendable {
+    var snapshot: LightSnapshot
+    var effectLightIds: [Light.ID]
+    /// Ce que la cheminée a demandé à chaque lampe, pour reconnaître au démarrage celles qui n'ont pas bougé.
+    var steps: [FireplaceStep]
+    var savedAt: Date
+
+    init(snapshot: LightSnapshot, effectLightIds: [Light.ID], steps: [FireplaceStep], savedAt: Date) {
+        self.snapshot = snapshot
+        self.effectLightIds = effectLightIds
+        self.steps = steps
+        self.savedAt = savedAt
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        snapshot = try c.decode(LightSnapshot.self, forKey: .snapshot)
+        effectLightIds = c.value(.effectLightIds, default: [])
+        steps = c.value(.steps, default: [])
+        savedAt = try c.decode(Date.self, forKey: .savedAt)
     }
 }
 
@@ -75,6 +100,40 @@ enum FireplaceRules {
             patch.colorHex = warmHex
         }
         return .warm(patch)
+    }
+
+    /// Écarts tolérés entre la commande et l'état relu sur le pont (arrondis du pont et des conversions).
+    static let brightnessTolerance = 3
+    static let mirekTolerance = 15
+
+    /// Vrai si la lampe est encore telle que la cheminée l'a laissée. Au démarrage après un arrêt brutal,
+    /// seules ces lampes retrouvent l'éclairage d'avant : une lampe réglée depuis à la main ou par un mode
+    /// garde son nouvel état.
+    static func isStillBurning(_ light: Light, step: FireplaceStep) -> Bool {
+        guard light.id == step.lightId, light.isOn else { return false }
+        switch step.action {
+        case .effect:
+            return light.activeEffect == .fire || light.activeEffect == .candle
+        case .warm(let patch):
+            guard light.activeEffect == nil else { return false }
+            if let brightness = patch.brightness, abs(light.brightness - brightness) > brightnessTolerance { return false }
+            if let mirek = patch.mirek {
+                guard let current = light.mirek, abs(current - mirek) <= mirekTolerance else { return false }
+            }
+            return true
+        }
+    }
+
+    /// Instantané réduit aux lampes encore dans l'état de la cheminée.
+    static func stillBurning(_ memory: FireplaceMemory, lights: [Light]) -> FireplaceMemory {
+        let burning = Set(memory.steps.compactMap { step in
+            lights.first { $0.id == step.lightId }.flatMap { isStillBurning($0, step: step) ? step.lightId : nil }
+        })
+        var result = memory
+        result.snapshot.states = memory.snapshot.states.filter { burning.contains($0.lightId) }
+        result.effectLightIds = memory.effectLightIds.filter(burning.contains)
+        result.steps = memory.steps.filter { burning.contains($0.lightId) }
+        return result
     }
 
     /// Écran qui remplace la cheminée et voile noir d'absence, lus au moment où elle se ferme.

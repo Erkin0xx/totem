@@ -1,26 +1,5 @@
 import Foundation
 
-/// Instantané d'avant la cheminée, gardé sur le disque tant que le feu brûle : si l'app est tuée
-/// pendant le feu, l'éclairage d'avant est rendu au démarrage suivant.
-struct FireplaceMemory: Codable, Equatable, Sendable {
-    var snapshot: LightSnapshot
-    var effectLightIds: [Light.ID]
-    var savedAt: Date
-
-    init(snapshot: LightSnapshot, effectLightIds: [Light.ID], savedAt: Date) {
-        self.snapshot = snapshot
-        self.effectLightIds = effectLightIds
-        self.savedAt = savedAt
-    }
-
-    init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        snapshot = try c.decode(LightSnapshot.self, forKey: .snapshot)
-        effectLightIds = c.value(.effectLightIds, default: [])
-        savedAt = try c.decode(Date.self, forKey: .savedAt)
-    }
-}
-
 /// Ambiance cheminée côté lampes : photographie la pièce, lance l'effet feu ou bougie (ou un blanc
 /// très chaud tamisé), puis rend l'éclairage d'avant à la fermeture. La prise du chargeur n'est jamais touchée.
 @MainActor
@@ -49,10 +28,12 @@ final class FireplaceSession {
     @ObservationIgnored private var ending: Task<Void, Never>?
     /// Change à chaque début et fin : une mise en route périmée n'envoie plus rien.
     @ObservationIgnored private var generation = 0
+    /// Reprise au démarrage en attente du pont : relancée dès que Hue est relié.
+    @ObservationIgnored private var awaitsBridge = false
 
     static let memoryKey = "fireplace-snapshot"
     /// Au-delà, un instantané oublié n'est plus rendu : la maison a vécu depuis.
-    static let memoryMaxAge: TimeInterval = 12 * 3600
+    static let memoryMaxAge: TimeInterval = 3 * 3600
     /// Attente du pont au démarrage avant de rendre l'éclairage d'avant.
     static let relaunchConnectionWait: TimeInterval = 60
 
@@ -68,8 +49,11 @@ final class FireplaceSession {
 
     /// Allume la cheminée. Relancé alors qu'elle brûle déjà : rien ne change, l'instantané d'origine est gardé.
     func begin() async {
+        // Fermée pendant qu'on attendait la restauration précédente : on n'allume rien.
+        let requested = generation
         if let ending { await ending.value }
-        guard !isActive else { return }
+        guard generation == requested, !Task.isCancelled, !isActive else { return }
+        awaitsBridge = false
         let hue = hue()
         let settings = settings.value.ambiance
         guard hue.connection == .connected else {
@@ -91,7 +75,8 @@ final class FireplaceSession {
         let snapshot = hue.snapshot(plan.lightIds)
         self.snapshot = snapshot
         self.plan = plan
-        remember(FireplaceMemory(snapshot: snapshot, effectLightIds: plan.effectLightIds, savedAt: clock.now))
+        remember(FireplaceMemory(snapshot: snapshot, effectLightIds: plan.effectLightIds, steps: plan.steps,
+                                 savedAt: clock.now))
         phase = .starting
         Log.hue.info("Cheminée : \(plan.steps.count, privacy: .public) lampes dans \(room.name, privacy: .public)")
         task = Task { [weak self] in
@@ -131,7 +116,10 @@ final class FireplaceSession {
         self.snapshot = nil
         self.plan = nil
         phase = .idle
+        // Une restauration déjà en cours passe d'abord : deux fermetures rapprochées se suivent sans se croiser.
+        let previous = ending
         let work = Task { [weak self] in
+            await previous?.value
             await running?.value
             guard let self, let snapshot, let plan else { return }
             await self.putBack(snapshot, effectLightIds: plan.effectLightIds, exit: exit)
@@ -142,8 +130,9 @@ final class FireplaceSession {
         if ending == work { ending = nil }
     }
 
-    /// Démarrage : rend l'éclairage d'avant si l'app a été tuée pendant le feu. Le pont est attendu un moment ;
-    /// s'il ne répond pas, l'instantané reste pour le démarrage suivant, dans la limite de `memoryMaxAge`.
+    /// Démarrage : rend l'éclairage d'avant si l'app a été tuée pendant le feu, aux seules lampes restées dans
+    /// l'état de la cheminée. Le pont est attendu un moment ; s'il ne répond pas, la reprise repart dès que
+    /// Hue est relié, dans la limite de `memoryMaxAge`.
     func restoreAfterRelaunch() async {
         guard ending == nil, !isActive, let memory = store.load(FireplaceMemory.self, key: Self.memoryKey) else { return }
         let work = Task { [weak self] in
@@ -162,16 +151,43 @@ final class FireplaceSession {
             return
         }
         let deadline = clock.now.addingTimeInterval(Self.relaunchConnectionWait)
-        while hue().connection != .connected || hue().lights.isEmpty {
+        while !isBridgeReady {
             guard clock.now < deadline else {
-                Log.hue.notice("Cheminée : pont injoignable au démarrage, éclairage d'avant rendu plus tard")
+                Log.hue.notice("Cheminée : pont injoignable au démarrage, reprise dès qu'il répond")
+                awaitsBridge = true
+                watchBridge()
                 return
             }
             do { try await clock.sleep(for: .seconds(2)) } catch { return }
         }
-        Log.hue.info("Cheminée interrompue par un arrêt de l'app : éclairage d'avant rendu")
-        await putBack(memory.snapshot, effectLightIds: memory.effectLightIds, exit: .restore)
+        let burning = FireplaceRules.stillBurning(memory, lights: hue().lights)
+        let skipped = memory.snapshot.states.count - burning.snapshot.states.count
+        Log.hue.info("Cheminée interrompue par un arrêt de l'app : \(burning.snapshot.states.count, privacy: .public) lampes rendues, \(skipped, privacy: .public) laissées telles quelles")
+        if !burning.snapshot.states.isEmpty {
+            await putBack(burning.snapshot, effectLightIds: burning.effectLightIds, exit: .restore)
+        }
         store.remove(key: Self.memoryKey)
+    }
+
+    private var isBridgeReady: Bool {
+        hue().connection == .connected && !hue().lights.isEmpty
+    }
+
+    /// Suit la connexion du pont (et le remplacement du service Hue) jusqu'à ce qu'il réponde.
+    private func watchBridge() {
+        withObservationTracking {
+            _ = isBridgeReady
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.awaitsBridge else { return }
+                guard self.isBridgeReady else {
+                    self.watchBridge()
+                    return
+                }
+                self.awaitsBridge = false
+                await self.restoreAfterRelaunch()
+            }
+        }
     }
 
     private func remember(_ memory: FireplaceMemory) {

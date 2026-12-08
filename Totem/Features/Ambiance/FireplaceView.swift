@@ -13,7 +13,7 @@ struct FireplaceView: View {
                 .ignoresSafeArea()
             VStack {
                 FireplaceTopBar(phase: session.phase) {
-                    services.router.dismiss(.fireplace)
+                    close()
                 }
                 Spacer()
             }
@@ -25,10 +25,20 @@ struct FireplaceView: View {
         .preferredColorScheme(.dark)
         .task { await session.begin() }
         .onDisappear {
+            services.ambiance.fireplaceOpenedFromSettings = false
             let router = services.router
             let exit = FireplaceRules.exit(nextScreen: router.screen, isBlackout: router.isBlackout,
                                            isGoodNight: services.modes.isActive(.goodNight))
             Task { await session.end(exit) }
+        }
+    }
+
+    /// Ouverte depuis les Réglages, la cheminée y ramène (même priorité : l'écran est remplacé).
+    private func close() {
+        if services.ambiance.fireplaceOpenedFromSettings {
+            services.router.present(.settings)
+        } else {
+            services.router.dismiss(.fireplace)
         }
     }
 }

@@ -194,11 +194,105 @@ struct FireplaceSessionTests {
     @Test func staleSnapshotIsForgottenWithoutTouchingTheLamps() async throws {
         let (session, hue) = makeSession()
         let snapshot = LightSnapshot(takenAt: clock.now, states: [LightState(lightId: "demo-lampadaire", isOn: false, brightness: 10)])
-        try store.save(FireplaceMemory(snapshot: snapshot, effectLightIds: [], savedAt: clock.now.addingTimeInterval(-13 * 3600)),
+        let step = FireplaceStep(lightId: "demo-lampadaire", action: .effect(.fire, LightPatch(on: true)))
+        try store.save(FireplaceMemory(snapshot: snapshot, effectLightIds: [], steps: [step],
+                                       savedAt: clock.now.addingTimeInterval(-4 * 3600)),
                        key: FireplaceSession.memoryKey)
         await session.restoreAfterRelaunch()
         #expect(hue.light("demo-lampadaire")?.isOn == true)
         #expect(store.load(FireplaceMemory.self, key: FireplaceSession.memoryKey) == nil)
+    }
+
+    @Test func lampsChangedSinceTheCrashKeepTheirNewState() async throws {
+        let (session, hue) = makeSession()
+        let before = looks(hue)
+        await session.begin()
+        await settle(session)
+        // Pendant que l'app était arrêtée : lampadaire repris à la main, table passée en blanc froid.
+        try await hue.stopEffect(on: "demo-lampadaire")
+        try await hue.setLight("demo-lampadaire", LightPatch(brightness: 80))
+        try await hue.setLight("demo-table", LightPatch(mirek: 250))
+        let lampadaire = Look(hue.light("demo-lampadaire"))
+        let table = Look(hue.light("demo-table"))
+
+        let relaunched = FireplaceSession(hue: { hue }, settings: SettingsStore(store: store), store: store, clock: clock)
+        await relaunched.restoreAfterRelaunch()
+        #expect(Look(hue.light("demo-lampadaire")) == lampadaire)
+        #expect(Look(hue.light("demo-table")) == table)
+        #expect(Look(hue.light("demo-buffet")) == before["demo-buffet"])
+        #expect(Look(hue.light("demo-bureau")) == before["demo-bureau"])
+        #expect(store.load(FireplaceMemory.self, key: FireplaceSession.memoryKey) == nil)
+    }
+
+    @Test func recoveryWaitsForTheBridgeAndResumesWhenItIsBack() async {
+        let demo = DemoHueService()
+        let gated = GatedHue(demo)
+        let settings = SettingsStore(store: InMemoryLocalStore())
+        let session = FireplaceSession(hue: { gated }, settings: settings, store: store, clock: clock)
+        let before = looks(demo)
+        await session.begin()
+        await settle(session)
+
+        gated.connectionOverride = .unreachable("hors ligne")
+        let relaunched = FireplaceSession(hue: { gated }, settings: settings, store: store, clock: clock)
+        let recovery = Task { await relaunched.restoreAfterRelaunch() }
+        for _ in 0..<40 {
+            clock.advance(by: 2)
+            await Task.yield()
+        }
+        await recovery.value
+        #expect(demo.light("demo-lampadaire")?.activeEffect == .fire)
+        #expect(store.load(FireplaceMemory.self, key: FireplaceSession.memoryKey) != nil)
+
+        gated.connectionOverride = nil
+        for _ in 0..<500 where store.load(FireplaceMemory.self, key: FireplaceSession.memoryKey) != nil {
+            await Task.yield()
+        }
+        #expect(looks(demo) == before)
+        #expect(store.load(FireplaceMemory.self, key: FireplaceSession.memoryKey) == nil)
+    }
+
+    @Test func closingWhileWaitingForAPreviousRestoreLightsNothing() async {
+        let demo = DemoHueService()
+        let gated = GatedHue(demo)
+        let session = FireplaceSession(hue: { gated }, settings: SettingsStore(store: InMemoryLocalStore()), store: store,
+                                       clock: clock)
+        let before = looks(demo)
+        await session.begin()
+        await settle(session)
+
+        gated.holdsRestore = true
+        let closing = Task { await session.end(.restore) }
+        while !gated.restoreStarted { await Task.yield() }
+        let opening = Task { await session.begin() }
+        for _ in 0..<20 { await Task.yield() }
+        let closingAgain = Task { await session.end(.restore) }
+        for _ in 0..<20 { await Task.yield() }
+        gated.releaseRestore()
+        await closing.value
+        await opening.value
+        await closingAgain.value
+        #expect(!session.isActive)
+        #expect(session.phase == .idle)
+        #expect(looks(demo) == before)
+        #expect(demo.light("demo-lampadaire")?.activeEffect == nil)
+    }
+
+    @Test func aModeTakingTheLampsPutsTheFireOutFirst() async throws {
+        let services = AppServices(environment: .preview())
+        let before = services.hue.lights(in: "demo-salon").map { Look($0) }
+        services.router.present(.fireplace)
+        await services.fireplace.begin()
+        await settle(services.fireplace)
+        #expect(services.hue.light("demo-lampadaire")?.activeEffect == .fire)
+
+        try await services.house.activateMode(.cinema)
+        #expect(!services.fireplace.isActive)
+        #expect(services.router.screen != .fireplace)
+        try await services.house.deactivateMode(.cinema)
+        // Le cinéma rend l'état d'après la cheminée, sans flammes.
+        #expect(services.hue.light("demo-lampadaire")?.activeEffect == nil)
+        #expect(services.hue.lights(in: "demo-salon").map { Look($0) } != before)
     }
 
     @Test func hueNotLinkedLeavesOnlyTheScreenFire() async {
@@ -237,6 +331,60 @@ private final class UnlinkedHue: HueService {
     func blink(_ lightId: Light.ID) async throws {}
     func snapshot(_ lightIds: [Light.ID]) -> LightSnapshot { LightSnapshot(takenAt: .now, states: []) }
     func restore(_ snapshot: LightSnapshot) async throws { Issue.record("restauration inattendue") }
+    func discoverBridges() async -> [BridgeCandidate] { [] }
+    func pair(host: String) async throws {}
+    func unpair() {}
+}
+
+/// Hue de démo dont on peut couper la connexion et retenir la restauration.
+@MainActor
+@Observable
+private final class GatedHue: HueService {
+    let base: DemoHueService
+    var connectionOverride: HueConnection?
+    @ObservationIgnored var holdsRestore = false
+    @ObservationIgnored private(set) var restoreStarted = false
+    @ObservationIgnored private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    init(_ base: DemoHueService) {
+        self.base = base
+    }
+
+    func releaseRestore() {
+        holdsRestore = false
+        waiters.forEach { $0.resume() }
+        waiters = []
+    }
+
+    var mode: ServiceMode { base.mode }
+    var health: ServiceHealth { base.health }
+    var connection: HueConnection { connectionOverride ?? base.connection }
+    var lights: [Light] { base.lights }
+    var rooms: [Room] { base.rooms }
+    var zones: [Zone] { base.zones }
+    var scenes: [HueScene] { base.scenes }
+    var lastError: String? { base.lastError }
+    var chargerPlugId: Light.ID? { base.chargerPlugId }
+
+    func start() async {}
+    func stop() {}
+    func setLight(_ id: Light.ID, _ patch: LightPatch) async throws { try await base.setLight(id, patch) }
+    func setRoom(_ id: Room.ID, _ patch: LightPatch) async throws { try await base.setRoom(id, patch) }
+    func allOff() async throws { try await base.allOff() }
+    func activateScene(_ id: HueScene.ID) async throws { try await base.activateScene(id) }
+    func playEffect(_ effect: LightEffect, on lightId: Light.ID) async throws { try await base.playEffect(effect, on: lightId) }
+    func stopEffect(on lightId: Light.ID) async throws { try await base.stopEffect(on: lightId) }
+    func blink(_ lightId: Light.ID) async throws {}
+    func snapshot(_ lightIds: [Light.ID]) -> LightSnapshot { base.snapshot(lightIds) }
+
+    func restore(_ snapshot: LightSnapshot) async throws {
+        restoreStarted = true
+        if holdsRestore {
+            await withCheckedContinuation { waiters.append($0) }
+        }
+        try await base.restore(snapshot)
+    }
+
     func discoverBridges() async -> [BridgeCandidate] { [] }
     func pair(host: String) async throws {}
     func unpair() {}
