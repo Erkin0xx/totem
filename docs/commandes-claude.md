@@ -10,7 +10,7 @@ Insérer une ligne avec seulement `action` et `params` (et éventuellement `sour
 | --- | --- | --- |
 | `action` | texte, `^[a-z]+\.[a-z]+$` | une action de la liste blanche |
 | `params` | objet JSON, `{}` par défaut | paramètres de l'action, rien d'autre |
-| `source` | `claude` (défaut), `ntfy` ou `totem` | laisser `claude` |
+| `source` | `claude` (défaut), `totem` ou `ntfy` (valeur héritée, plus utilisée) | laisser `claude` |
 | `status` | posé par la base puis par Totem | voir plus bas |
 | `result` | texte, écrit par Totem | phrase courte en français |
 

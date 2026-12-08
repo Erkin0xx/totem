@@ -72,6 +72,7 @@ create table if not exists public.presence_events (
 create index if not exists presence_events_created_idx on public.presence_events (created_at desc);
 ```
 
+- `commands.source = 'ntfy'` : valeur héritée de l'ancien canal de notification, gardée dans la contrainte mais plus utilisée.
 - Expiration à 10 min comparée à `created_at` (heure serveur) : tolérer un décalage avec l'horloge de l'iPad.
 - La liste blanche reste dans l'app ; la regex bloque seulement les actions mal formées.
 - Trigger `before insert` conseillé sur `commands` qui force `status = 'pending'` et `created_at = now()`.
@@ -125,4 +126,4 @@ grant execute on function public.record_presence(text, text, text) to anon;
 
 Jeton généré par `openssl rand -hex 32`, seule l'empreinte insérée à la main, rien de committé. Appel : `POST /rest/v1/rpc/record_presence`, en-tête `apikey: <publishable>`, corps JSON. Limites : jeton au porteur stocké dans le raccourci (synchronisé iCloud) ; ajouter un anti-rebond (même `kind` il y a moins de 60 s : ignoré) ; révocation en supprimant la ligne ; un jeton volé ne permet que de simuler arrivées et départs.
 
-- **Bouton ntfy « Éteindre »** : les en-têtes des boutons d'action ntfy transitent en clair par ntfy.sh et sont visibles de quiconque connaît le sujet : ne jamais y mettre de JWT ni de clé. Même mécanisme : RPC `request_all_off(p_token)` avec un jeton de scope `all_off`, appelée de préférence par un raccourci iPhone ouvert depuis la notification, pour qu'aucun secret ne passe par ntfy.
+- **Bouton « Éteindre » des lampes oubliées** : rien de ce qui passe par la notification ne porte de JWT ni de clé. Même mécanisme : RPC `request_all_off(p_token)` avec un jeton de scope `all_off`, appelée par le raccourci iPhone ouvert depuis la PWA, ou par la PWA elle-même avec un jeton gardé sur l'iPhone (décision 008).
