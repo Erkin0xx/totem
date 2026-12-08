@@ -124,7 +124,7 @@ struct HomeLayoutRulesTests {
     @Test func morningPutsWeatherAgendaAndDepartureFirst() {
         let office = plan(.morning)
         #expect(office.main == [.messages, .agenda, .lights])
-        #expect(Array(office.side.prefix(2)) == [.today, .waze])
+        #expect(Array(office.side.prefix(3)) == [.waze, .today, .trips])
         let dayOff = plan(.morning, off: true)
         #expect(dayOff.main == [.messages, .lights, .agenda])
         #expect(dayOff.side.first == .today)
@@ -343,7 +343,7 @@ struct HomeGridFitTests {
         var calls = 0
         let result = placement(hasWide: true) { _ in
             calls += 1
-            return HomeGridFit.Ideals(flow: [[100, 100, 100], [300, 300, 300], [300, 300, 300]], main: [[200]])
+            return HomeGridFit.Ideals(flow: [[200, 200, 200], [300, 300, 300], [300, 300, 300]], main: [[200]])
         }
         #expect(calls == 1)
         #expect(result.measured == [result.first[1]] + result.second)
@@ -355,7 +355,7 @@ struct HomeGridFitTests {
         // Mesurée à 884 pt, elle ne tiendrait plus que dans la colonne 2 de la rangée 2 : les largeurs changent
         // encore, la seconde mesure ne vaut pas. On garde la première, plus étroite.
         let result = placement(hasWide: false) { widths in
-            HomeGridFit.Ideals(flow: [[widths[0] > 800 ? 400 : 100, 100, 100]], main: [[100]])
+            HomeGridFit.Ideals(flow: [[widths[0] > 800 ? 400 : 200, 400, 400]], main: [[100]])
         }
         #expect(result.measured[0] < 400)
         #expect(Array(result.measured.dropFirst()) == [284, 284, 284])
@@ -372,12 +372,45 @@ struct HomeGridFitTests {
         let placed = 1 + result.main.columns.joined().count + result.flow.columns.joined().count
         #expect(placed == HomeGridFit.maxCards)
         #expect(result.flow.folded == [4])
-        // Sans lampes, une carte de plus coule.
+        // Sans lampes, une carte de plus pourrait couler, mais elle resterait seule dans sa colonne : repliée.
         let withoutLights = placement(hasWide: false) { _ in
             HomeGridFit.Ideals(flow: Array(repeating: half, count: 6), main: [[70], [nil]])
         }
-        #expect(withoutLights.flow.columns.joined().count == 5)
-        #expect(withoutLights.flow.folded == [5])
+        #expect(withoutLights.flow.columns.joined().count == 4)
+        #expect(withoutLights.flow.folded == [4, 5])
+    }
+
+    @Test func aHalfCardLeftAloneInItsColumnIsFoldedAndTheColumnGivesItsWidth() {
+        // Matin : deux demi-cartes dans la colonne étroite, le Soleil (130) seul dans la colonne 2 de la rangée 2.
+        // Étiré à 300, il serait vide aux trois cinquièmes : il est replié, la colonne principale prend la rangée.
+        let result = placement(hasWide: true) { _ in
+            HomeGridFit.Ideals(flow: [[140, 140, 140], [140, 140, 140], [130, 130, 130]], main: [[70], [nil]])
+        }
+        #expect(result.flow.folded == [2])
+        #expect(result.flow.columns[0].map(\.item) == [0, 1])
+        #expect(result.second == [884, 0, 0])
+        #expect(result.measured[1] == 884)
+    }
+
+    @Test func aLoneCardDatedTodayIsKeptAndAFullCardIsNotFolded() {
+        let ideals: [[CGFloat?]] = [[250, 250, 250], [260, 260, 260], [100, 100, 100]]
+        let plain = HomeGridFit.fitWithoutLoneHalfCards(ideals: ideals, heights: [300, 300, 300], spacing: 16)
+        #expect(plain.columns.map { $0.map(\.item) } == [[0], [1], []])
+        #expect(plain.folded == [2])
+        let dated = HomeGridFit.fitWithoutLoneHalfCards(ideals: ideals, priority: [false, false, true],
+                                                        heights: [300, 300, 300], spacing: 16)
+        #expect(dated.columns.map { $0.map(\.item) } == [[2], [0], [1]])
+        #expect(dated.folded.isEmpty)
+    }
+
+    @Test func theNextCardTakesThePlaceOfAFoldedLoneCard() {
+        let ideals: [[CGFloat?]] = [[100], [250], [120]]
+        let fit = HomeGridFit.fitWithoutLoneHalfCards(ideals: ideals, heights: [300], spacing: 16, limit: 1)
+        #expect(fit.columns[0].map(\.item) == [1])
+        #expect(fit.folded == [0, 2])
+        // Une carte souple n'est jamais repliée pour ce motif.
+        let flexible = HomeGridFit.fitWithoutLoneHalfCards(ideals: [[nil]], heights: [300], spacing: 16)
+        #expect(flexible.columns[0].map(\.item) == [0])
     }
 
     @Test func theLimitFoldsTheLastCardsButKeepsCardsDatedToday() {

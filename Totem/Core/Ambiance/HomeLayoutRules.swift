@@ -40,7 +40,8 @@ enum HomeCardSlot: String, CaseIterable, Sendable, Identifiable {
         case (.agenda, .morning): return off ? 2 : 1
         case (.agenda, _): return 2
 
-        case (.today, .morning): return 0
+        // Le matin d'un départ, Waze passe avant le Soleil.
+        case (.today, .morning): return leaves ? 1 : 0
         case (.today, _): return nil
 
         case (.music, .morning): return off ? 1 : 3
@@ -84,7 +85,7 @@ enum HomeCardSlot: String, CaseIterable, Sendable, Identifiable {
         case (.outings, .day), (.outings, .evening): return 3
         case (.outings, _): return nil
 
-        case (.waze, .morning): return leaves ? 1 : nil
+        case (.waze, .morning): return leaves ? 0 : nil
         case (.waze, .day): return off ? 6 : 5
         case (.waze, _): return nil
         }

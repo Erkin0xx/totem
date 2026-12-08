@@ -73,7 +73,8 @@ struct HomePage: View {
             .layoutValue(key: HomeSlotFlexible.self, value: slot.isFlexible)
     }
 
-    /// Carte datée du jour, placée avant les autres : anniversaire aujourd'hui, bacs à sortir, match en direct.
+    /// Carte datée du jour, placée avant les autres : anniversaire ou date importante aujourd'hui, bacs à sortir,
+    /// match en direct.
     private func isDatedToday(_ slot: HomeCardSlot, now: Date) -> Bool {
         let time = services.environment.time
         switch slot {
@@ -81,6 +82,8 @@ struct HomePage: View {
             return BinRules.reminder(services.settings.value.bins, now: now, time: time) != nil
         case .birthdays:
             return services.contacts.upcomingBirthdays.contains { time.isSameDay($0.date, now) }
+        case .importantDates:
+            return services.importantDates?.upcoming(now: now, withinDays: 0).contains { $0.daysUntil == 0 } ?? false
         case .sport:
             let data = services.sport.data
             if case .live = SportAgenda.homeContent(now: now, calendar: data.calendar, games: data.rugbyGames, time: time) {

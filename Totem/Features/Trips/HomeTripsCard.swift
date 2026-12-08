@@ -6,8 +6,9 @@ struct HomeTripsCard: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
 
-    /// Deux couples ligne et direction tiennent dans la colonne de droite de l'accueil.
-    private static let maxRows = 2
+    /// Couples ligne et direction : une liste de quatre lignes au plus (spécification, carte pleine). Avec deux
+    /// seulement, la carte resterait une demi-carte que le gabarit replie quand elle est seule dans sa colonne.
+    private static let maxRows = 4
 
     var body: some View {
         let transit = services.transit
