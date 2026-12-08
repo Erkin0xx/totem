@@ -35,8 +35,10 @@ struct CommandRulesTests {
         #expect(decision("mode.activate", ["mode": .string("invite")]) == .execute(.activateMode(.guest)))
     }
 
-    @Test(arguments: [
-        ("door.open", [String: JSONValue](), "Action non autorisée : door.open."),
+    /// Liste typée à part : Swift 6.4 ne déduit plus le type du tableau littéral dans `@Test(arguments:)`
+    /// en un temps raisonnable.
+    static let rejectionCases: [(String, [String: JSONValue], String)] = [
+        ("door.open", [:], "Action non autorisée : door.open."),
         ("music.previous", [:], "Action non autorisée : music.previous."),
         ("scene.activate", [:], "Paramètre manquant : scene."),
         ("scene.activate", ["scene": .string("Cinéma"), "color": .string("rouge")], "Paramètre inconnu : color."),
@@ -53,7 +55,9 @@ struct CommandRulesTests {
          "Paramètres contradictoires : brightness avec on à false."),
         ("all.off", ["room": .string("Salon")], "Paramètre inconnu : room."),
         ("mode.activate", ["mode": .string("fete")], "Paramètre invalide : mode (cinema, bonne-nuit ou invite)."),
-    ])
+    ]
+
+    @Test(arguments: rejectionCases)
     func rejections(action: String, params: [String: JSONValue], message: String) {
         #expect(decision(action, params) == .reject(message))
     }
