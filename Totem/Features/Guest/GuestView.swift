@@ -210,9 +210,9 @@ private struct GuestScenesRow: View {
     }
 
     private func activate(_ scene: HueScene) async {
-        activeId = scene.id
         do {
             try await services.hue.activateScene(scene.id)
+            activeId = scene.id
             feedback = nil
         } catch {
             feedback = "Ambiance non lancée"

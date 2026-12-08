@@ -141,6 +141,7 @@ private struct SportHeadlineCard: View {
 // MARK: Formule 1
 
 private struct F1Column: View {
+    @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     let sport: any SportService
     let now: Date
@@ -203,7 +204,11 @@ private struct F1Column: View {
             if data.calendar == nil {
                 Card {
                     switch sport.f1Status {
-                    case .failed(let message): ErrorNote(message: "F1 indisponible. \(message)")
+                    case .failed(let message):
+                        ErrorNote(message: "F1 indisponible. \(message)") {
+                            let sport = services.sport
+                            Task { await sport.wake() }
+                        }
                     default: Skeleton(height: 120)
                     }
                 }
@@ -270,6 +275,8 @@ private struct RugbyColumn: View {
                         Text("Matchs du Stade toulousain et de l'UBB : clé gratuite à saisir dans Réglages, Sport.")
                             .font(TotemFont.body)
                             .foregroundStyle(theme.colors.textMuted)
+                        Button("Ouvrir les Réglages") { services.router.presentSettings(.sport) }
+                            .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
                     }
                 }
             } else {
