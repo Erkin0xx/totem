@@ -16,6 +16,8 @@ struct HourForecast: Identifiable, Hashable, Sendable, Codable {
     var weatherCode: Int
     /// `is_day` d'Open-Meteo pour l'heure ; nil dans les anciennes données.
     var isDay: Bool?
+    /// Nébulosités basse, moyenne et haute, pour le ciel du soir ; nil dans les anciennes données.
+    var clouds: CloudLayers? = nil
 
     var id: Date { time }
 }
@@ -38,6 +40,8 @@ struct WeatherSnapshot: Hashable, Sendable, Codable {
     var hourly: [HourForecast]
     var daily: [DayForecast]
     var fetchedAt: Date
+    /// Ciel du prochain coucher de soleil, calculé sur toutes les heures reçues (pas seulement les 12 affichées).
+    var sunsetSky: SunsetSky? = nil
 }
 
 enum PollenKind: String, CaseIterable, Codable, Sendable {

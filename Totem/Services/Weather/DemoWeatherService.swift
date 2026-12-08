@@ -22,6 +22,9 @@ final class DemoWeatherService: WeatherService {
 
     @ObservationIgnored private var loop: Task<Void, Never>?
 
+    /// Quelques nuages hauts au-dessus d'un horizon dégagé : un coucher flamboyant à montrer en démo.
+    static let demoClouds = CloudLayers(low: 8, mid: 20, high: 45, visibilityMeters: 30_000)
+
     /// Recalcule chaque minute pour que la démo reste cohérente avec l'heure (pluie toujours dans 20 min).
     func start() async {
         guard loop == nil else { return }
@@ -56,7 +59,7 @@ final class DemoWeatherService: WeatherService {
             let isDay = (8..<18).contains(Int(wallHour))
             return HourForecast(time: start, temperatureC: temperature,
                                 precipitationProbability: index < 8 ? 10 : 40,
-                                weatherCode: index < 8 ? 2 : 61, isDay: isDay)
+                                weatherCode: index < 8 ? 2 : 61, isDay: isDay, clouds: Self.demoClouds)
         }
         let table: [(Double, Double, Int, Int?)] = [
             (5, 11, 2, 10), (6, 12, 61, 70), (4, 10, 3, 30), (2, 9, 0, 0), (3, 10, 1, 5), (4, 13, 80, 45), (6, 14, 2, 15),
@@ -68,7 +71,13 @@ final class DemoWeatherService: WeatherService {
                                sunrise: time.date(on: day, at: WallClock(hour: 8, minute: 14)),
                                sunset: time.date(on: day, at: WallClock(hour: 17, minute: 21)))
         }
-        snapshot = WeatherSnapshot(current: current, hourly: hourly, daily: daily, fetchedAt: now)
+        // Nébulosités sur deux jours : le ciel du soir se calcule aussi le matin, quand le coucher est loin.
+        let cloudHours = (0..<48).map { index in
+            HourForecast(time: time.startOfDay(now).addingTimeInterval(Double(index) * 3600), temperatureC: 8,
+                         weatherCode: 2, clouds: Self.demoClouds)
+        }
+        snapshot = WeatherSnapshot(current: current, hourly: hourly, daily: daily, fetchedAt: now,
+                                   sunsetSky: SunsetSkyRules.outlook(hours: cloudHours, days: daily, now: now, time: time))
         airQuality = AirQuality(europeanAqi: 32, pollens: [
             PollenLevel(kind: .alder, value: 22), PollenLevel(kind: .grass, value: 3), PollenLevel(kind: .birch, value: 0),
             PollenLevel(kind: .olive, value: 0), PollenLevel(kind: .mugwort, value: 0), PollenLevel(kind: .ragweed, value: 0),
