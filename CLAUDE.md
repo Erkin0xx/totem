@@ -51,3 +51,4 @@ Lister les simulateurs disponibles avec `xcrun simctl list devices available`. S
 - Tenir `docs/PLAN.md` à jour : lots faits, en cours, bloqués.
 - Toute décision d'architecture notable va dans `docs/decisions/NNN-titre.md`.
 - Pour tout travail qui touche plusieurs domaines, déléguer à des sous-agents (un par lot, chacun dans son worktree), puis faire relire chaque lot par un sous-agent de revue distinct avant de fusionner dans `dev`.
+- Décisions du 8 décembre à intégrer : lire `docs/A-INTEGRER-2026-12-08.md` en début de session tant qu'il existe.

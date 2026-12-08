@@ -44,7 +44,7 @@ Organisation du code, à affiner dans le plan :
 - `Core/` : modèles, erreurs, journalisation, horloge injectable, règles métier pures (testables sans réseau).
 - `Services/` : un service par source (Hue, Musique, Météo, Agenda, Contacts, Supabase, Énergie, Notifications, Présence, Alimentation, Jours fériés). Chaque service expose un protocole et une implémentation de démonstration (données factices) pour le simulateur et pour travailler sans matériel.
 - `Automations/` : moteur des automatisations horaires (lumière du matin, poubelles, luminosité, batterie, écran en absence).
-- `Features/` : un dossier par page ou écran (Accueil, Plan, Musique, Recettes, Météo, Veille, BonneNuit, Invité, Réglages, Cuisine).
+- `Features/` : un dossier par page ou écran (Accueil, Plan, Musique, Recettes, Météo, BonneNuit, Invité, Réglages, Cuisine).
 - `DesignSystem/` : thèmes, jetons de couleur, typographie, composants partagés.
 - `Tests/` : tests unitaires des règles et des mappings.
 
@@ -65,9 +65,9 @@ Six pages côte à côte, balayage horizontal façon CarPlay, l'accueil en premi
 | 5. Météo | Heure par heure, 7 jours, pluie dans l'heure, qualité de l'air et pollens, lever et coucher du soleil | V1 |
 | 6. Sport | F1 et rugby | V2, ne pas construire |
 
-Toujours visibles sur chaque page : un engrenage (Réglages) et l'accès au profil (bouton QR code du Wi-Fi).
+Toujours visibles sur chaque page : un engrenage (Réglages) et un bouton Wi-Fi. En mode Erki, aucun QR code n'est affiché en permanence : le bouton Wi-Fi ouvre le QR code dans une fenêtre surgissante.
 
-Écrans dédiés en V1 : Veille, Bonne nuit, Invité, Mode cuisine, Réglages, QR code du Wi-Fi.
+Écrans dédiés en V1 : Bonne nuit, Invité, Mode cuisine, Réglages, fenêtre QR code du Wi-Fi.
 
 ## 5. Fonctionnalités V1
 
@@ -102,8 +102,8 @@ Chaque bloc donne le comportement attendu et les critères d'acceptation. Les co
 - Mention « Weather data by Open-Meteo.com » visible sur la page Météo.
 - Rafraîchissement : 15 min pour les prévisions, 5 min pour la pluie dans l'heure, cache local pour afficher la dernière valeur hors ligne avec son heure.
 - Coordonnées de l'appartement saisies dans les Réglages (quartier Hippodrome, Toulouse, par défaut).
-- Pluie dans l'heure : bandeau « pluie dans 20 min » quand `minutely_15` annonce de la pluie dans l'heure.
-- Lever et coucher du soleil : depuis `daily` d'Open-Meteo, aussi utilisés par les automatisations.
+- Pluie dans l'heure : icône de pluie et heure de début sur l'accueil, seulement quand `minutely_15` annonce de la pluie dans l'heure. Pas de phrase.
+- Lever et coucher du soleil : depuis `daily` d'Open-Meteo, affichés en petit schéma (arc du soleil, voir section 8), aussi utilisés par les automatisations.
 - Bac à sortir : règle fixe réglable, par défaut mardi bac vert, jeudi bac jaune ; rappel affiché la veille à partir de 18 h, bouton « fait ».
 
 ### 5.4 Agenda, contacts et statut du jour
@@ -134,6 +134,7 @@ Moteur unique, piloté par une horloge injectable (testable), qui évalue les r�
 - Au départ : tout s'éteint, musique en pause, écran éteint ; si des lampes restent allumées malgré tout, notification « Lampes oubliées » avec un bouton d'action « Éteindre » (ntfy, voir 5.10).
 - Pense-bête au départ le matin : notification avec ce qu'il ne faut pas oublier (parapluie si pluie prévue, éléments notés pour le jour).
 - Livrer dans `docs/raccourcis.md` la recette pas à pas des raccourcis iPhone à créer.
+- Installation des raccourcis depuis Totem : section « Raccourcis iPhone » dans les Réglages, qui liste chaque raccourci (présence, et plus tard réveils, mot, courses) avec son QR code et un bouton « Envoyer sur l'iPhone » (notification de la PWA Totem dont le lien ouvre l'import dans Raccourcis). Les liens sont des liens de partage iCloud des raccourcis, saisis une fois dans les Réglages. Piste à tester pour s'en passer : générer les fichiers `.shortcut` depuis le dépôt et les signer sur le Mac avec `shortcuts sign --mode anyone`, puis les servir par un lien. Les valeurs propres à Erki (URL et clé Supabase, jeton de raccourci) passent par les questions d'import du raccourci, jamais en dur dans le dépôt.
 
 ### 5.7 Énergie (Linky)
 
@@ -166,15 +167,15 @@ Moteur unique, piloté par une horloge injectable (testable), qui évalue les r�
 
 ### 5.11 Écrans dédiés
 
-- Veille : horloge géante, fond calme, prochain rendez-vous, météo ; un toucher ouvre l'accueil. S'affiche après N minutes sans interaction (réglable).
+- Pas d'écran de veille : l'accueil reste affiché en permanence et sert de vue de repos, heure en haut à gauche (mise en page Pont · Accueil). Après N minutes sans interaction (réglable), l'app revient seule sur l'accueil ; seule la luminosité change (selon l'heure et en absence).
 - Bonne nuit : routine en étapes (fondu des lumières, chevet, musique en pause, écran sombre) et résumé du lendemain (agenda, météo, bac).
-- Invité : QR code du Wi-Fi, 2 scènes, lecteur simplifié, infos pratiques ; masque agenda, messages et énergie ; sortie par code à 4 chiffres.
-- QR code du Wi-Fi : depuis le profil, en un toucher, plein écran. Format `WIFI:T:WPA;S:<ssid>;P:<mot de passe>;;`, généré par Core Image, mot de passe dans le trousseau.
+- Mode invité : deux profils, Erki et Invité. Le mode invité s'active depuis les Réglages du profil Erki et se désactive depuis les Réglages du profil Invité, avec un code à 4 chiffres (choisi par Erki, gardé dans le trousseau). En mode invité : QR code du Wi-Fi visible à l'écran, 2 scènes, lecteur simplifié, infos pratiques ; agenda, messages, énergie, statut du jour, santé et épargne masqués ; Réglages réduits à la sortie du mode invité. Le mode invité survit à un redémarrage de l'app.
+- QR code du Wi-Fi : en mode Erki, bouton Wi-Fi qui ouvre le QR code dans une fenêtre surgissante (fermée d'un toucher à côté). Format `WIFI:T:WPA;S:<ssid>;P:<mot de passe>;;`, généré par Core Image, mot de passe dans le trousseau.
 
 ### 5.12 Réglages et styles
 
-- Engrenage sur chaque page. Sections : Pont Hue, Pièces et scènes, Musique (nom du Mac, playlists favorites), Météo (coordonnées), Agenda (calendriers), Poubelles, Automatisations, Présence, Énergie (jeton, PRM, prix du kWh), Supabase (URL, clé publishable, connexion), ntfy (sujet), Wi-Fi invités, Destinations Waze, Style, Démo, État des services, Signature (date d'expiration du profil, lue dans `embedded.mobileprovision`, bandeau d'alerte à J-2).
-- Style : liste des styles réalisés avec aperçu, changement immédiat, choix gardé sur l'iPad. Un seul style en V1 : « Maison », thème noir (voir section 8). Le système de thèmes doit permettre d'ajouter d'autres styles sans toucher aux écrans.
+- Engrenage sur chaque page. Sections : Pont Hue, Pièces et scènes, Musique (nom du Mac, playlists favorites), Météo (coordonnées), Agenda (calendriers), Poubelles, Automatisations, Présence, Énergie (jeton, PRM, prix du kWh), Supabase (URL, clé publishable, connexion), ntfy (sujet), Raccourcis iPhone (liens d'installation), Wi-Fi invités, Mode invité (activation, code à 4 chiffres), Destinations Waze, Style, Démo, État des services, Signature (date d'expiration du profil, lue dans `embedded.mobileprovision`, bandeau d'alerte à J-2).
+- Style : liste des styles réalisés avec aperçu, changement immédiat, choix gardé sur l'iPad. Un seul style en V1 : « liquid glass noir » (voir section 8). Le système de thèmes porte couleurs, typographie et mise en page, pour que chaque style futur ait sa propre disposition.
 
 ## 6. V1 bis : le chat
 
@@ -187,17 +188,35 @@ Moteur unique, piloté par une horloge injectable (testable), qui évalue les r�
 
 Ne pas construire, mais ne rien fermer qui les empêcherait :
 
-- V2 : accueil qui change selon le moment ; page Sport (F1 via Jolpica et agenda, rugby Stade Toulousain et UBB via API-Sports) ; métro Tisséo, vélos, carte du trafic (MapKit), radar de pluie (RainViewer), météo de destination ; pas et calories (HealthKit, Yazio), calories des recettes, idées repas, recettes favorites ; courses partagées, mot depuis son téléphone, dates importantes ; compteur RTT et CP, ponts à poser, état des sites ; Totem sur la télé, ambiance cheminée ; socle HomeKit ; abonnements, échéances, épargne, vacances scolaires ; rapports, mails importants, ciel du soir, sorties du week-end.
+- V2 : réveils de demain (bouton sur Totem qui choisit les alarmes prédéfinies de l'iPhone, appliquées par un raccourci) ; accueil qui change selon le moment ; page Sport (F1 via Jolpica et agenda, rugby Stade Toulousain et UBB via API-Sports) ; métro Tisséo, vélos, carte du trafic (MapKit), radar de pluie (RainViewer), météo de destination ; pas et calories (HealthKit, Yazio), calories des recettes, idées repas, recettes favorites ; courses partagées, mot depuis son téléphone, dates importantes ; compteur RTT et CP, ponts à poser, état des sites ; Totem sur la télé, ambiance cheminée ; socle HomeKit ; abonnements, échéances, épargne, vacances scolaires ; rapports, mails importants, ciel du soir, sorties du week-end.
 - Backlog : Mercedes, absence prolongée, écran réveillé par la caméra, mini-Totem, Shazam, fond qui vit, cadre photo, lumière accordée à la musique, lampe de départ, signal de déploiement, température intérieure, annonces Jinka, encart Batteries.
 - Abandonnés : réveil lumineux, concentration, résumé du matin, mode visio, suivi de colis.
 
 ## 8. Design
 
-- Base : direction « 01 Maison claire » de la planche de maquettes, déclinée en thème noir. Référence visuelle : `reference/web-spec/docs/maquettes/01-maison-claire.png` et `.html`, et la planche https://claude.ai/artifact/TEg2fSCNeKbSq5Gtam7U6T.
-- Jetons du thème noir, repris de `reference/web-spec/src/app/globals.css` (`maison-sombre`) : fond `#000000`, surfaces `#1c1c1e`, `#2c2c2e`, `#3a3a3c`, texte `#ffffff`, texte secondaire `#a1a1a8`, accent `#0a84ff`, positif `#30d158`, alerte `#ff9f0a`, danger `#ff453a`, tuile allumée `#2c2c2e`, tuile éteinte `#141416`.
+- Base V1 : « liquid glass noir ». Mise en page et textures de l'accueil « Pont » (maquette Pont · Accueil, page « V1 · Base » de la planche https://claude.ai/artifact/TEg2fSCNeKbSq5Gtam7U6T) : barre de navigation verticale en verre, grandes cartes arrondies en verre dépoli, reflet clair en haut des cartes, ombres douces, halos lumineux. Les couleurs de Pont (rose, violet) ne sont PAS reprises : palette noire et neutre pour ce thème de base.
+- Textures : panneaux en verre dépoli sombre et neutre (flou d'arrière-plan fort, légère saturation, bordure blanche à environ 14 % d'opacité, liseré clair en haut, ombre portée large et douce), boutons secondaires en verre plus clair, bouton principal blanc plein. Fond noir avec une texture sombre discrète derrière le verre, pour que le flou ait quelque chose à flouter.
+- Couleur : le seul vrai relief coloré vient des données (couleur réelle des lampes Hue en pastilles lumineuses, pochette de l'album). Pas d'accent de marque.
+- Verre dépoli sur l'A10 : matériaux SwiftUI (`.ultraThinMaterial` et voisins) sur fond statique, jamais animés ni empilés en couches ; prévoir un repli en aplat translucide si le rendu rame.
+- Écrans dédiés : reprendre la mise en page des maquettes Bonne nuit, Invité, Énergie, Courses et Placer les lampes (page « V1 · Base »), restylées en liquid glass noir.
+- Jetons de base, repris de `reference/web-spec/src/app/globals.css` (`maison-sombre`) : fond `#000000`, surfaces `#1c1c1e`, `#2c2c2e`, `#3a3a3c`, texte `#ffffff`, texte secondaire `#a1a1a8`, positif `#30d158`, alerte `#ff9f0a`, danger `#ff453a`.
 - Typographie système (SF Pro), chiffres tabulaires pour l'heure et les mesures.
-- Lisible à 2 m : heure et valeurs clés en très grand, cibles tactiles d'au moins 60 pt.
-- Contraste AA minimum.
+- Lisible à 2 m : heure et valeurs clés en très grand, cibles tactiles d'au moins 60 pt. Contraste AA minimum, y compris sur le verre.
+
+### Peu de texte, des pictos
+
+Règle valable pour tous les styles : l'écran se lit d'un coup d'oeil, sans phrases. Une icône et un chiffre plutôt qu'une ligne de texte.
+
+- Météo : température actuelle, maximum et minimum du jour. Pas de vent, pas d'humidité, pas de description en toutes lettres.
+- Lever et coucher du soleil : un petit schéma (arc du soleil avec sa position actuelle et les deux heures aux extrémités), pas deux lignes de texte.
+- Pluie : une icône et l'heure (par exemple goutte et « 14 h 20 »), seulement quand il va pleuvoir.
+- Même logique ailleurs : bac à sortir en pictogramme coloré, statut du jour en pastille, état des lampes par la couleur des tuiles.
+
+### Styles suivants
+
+- Styles retenus pour plus tard (page « Styles retenus » de la planche) : 01 Maison claire, 06 Suisse, 08 Blueprint noir et blanc, 10 Ma, 12 Instrument, 14 Neumorphe, 21 Riso, 23 Topo (son style visuel seulement), 28 Suisse nuit, 29 Papier calque, 30 Instrument clair, 32 Céramique.
+- Chaque style aura sa propre palette et sa propre mise en page, définies un par un après la V1. La palette noire et neutre ne vaut que pour le thème de base. Le système de thèmes doit donc porter couleurs, typographie ET mise en page : chaque page passe par un point d'entrée par thème (par exemple une vue de mise en page choisie selon le thème actif) qui reçoit les mêmes données. Les services et modèles ne savent rien du thème.
+- En V1, un seul thème est implémenté ; l'architecture doit seulement rendre l'ajout des suivants possible sans toucher aux services.
 
 ## 9. Données
 
@@ -237,7 +256,7 @@ Tables V1 : `recipes`, `shopping_items`, `messages`, `commands`, `presence_event
 4. Météo et agenda : Open-Meteo, page Météo, EventKit, statut du jour, jours fériés, anniversaires, poubelles.
 5. Automatisations : moteur, lumière du matin, luminosité, batterie et prise Hue.
 6. Supabase : connexion, recettes, mode cuisine, minuteurs, courses, commandes de Claude, présence.
-7. ntfy, écrans Veille, Bonne nuit, Invité, QR code.
+7. ntfy, écrans Bonne nuit, Invité, QR code.
 8. Énergie Linky.
 9. Signature (date d'expiration), GitHub Actions, source SideStore.
 
