@@ -109,7 +109,7 @@ struct HomeLayoutRulesTests {
     @Test func daytimeKeepsTheFirstVersionOrderWithTheSkyLast() {
         let day = plan(.day)
         #expect(day.main == [.messages, .lights, .agenda])
-        #expect(day.side == [.music, .bins, .birthdays, .energy, .waze, .trips, .sunsetSky])
+        #expect(day.side == [.music, .bins, .sport, .birthdays, .energy, .waze, .trips, .sunsetSky])
         #expect(!plan(.day, off: true).side.contains(.trips))
         #expect(!plan(.evening).side.contains(.trips))
         #expect(plan(.day, off: true).side.last == .sunsetSky)

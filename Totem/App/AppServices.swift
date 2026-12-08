@@ -24,6 +24,7 @@ final class AppServices {
     private(set) var signing: any SigningService
     private(set) var transit: any TransitService
     private(set) var travelTimes: any TravelTimeService
+    private(set) var sport: any SportService
 
     @ObservationIgnored private(set) var house: HouseController!
     @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
@@ -59,6 +60,7 @@ final class AppServices {
         signing = SigningServiceFactory.make(mode: mode(.signing), environment: environment, settings: settings)
         transit = TransitServiceFactory.make(mode: mode(.trips), environment: environment, settings: settings)
         travelTimes = TravelTimeServiceFactory.make(mode: mode(.trips), environment: environment)
+        sport = SportServiceFactory.make(mode: mode(.sport), environment: environment, settings: settings)
 
         house = HouseController(services: self)
         kitchenTimers = KitchenTimerCenter(services: self)
@@ -85,6 +87,7 @@ final class AppServices {
         case .device: DeviceServiceFactory.isLiveAvailable
         case .signing: SigningServiceFactory.isLiveAvailable
         case .trips: TransitServiceFactory.isLiveAvailable
+        case .sport: SportServiceFactory.isLiveAvailable
         }
     }
 
@@ -160,6 +163,10 @@ final class AppServices {
             // Sans minuterie propre : la page Trajets et la carte d'accueil relancent l'appel.
             transit = TransitServiceFactory.make(mode: mode, environment: environment, settings: settings)
             travelTimes = TravelTimeServiceFactory.make(mode: mode, environment: environment)
+        case .sport:
+            sport.stop()
+            sport = SportServiceFactory.make(mode: mode, environment: environment, settings: settings)
+            if isStarted { startSport() }
         }
     }
 
@@ -185,6 +192,7 @@ final class AppServices {
         await calendar.start()
         await contacts.refresh()
         energy.start()
+        startSport()
         await startSupabase()
         kitchenTimers.start()
         let automations = AutomationEngine(services: self)
@@ -207,6 +215,10 @@ final class AppServices {
         await weather.refresh(force: false)
         await calendar.refresh()
         // Les services Supabase relisent eux-mêmes leurs tables au retour au premier plan.
+    }
+
+    private func startSport() {
+        sport.start { [weak self] in self?.sportAttention ?? .none }
     }
 
     private func startSupabase() async {

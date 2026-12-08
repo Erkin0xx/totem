@@ -1,7 +1,7 @@
 import Foundation
 
 enum ServiceDomain: String, CaseIterable, Codable, Sendable, Identifiable {
-    case hue, music, airplay, weather, calendar, contacts, holidays, supabase, energy, notifications, device, signing, trips
+    case hue, music, airplay, weather, calendar, contacts, holidays, supabase, energy, notifications, device, signing, trips, sport
 
     var id: String { rawValue }
 
@@ -20,6 +20,7 @@ enum ServiceDomain: String, CaseIterable, Codable, Sendable, Identifiable {
         case .device: "Appareil"
         case .signing: "Signature"
         case .trips: "Trajets"
+        case .sport: "Sport"
         }
     }
 }
