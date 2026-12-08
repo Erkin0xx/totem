@@ -8,6 +8,8 @@ protocol OutingsService: TotemService {
     /// Week-end auquel `events` se rapporte.
     var window: WeekendWindow? { get }
     var status: FetchStatus { get }
+    /// Dernière lecture réussie de `events`.
+    var updatedAt: Date? { get }
 
     /// Relit l'agenda si le cache date d'un autre jour ou d'un autre week-end ; sinon ne fait rien.
     func refreshIfNeeded() async
@@ -22,6 +24,7 @@ final class DemoOutingsService: OutingsService {
     let status = FetchStatus.loaded
     private(set) var events: [OutingEvent] = []
     private(set) var window: WeekendWindow?
+    private(set) var updatedAt: Date?
     private let clock: any AppClock
     private let time: TimeContext
 
@@ -37,6 +40,7 @@ final class DemoOutingsService: OutingsService {
     }
 
     private func build() {
+        updatedAt = clock.now
         let window = OutingRules.window(now: clock.now, time: time)
         self.window = window
         events = Self.make(window: window, time: time)
@@ -93,6 +97,11 @@ final class LiveOutingsService: OutingsService {
     private(set) var window: WeekendWindow?
 
     @ObservationIgnored private var cache: OutingCache
+
+    var updatedAt: Date? {
+        guard let window, cache.windowKey == window.key else { return nil }
+        return cache.fetchedAt
+    }
     @ObservationIgnored private var isFetching = false
     private let transport: any HTTPTransport
     private let clock: any AppClock

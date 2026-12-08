@@ -5,7 +5,7 @@ import Testing
 private final class FixtureToken {}
 
 /// Vraie réponse de l'API (8 décembre 2026) : événements de Toulouse du week-end du 11 au 13 décembre,
-/// requête de `OutingAPI` limitée à 60 lignes.
+/// requête de `OutingAPI` limitée à 60 lignes. Tableau JSON nu, comme le renvoie `/exports/json`.
 enum OutingFixtures {
     static func weekend() throws -> Data {
         let url = try #require(Bundle(for: FixtureToken.self).url(forResource: "openagenda-toulouse-weekend", withExtension: "json"))
@@ -76,8 +76,10 @@ struct OutingWindowTests {
         #expect(filter.contains("location_city=\"Toulouse\""))
         #expect(filter.contains("lastdate_end >= \"2026-12-11T17:00:00Z\""))
         #expect(filter.contains("firstdate_begin <= \"2026-12-13T23:00:00Z\""))
-        #expect(items.first { $0.name == "limit" }?.value == "100")
+        #expect(items.first { $0.name == "limit" }?.value == "400")
         #expect(url.host == "public.opendatasoft.com")
+        // `/records` plafonne à 100 lignes : les grandes salles d'un week-end chargé passaient à la trappe.
+        #expect(url.path.hasSuffix("/exports/json"))
     }
 }
 
@@ -118,6 +120,13 @@ struct OutingParsingTests {
         #expect(events[0].isOnline)
         #expect(events[0].keywords == ["jazz"])
         #expect(events[1].sessions == [OutingSession(start: iso("2026-12-12T09:00:00Z"), end: iso("2026-12-12T11:00:00Z"))])
+    }
+
+    @Test func bothExportAndRecordsShapesAreRead() throws {
+        let record = #"{"uid": "7", "title_fr": "Bal", "firstdate_begin": "2026-12-12T19:00:00+00:00", "lastdate_end": "2026-12-12T22:00:00+00:00"}"#
+        #expect(try OutingRules.parse(Data("[\(record)]".utf8)).map(\.id) == ["7"])
+        #expect(try OutingRules.parse(Data(#"{"total_count": 1, "results": [\#(record)]}"#.utf8)).map(\.id) == ["7"])
+        #expect(throws: (any Error).self) { try OutingRules.parse(Data(#"{"error": "quota"}"#.utf8)) }
     }
 
     @Test func cacheKeepsOnlyWeekendSessions() throws {
@@ -272,6 +281,10 @@ struct LiveOutingsServiceTests {
         clock.set(iso("2026-12-10T09:00:00+01:00"))
         await restarted.refreshIfNeeded()
         #expect(transport.callCount == 2)
+        #expect(restarted.updatedAt == iso("2026-12-10T09:00:00+01:00"))
+        #expect(OutingFormat.attribution(updatedAt: restarted.updatedAt, time: time)
+                == "Source : OpenAgenda, Licence Ouverte, mise à jour le 10 décembre à 9:00")
+        #expect(OutingFormat.attribution(updatedAt: nil, time: time) == "Source : OpenAgenda, Licence Ouverte")
     }
 
     @Test func newWeekendDropsTheOldOne() async throws {

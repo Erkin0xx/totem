@@ -4,10 +4,12 @@ import Foundation
 /// Le jeu « Agenda des manifestations culturelles » de Toulouse Métropole n'est plus mis à jour depuis
 /// le 31 décembre 2025 (décision 017).
 enum OutingAPI {
-    static let recordsURL = URL(string: "https://public.opendatasoft.com/api/explore/v2.1/catalog/datasets/evenements-publics-openagenda/records")!
+    /// Export plutôt que `/records` : celui-ci plafonne à 100 lignes par page, et un week-end chargé en compte
+    /// davantage (122 le 11 décembre 2026). Un seul appel, comme avant.
+    static let exportURL = URL(string: "https://public.opendatasoft.com/api/explore/v2.1/catalog/datasets/evenements-publics-openagenda/exports/json")!
     static let city = "Toulouse"
-    /// Plafond de l'API par page.
-    static let limit = 100
+    /// Garde-fou de taille : la réponse reste sous le mégaoctet avec les champs choisis.
+    static let limit = 400
     static let fields = [
         "uid", "title_fr", "description_fr", "conditions_fr", "keywords_fr", "daterange_fr", "firstdate_begin",
         "lastdate_end", "timings", "location_name", "location_city", "status", "attendancemode", "canonicalurl",
@@ -15,14 +17,14 @@ enum OutingAPI {
     ]
 
     /// Événements de Toulouse qui touchent le week-end. Les plus récemment commencés d'abord : les séances
-    /// uniques passent avant les longues expositions si le week-end dépasse la page.
+    /// uniques passent avant les longues expositions si le week-end dépasse la limite.
     static func request(window: WeekendWindow) -> URLRequest {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
         formatter.timeZone = TimeZone(identifier: "UTC")
         let start = formatter.string(from: window.start)
         let end = formatter.string(from: window.end)
-        var components = URLComponents(url: recordsURL, resolvingAgainstBaseURL: false)!
+        var components = URLComponents(url: exportURL, resolvingAgainstBaseURL: false)!
         components.queryItems = [
             URLQueryItem(name: "where", value: "location_city=\"\(city)\" and lastdate_end >= \"\(start)\" and firstdate_begin <= \"\(end)\""),
             URLQueryItem(name: "order_by", value: "firstdate_begin desc"),
@@ -177,8 +179,13 @@ enum OutingRules {
         .sorted { $0.start < $1.start }
     }
 
+    /// Tableau nu de `/exports/json`, ou objet `{"results": [...]}` de `/records`.
     static func parse(_ data: Data) throws -> [OutingEvent] {
-        try JSONDecoder().decode(Response.self, from: data).results
+        let decoder = JSONDecoder()
+        if let records = try? decoder.decode([LossyRecord].self, from: data) {
+            return records.compactMap(\.event)
+        }
+        return try decoder.decode(Response.self, from: data).results
     }
 
     /// Garde les seules séances du week-end : une exposition de trois mois pèse alors quelques lignes.
@@ -314,6 +321,14 @@ enum OutingRules {
 
 /// Textes des sorties.
 enum OutingFormat {
+    /// Mention obligatoire de la Licence Ouverte, avec la date de la dernière lecture.
+    static func attribution(updatedAt: Date?, time: TimeContext) -> String {
+        let source = "Source : OpenAgenda, Licence Ouverte"
+        guard let updatedAt else { return source }
+        let format = FrenchFormat(time: time)
+        return "\(source), mise à jour le \(format.dayMonth(updatedAt)) à \(format.clock(updatedAt))"
+    }
+
     /// « Du vendredi 11 au dimanche 13 décembre ».
     static func window(_ window: WeekendWindow, time: TimeContext) -> String {
         let format = FrenchFormat(time: time)

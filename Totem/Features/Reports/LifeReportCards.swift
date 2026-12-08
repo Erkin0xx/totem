@@ -299,7 +299,7 @@ private struct OutingsCard: View {
                             }
                         }
                     }
-                    footer(service.status)
+                    footer(service.status, updatedAt: service.updatedAt)
                 }
             }
         }
@@ -322,9 +322,9 @@ private struct OutingsCard: View {
         }
     }
 
-    private func footer(_ status: FetchStatus) -> some View {
-        var text = "Source : OpenAgenda, Licence Ouverte"
-        if case .stale(let message) = status { text += ". Données de la veille : \(message)" }
+    private func footer(_ status: FetchStatus, updatedAt: Date?) -> some View {
+        var text = OutingFormat.attribution(updatedAt: updatedAt, time: services.environment.time)
+        if case .stale(let message) = status { text += ". \(message)" }
         return Text(text)
             .font(TotemFont.caption)
             .foregroundStyle(theme.colors.textMuted)
@@ -390,15 +390,18 @@ private struct OutingsRefresher: ViewModifier {
     let page: Page
 
     func body(content: Content) -> some View {
-        content
-            .task { await refresh() }
-            // Les pages du défilement restent chargées : `task` ne revient pas à chaque arrivée.
-            .onChange(of: services.router.page) { _, current in
-                if current == page { Task { await refresh() } }
-            }
-            .onChange(of: services.router.screen) { _, screen in
-                if screen == nil { Task { await refresh() } }
-            }
+        // La clé du jour relance la lecture après minuit : l'iPad mural ne quitte jamais la page.
+        TimelineView(.periodic(from: .now, by: 900)) { context in
+            content
+                .task(id: HouseLogRules.dayKey(context.date, time: services.environment.time)) { await refresh() }
+        }
+        // Les pages du défilement restent chargées : `task` ne revient pas à chaque arrivée.
+        .onChange(of: services.router.page) { _, current in
+            if current == page { Task { await refresh() } }
+        }
+        .onChange(of: services.router.screen) { _, screen in
+            if screen == nil { Task { await refresh() } }
+        }
     }
 
     private func refresh() async {
