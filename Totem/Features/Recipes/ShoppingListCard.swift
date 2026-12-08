@@ -179,7 +179,7 @@ private struct ShoppingRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel([item.label, item.quantity].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([item.label, detail].compactMap { $0 }.joined(separator: ", "))
             .accessibilityValue(item.checked ? "Coché" : "À acheter")
             .accessibilityHint("Toucher deux fois pour cocher ou décocher")
             Button {
@@ -204,7 +204,6 @@ private struct ShoppingRow: View {
     }
 
     private var detail: String? {
-        let parts = [item.quantity, recipeTitle].compactMap { $0?.nonEmptyTrimmed }
-        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+        SharingRules.shoppingDetail(item, recipeTitle: recipeTitle)
     }
 }

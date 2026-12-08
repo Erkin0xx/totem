@@ -408,6 +408,34 @@ final class LiveCommandsService: CommandsService, SupabaseSyncing {
         }
     }
 
+    func requestFromClaude(action: String, params: [String: JSONValue]) async throws -> RemoteCommand.ID {
+        let client = try signedInClient(backend)
+        let payload = ClaudeRequestInsert(action: action, params: params)
+        let data = try await request {
+            try await client.from("commands").insert([payload], returning: .representation).execute().data
+        }
+        guard let command = try SupabaseRowDecoding.decodeList(CommandRow.self, from: data, table: "commands").first?.model else {
+            throw SupabaseServiceError.failure("Demande à Claude non enregistrée.")
+        }
+        receive(command)
+        return command.id
+    }
+
+    func fetchCommand(_ id: RemoteCommand.ID) async -> RemoteCommand? {
+        guard let client = try? signedInClient(backend) else { return recentCommands.first { $0.id == id } }
+        do {
+            let data = try await client.from("commands").select().eq("id", value: id.uuidString).limit(1).execute().data
+            guard let command = try SupabaseRowDecoding.decodeList(CommandRow.self, from: data, table: "commands").first?.model else {
+                return nil
+            }
+            receive(command)
+            return command
+        } catch {
+            Log.commands.error("Lecture d'une demande à Claude en échec : \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
     private func receive(_ command: RemoteCommand) {
         recentCommands.removeAll { $0.id == command.id }
         recentCommands = Array(newestFirst(recentCommands + [command], by: \.createdAt).prefix(20))

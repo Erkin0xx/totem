@@ -125,9 +125,11 @@ struct ShoppingItemRow: Codable, Hashable, Sendable {
     var recipeId: UUID?
     var checked: Bool
     var createdAt: Date
+    /// Colonne ajoutée par 0003_partage.sql : absente avant la migration, lue comme nil.
+    var author: String?
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, label, quantity, checked
+        case id, label, quantity, checked, author
         case recipeId = "recipe_id"
         case createdAt = "created_at"
     }
@@ -139,6 +141,7 @@ struct ShoppingItemRow: Codable, Hashable, Sendable {
         recipeId = item.recipeId
         checked = item.checked
         createdAt = item.createdAt
+        author = item.author
     }
 
     init(from decoder: any Decoder) throws {
@@ -149,6 +152,7 @@ struct ShoppingItemRow: Codable, Hashable, Sendable {
         recipeId = try c.decodeIfPresent(UUID.self, forKey: .recipeId)
         checked = try c.decodeIfPresent(Bool.self, forKey: .checked) ?? false
         createdAt = try c.decode(Date.self, forKey: .createdAt)
+        author = try c.decodeIfPresent(String.self, forKey: .author)
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -159,11 +163,13 @@ struct ShoppingItemRow: Codable, Hashable, Sendable {
         try c.encode(recipeId, forKey: .recipeId)
         try c.encode(checked, forKey: .checked)
         try c.encode(createdAt, forKey: .createdAt)
+        try c.encode(author, forKey: .author)
     }
 
     var model: ShoppingItem {
         ShoppingItem(id: id, label: label.trimmingCharacters(in: .whitespacesAndNewlines),
-                     quantity: quantity?.nonEmptyTrimmed, recipeId: recipeId, checked: checked, createdAt: createdAt)
+                     quantity: quantity?.nonEmptyTrimmed, recipeId: recipeId, checked: checked, createdAt: createdAt,
+                     author: author?.nonEmptyTrimmed)
     }
 }
 
@@ -379,6 +385,18 @@ struct ShoppingItemPatch: Encodable, Hashable, Sendable {
         if let quantity { copy.quantity = quantity }
         if let checked { copy.checked = checked }
         return copy
+    }
+}
+
+/// Demande de Totem à Claude : seules l'action, les paramètres et la source partent, le reste est
+/// posé par la base (trigger `commands_before_insert`).
+struct ClaudeRequestInsert: Encodable, Hashable, Sendable {
+    var action: String
+    var params: [String: JSONValue]
+    let source = "totem"
+
+    enum CodingKeys: String, CodingKey {
+        case action, params, source
     }
 }
 

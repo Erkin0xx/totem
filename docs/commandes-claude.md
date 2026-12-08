@@ -79,3 +79,35 @@ Dernières commandes :
 select action, params, status, result, created_at
 from public.commands order by created_at desc limit 10;
 ```
+
+## Demandes de Totem à Claude (`claude.*`)
+
+Extension du contrat, sans rien changer à ce qui précède : Totem écrit lui aussi dans `public.commands`, avec `source = 'totem'` et une action qui commence par `claude.`, pour demander quelque chose à Claude. Totem n'exécute jamais une action `claude.*` (son exécuteur l'ignore) et ne l'expire pas au bout de 10 minutes : c'est à Claude de la terminer. Claude, de son côté, n'écrit jamais d'action `claude.*` : elles ne viennent que de Totem.
+
+| `action` | `params` | Réponse attendue |
+| --- | --- | --- |
+| `claude.idea` | `{"kind": "important_date", "label": "Anniversaire de rencontre", "date": "2027-03-14", "person": "Léa", "years": 4, "prompt": "Propose une idée concrète..."}` ; `person` et `years` facultatifs | une idée concrète (cadeau, sortie ou attention), une ou deux phrases en français, 500 caractères au plus |
+
+Totem crée la demande 7 jours avant une date importante (Réglages, Partage et dates), en même temps que le rappel envoyé à l'iPhone. `prompt` résume la demande en français ; les autres clés la détaillent.
+
+Trouver les demandes en attente :
+
+```sql
+select id, action, params, created_at
+from public.commands
+where source = 'totem' and action like 'claude.%' and status = 'pending'
+order by created_at;
+```
+
+Répondre (une fois par demande) :
+
+```sql
+update public.commands
+set status = 'done', result = '<idée en une ou deux phrases>'
+where id = '<id>' and status = 'pending';
+```
+
+Totem lit la réponse en temps réel (ou dans l'heure au plus tard), l'affiche sur l'accueil et la page Quotidien, et l'envoie une fois à l'iPhone entre 9 h et 21 h. Pour décliner, passer `status` à `rejected` avec la raison dans `result` : Totem n'affiche rien. Une demande restée `pending` après la date est passée à `expired` par Totem.
+
+Une tâche planifiée de Claude, par exemple chaque matin, suffit : « regarde les demandes de Totem en attente dans Supabase et réponds-y ».
+

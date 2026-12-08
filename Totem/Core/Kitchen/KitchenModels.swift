@@ -26,6 +26,8 @@ struct ShoppingItem: Identifiable, Hashable, Sendable, Codable {
     var recipeId: UUID?
     var checked: Bool
     var createdAt: Date
+    /// Nom affiché du jeton qui l'a ajouté depuis un raccourci iPhone ; nil s'il vient de Totem.
+    var author: String? = nil
 }
 
 /// Mot affiché sur Totem, avec une fenêtre de visibilité optionnelle.

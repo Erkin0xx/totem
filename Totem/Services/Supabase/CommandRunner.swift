@@ -43,6 +43,8 @@ final class CommandRunner {
 
     func handle(_ command: RemoteCommand) async {
         guard command.status == .pending else { return }
+        // Demande de Totem à Claude (lot Partage) : c'est Claude qui la termine, pas la maison.
+        guard !ClaudeRequest.isAddressedToClaude(command) else { return }
         if let completion = unsentCompletions[command.id] {
             await send(completion, for: command.id)
             return

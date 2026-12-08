@@ -111,7 +111,8 @@ struct DemoKitchenServicesTests {
 
     @Test func demoMessagesHideFutureOnes() {
         let service = DemoMessagesService(clock: TestClock(iso("2026-12-06T12:00:00Z")))
-        #expect(service.visibleMessages.count == 2)
+        #expect(service.visibleMessages.count == 3)
         #expect(!service.visibleMessages.contains { $0.text.contains("encore caché") })
+        #expect(service.visibleMessages.first?.author == "Léa")
     }
 }

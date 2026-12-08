@@ -58,6 +58,8 @@ final class DemoRecipesService: RecipesService {
         shoppingItems = [
             ShoppingItem(id: UUID(), label: "Pain", quantity: nil, recipeId: nil, checked: false, createdAt: now.addingTimeInterval(-7200)),
             ShoppingItem(id: UUID(), label: "Lait", quantity: "1 L", recipeId: nil, checked: true, createdAt: now.addingTimeInterval(-7100)),
+            ShoppingItem(id: UUID(), label: "Tomates cerises", quantity: "1 barquette", recipeId: nil, checked: false,
+                         createdAt: now.addingTimeInterval(-1800), author: "Léa"),
         ]
     }
 
@@ -107,6 +109,8 @@ final class DemoMessagesService: MessagesService {
         self.clock = clock
         now = clock.now
         messages = [
+            Message(id: UUID(), text: "Je rentre vers 19 h, je m'occupe du pain. Bisous !", author: "Léa",
+                    showFrom: nil, expiresAt: clock.now.addingTimeInterval(86_100), createdAt: clock.now.addingTimeInterval(-300)),
             Message(id: UUID(), text: "Penser à rendre le livre à la médiathèque.", author: "Claude",
                     showFrom: nil, expiresAt: clock.now.addingTimeInterval(36_000), createdAt: clock.now.addingTimeInterval(-600)),
             Message(id: UUID(), text: "Le plombier passe demain matin.", author: "Claude",
@@ -133,6 +137,14 @@ final class DemoCommandsService: CommandsService {
     let health = ServiceHealth.ok
     private(set) var recentCommands: [RemoteCommand] = []
     private let broadcast = Broadcast<RemoteCommand>()
+    @ObservationIgnored private let clock: any AppClock
+    @ObservationIgnored private let answerDelay: Duration
+
+    /// `answerDelay` : temps que met le faux Claude à répondre à une demande ; zéro, tout de suite.
+    init(clock: any AppClock = SystemClock(), answerDelay: Duration = .seconds(20)) {
+        self.clock = clock
+        self.answerDelay = answerDelay
+    }
 
     func start() async {}
     func stop() {}
@@ -152,6 +164,32 @@ final class DemoCommandsService: CommandsService {
         guard let index = recentCommands.firstIndex(where: { $0.id == id }) else { return }
         recentCommands[index].status = status
         recentCommands[index].result = result
+    }
+
+    /// La demande passe par le même flux que les commandes (le runner doit l'ignorer), puis un faux
+    /// Claude y répond après `answerDelay`.
+    func requestFromClaude(action: String, params: [String: JSONValue]) async throws -> RemoteCommand.ID {
+        let command = RemoteCommand(id: UUID(), action: action, params: params, status: .pending, result: nil,
+                                    source: "totem", createdAt: clock.now)
+        submit(command)
+        let answer = Self.demoIdea(for: params["label"]?.stringValue ?? "")
+        if answerDelay == .zero {
+            try? await complete(command.id, status: .done, result: answer)
+        } else {
+            let clock = clock, delay = answerDelay
+            Task { [weak self] in
+                try? await clock.sleep(for: delay)
+                try? await self?.complete(command.id, status: .done, result: answer)
+            }
+        }
+        return command.id
+    }
+
+    private static func demoIdea(for label: String) -> String {
+        if label.matchKey.contains("rencontre") {
+            return "Refaire votre premier rendez-vous : même quartier, même table si possible, et une photo de ce jour-là glissée dans une carte."
+        }
+        return "Un dîner surprise au restaurant du marché Victor Hugo, réservé pour deux, avec un petit mot écrit à la main."
     }
 }
 
