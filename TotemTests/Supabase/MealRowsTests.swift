@@ -1,4 +1,5 @@
 import Foundation
+import Supabase
 import Testing
 @testable import Totem
 
@@ -118,7 +119,7 @@ struct MealRowsTests {
     }
 
     @Test func foodPreferenceRow() throws {
-        let json = #"{"id": "8a2d3b20-0000-4000-8000-000000000001", "kind": "dislike", "value": " Coriandre ", "source": "claude", "meal_idea_id": null, "created_at": "2026-12-08T17:00:00Z"}"#
+        let json = #"{"id": "8a2d3b20-0000-4000-8000-000000000001", "kind": "dislike", "value": " Coriandre ", "source": "claude", "meal_idea_id": null, "created_at": "2026-12-08T17:00:00Z", "value_key": "coriandre"}"#
         let model = try SupabaseRowDecoding.decode(FoodPreferenceRow.self, from: Data(json.utf8)).model
         #expect(model.kind == .dislike)
         #expect(model.value == "Coriandre")
@@ -164,6 +165,25 @@ struct MealPayloadTests {
 struct MealServicesTests {
     func change(_ table: String, _ json: String) -> SupabaseTableChange {
         SupabaseTableChange(table: table, kind: .upsert(Data(json.utf8)))
+    }
+
+    /// Une table de 0002 absente fait échouer son canal, jamais celui de 0001.
+    @Test func realtimeHasOneChannelPerMigration() throws {
+        #expect(SupabaseRealtime.primary.name == "totem")
+        #expect(SupabaseRealtime.primary.tables == ["recipes", "shopping_items", "messages", "commands", "presence_events"])
+        let meals = try #require(SupabaseRealtime.channels.first { $0.name == "totem-repas" })
+        #expect(meals.tables == ["meal_ideas", "food_preferences"])
+        let tables = SupabaseRealtime.channels.flatMap(\.tables)
+        #expect(Set(tables).count == tables.count)
+        #expect(Set(SupabaseRealtime.channels.map(\.name)).count == SupabaseRealtime.channels.count)
+        #expect(SupabaseBackend.tables == tables)
+    }
+
+    @Test func duplicatePreferenceCountsAsSuccess() {
+        #expect(SupabaseServiceError.isUniqueViolation(PostgrestError(code: "23505", message: "duplicate key value violates unique constraint")))
+        #expect(!SupabaseServiceError.isUniqueViolation(PostgrestError(code: "23514", message: "check constraint")))
+        #expect(!SupabaseServiceError.isUniqueViolation(PostgrestError(message: "sans code")))
+        #expect(!SupabaseServiceError.isUniqueViolation(URLError(.notConnectedToInternet)))
     }
 
     @Test func liveServiceFollowsMealTablesInRealtime() {

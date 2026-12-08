@@ -25,8 +25,9 @@ alter table public.recipes
 -- Totem lit les 100 recettes les plus récentes, puis toutes les favorites.
 create index if not exists recipes_favorite_idx on public.recipes (created_at desc) where is_favorite;
 
--- Une favorite n'est jamais purgée : un delete qui l'atteint l'ignore en silence (les autres
--- lignes du même delete partent). Pour la supprimer vraiment, la retirer d'abord des favorites.
+-- Une favorite n'est jamais purgée : un delete qui l'atteint l'ignore (les autres lignes du même
+-- delete partent) et le signale par une notice. Pour la supprimer vraiment, la retirer d'abord
+-- des favorites.
 create or replace function private.recipes_keep_favorites()
 returns trigger
 language plpgsql
@@ -34,6 +35,7 @@ set search_path = ''
 as $$
 begin
   if old.is_favorite then
+    raise notice 'Recette favorite % conservée : retirer is_favorite avant de la supprimer', old.id;
     return null;
   end if;
   return old;
@@ -148,12 +150,13 @@ create table if not exists public.food_preferences (
   source text not null default 'claude'
     check (source in ('claude', 'totem')),
   meal_idea_id uuid references public.meal_ideas (id) on delete set null,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  -- Pas deux fois la même préférence (casse et espaces ignorés). Une colonne plutôt qu'un index
+  -- sur expression : PostgREST n'accepte en on_conflict que des colonnes. Insérer avec
+  -- on conflict (kind, value_key) do nothing.
+  value_key text generated always as (lower(btrim(value))) stored,
+  constraint food_preferences_kind_value_key unique (kind, value_key)
 );
-
--- Pas deux fois la même préférence (casse et espaces ignorés) : insérer avec on conflict do nothing.
-create unique index if not exists food_preferences_unique_idx
-  on public.food_preferences (kind, lower(btrim(value)));
 create index if not exists food_preferences_meal_idea_idx on public.food_preferences (meal_idea_id);
 
 -- ---------------------------------------------------------------------------------------------

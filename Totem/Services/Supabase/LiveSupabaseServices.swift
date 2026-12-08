@@ -110,8 +110,11 @@ final class LiveRecipesService: RecipesService, SupabaseSyncing {
         do {
             let recipeData = try await client.from("recipes").select().order("created_at", ascending: false).limit(100).execute().data
             let itemData = try await client.from("shopping_items").select().order("created_at", ascending: true).limit(500).execute().data
-            recipes = newestFirst(try SupabaseRowDecoding.decodeList(RecipeRow.self, from: recipeData, table: "recipes").map(\.model),
-                                  by: \.createdAt)
+            let recent = try SupabaseRowDecoding.decodeList(RecipeRow.self, from: recipeData, table: "recipes").map(\.model)
+            // Favorites lues avant d'écrire la liste : une ancienne favorite ne disparaît pas le temps
+            // de la lecture. Sans la migration 0002, celles déjà connues restent.
+            let favorites = await favoriteRecipes(client) ?? recipes.filter(\.isFavorite)
+            recipes = RecipeListRules.merged(recent: recent, favorites: favorites)
             shoppingItems = oldestFirst(try SupabaseRowDecoding.decodeList(ShoppingItemRow.self, from: itemData, table: "shopping_items")
                 .map(\.model), by: \.createdAt)
             lastError = nil
@@ -123,16 +126,25 @@ final class LiveRecipesService: RecipesService, SupabaseSyncing {
         await resyncMeals(client)
     }
 
-    /// Favorites anciennes, idées repas et préférences (0002), lues à part : sans la migration,
-    /// les recettes et les courses restent affichées.
+    /// Toutes les favorites (colonne de 0002), ou nil si la lecture échoue.
+    private func favoriteRecipes(_ client: SupabaseClient) async -> [Recipe]? {
+        do {
+            let data = try await client.from("recipes").select().eq("is_favorite", value: true)
+                .order("created_at", ascending: false).limit(500).execute().data
+            return try SupabaseRowDecoding.decodeList(RecipeRow.self, from: data, table: "recipes").map(\.model)
+        } catch {
+            Log.supabase.error("Lecture des favorites en échec : \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// Idées repas et préférences (0002), lues à part : sans la migration, les recettes et les
+    /// courses restent affichées.
     private func resyncMeals(_ client: SupabaseClient) async {
         do {
-            let favoriteData = try await client.from("recipes").select().eq("is_favorite", value: true)
-                .order("created_at", ascending: false).limit(500).execute().data
             let ideaData = try await client.from("meal_ideas").select().order("created_at", ascending: false).limit(50).execute().data
-            let preferenceData = try await client.from("food_preferences").select().order("created_at", ascending: true).limit(300).execute().data
-            let favorites = try SupabaseRowDecoding.decodeList(RecipeRow.self, from: favoriteData, table: "recipes").map(\.model)
-            recipes = RecipeListRules.merged(recent: recipes, favorites: favorites)
+            // Les plus récentes d'abord : au-delà de la limite, ce sont les plus anciennes qui manquent.
+            let preferenceData = try await client.from("food_preferences").select().order("created_at", ascending: false).limit(300).execute().data
             allMealIdeas = try SupabaseRowDecoding.decodeList(MealIdeaRow.self, from: ideaData, table: "meal_ideas").map(\.model)
             foodPreferences = try SupabaseRowDecoding.decodeList(FoodPreferenceRow.self, from: preferenceData, table: "food_preferences")
                 .map(\.model)
@@ -232,18 +244,32 @@ final class LiveRecipesService: RecipesService, SupabaseSyncing {
         guard let idea = allMealIdeas.first(where: { $0.id == id }) else { throw MealIdeaError.notFound }
         let plan = try MealIdeaRules.rejection(of: idea, choice: choice, ingredient: ingredient, existing: foodPreferences)
         if let preference = plan.preference {
-            // Préférence d'abord : refaire le refus après une coupure ne la double pas (règle et index unique).
-            let data = try await request {
-                try await client.from("food_preferences").insert(FoodPreferenceInsert(preference), returning: .representation)
-                    .execute().data
-            }
-            for row in try SupabaseRowDecoding.decodeList(FoodPreferenceRow.self, from: data, table: "food_preferences") {
-                foodPreferences.removeAll { $0.id == row.id }
-                foodPreferences.append(row.model)
-            }
+            try await addPreference(preference, client: client)
         }
         try await answer(id, MealIdeaAnswer(status: .rejected, rejectionReason: plan.reason, recipeId: nil))
         Log.supabase.info("Idée repas refusée, raison \(choice?.rawValue ?? "aucune", privacy: .public)")
+    }
+
+    /// Préférence avant le statut : refaire le refus après une coupure ne la double pas. Une préférence
+    /// déjà en base (même genre, même valeur à la casse près) est ignorée par le serveur, ou rejetée
+    /// en 23505 par une base qui n'aurait pas la contrainte attendue : les deux valent un succès.
+    private func addPreference(_ preference: FoodPreferenceDraft, client: SupabaseClient) async throws {
+        let data: Data
+        do {
+            data = try await client.from("food_preferences")
+                .upsert(FoodPreferenceInsert(preference), onConflict: "kind,value_key", returning: .representation, ignoreDuplicates: true)
+                .execute().data
+        } catch where SupabaseServiceError.isUniqueViolation(error) {
+            Log.supabase.info("Préférence alimentaire déjà connue")
+            return
+        } catch {
+            Log.supabase.error("Requête Supabase en échec : \(String(describing: error), privacy: .public)")
+            throw SupabaseServiceError.failure(SupabaseServiceError.describe(error))
+        }
+        for row in try SupabaseRowDecoding.decodeList(FoodPreferenceRow.self, from: data, table: "food_preferences") {
+            foodPreferences.removeAll { $0.id == row.id }
+            foodPreferences.append(row.model)
+        }
     }
 
     /// Ne touche qu'une idée encore proposée : une réponse venue d'ailleurs entre-temps l'emporte.

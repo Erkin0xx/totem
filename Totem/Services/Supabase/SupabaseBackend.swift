@@ -37,6 +37,11 @@ enum SupabaseServiceError: LocalizedError, Equatable {
         }
     }
 
+    /// Violation d'unicité Postgres (23505) : la ligne existe déjà.
+    static func isUniqueViolation(_ error: any Error) -> Bool {
+        (error as? PostgrestError)?.code == "23505"
+    }
+
     /// Message court en français pour une erreur de supabase-swift ou du réseau.
     static func describe(_ error: any Error) -> String {
         if let error = error as? SupabaseServiceError { return error.errorDescription ?? "Une erreur est survenue." }
@@ -66,6 +71,25 @@ enum SupabaseServiceError: LocalizedError, Equatable {
     }
 }
 
+/// Canal temps réel d'une migration : ses tables seulement.
+struct RealtimeChannelPlan: Equatable, Sendable {
+    var name: String
+    var tables: [String]
+}
+
+/// Un canal par migration : une table absente (migration pas encore appliquée) fait échouer
+/// l'abonnement de tout son canal, jamais celui des autres. Une migration future (0003, 0005...)
+/// ajoute sa ligne ici, sans toucher aux canaux existants. Le premier canal, celui de 0001, dit si
+/// le temps réel est connecté.
+enum SupabaseRealtime {
+    static let channels = [
+        RealtimeChannelPlan(name: "totem", tables: ["recipes", "shopping_items", "messages", "commands", "presence_events"]),
+        RealtimeChannelPlan(name: "totem-repas", tables: ["meal_ideas", "food_preferences"]),
+    ]
+
+    static var primary: RealtimeChannelPlan { channels[0] }
+}
+
 /// Client Supabase partagé par les services Live : session, temps réel et resynchronisation.
 ///
 /// La session est rangée dans le trousseau par supabase-swift (`KeychainLocalStorage`) ;
@@ -73,9 +97,10 @@ enum SupabaseServiceError: LocalizedError, Equatable {
 @MainActor
 @Observable
 final class SupabaseBackend {
-    static let tables = ["recipes", "shopping_items", "messages", "commands", "presence_events", "meal_ideas", "food_preferences"]
+    static var tables: [String] { SupabaseRealtime.channels.flatMap(\.tables) }
 
     private(set) var authState: AuthState = .signedOut
+    /// Canal principal (tables de 0001) abonné.
     private(set) var isRealtimeConnected = false
     /// Connecté mais absent de `members` : la RLS renvoie des listes vides.
     private(set) var isMissingMembership = false
@@ -86,7 +111,9 @@ final class SupabaseBackend {
     @ObservationIgnored private var syncers: [any SupabaseSyncing] = []
     @ObservationIgnored private var authTask: Task<Void, Never>?
     @ObservationIgnored private var realtimeTasks: [Task<Void, Never>] = []
-    @ObservationIgnored private var channel: RealtimeChannelV2?
+    @ObservationIgnored private var channels: [RealtimeChannelV2] = []
+    @ObservationIgnored private var subscribedChannels: Set<String> = []
+    @ObservationIgnored private var systemSubscriptions: [RealtimeSubscription] = []
     @ObservationIgnored private var foregroundObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var isShutDown = false
     @ObservationIgnored private var isStarted = false
@@ -161,9 +188,11 @@ final class SupabaseBackend {
         realtimeTasks.forEach { $0.cancel() }
         realtimeTasks = []
         if let foregroundObserver { NotificationCenter.default.removeObserver(foregroundObserver) }
+        systemSubscriptions = []
         let client = client
         Task { await client.removeAllChannels() }
-        channel = nil
+        channels = []
+        subscribedChannels = []
     }
 
     // MARK: Session
@@ -204,8 +233,11 @@ final class SupabaseBackend {
         realtimeTasks.forEach { $0.cancel() }
         realtimeTasks = []
         isRealtimeConnected = false
-        if let channel {
-            self.channel = nil
+        systemSubscriptions = []
+        subscribedChannels = []
+        let open = channels
+        channels = []
+        for channel in open {
             await client.removeChannel(channel)
         }
         syncers.forEach { $0.reset() }
@@ -213,13 +245,26 @@ final class SupabaseBackend {
 
     // MARK: Temps réel
 
-    /// Un seul canal pour toutes les tables, celles de 0001 et de 0002 : les deux migrations doivent
-    /// être appliquées. Abonnement après la connexion, pour que la RLS s'applique avec le jeton de la session.
+    /// Un canal par migration (`SupabaseRealtime.channels`). Abonnement après la connexion, pour que
+    /// la RLS s'applique avec le jeton de la session.
     private func connectRealtime() async {
-        guard channel == nil, !isShutDown else { return }
-        let channel = client.channel("totem")
-        self.channel = channel
-        for table in Self.tables {
+        guard channels.isEmpty, !isShutDown else { return }
+        let opened = SupabaseRealtime.channels.map { plan in (plan, client.channel(plan.name)) }
+        channels = opened.map(\.1)
+        for (plan, channel) in opened {
+            listen(to: channel, plan: plan)
+        }
+        for (plan, channel) in opened {
+            do {
+                try await channel.subscribeWithError()
+            } catch {
+                Log.supabase.error("Abonnement temps réel \(plan.name, privacy: .public) en échec : \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    private func listen(to channel: RealtimeChannelV2, plan: RealtimeChannelPlan) {
+        for table in plan.tables {
             let stream = channel.postgresChange(AnyAction.self, schema: "public", table: table)
             realtimeTasks.append(Task { [weak self] in
                 for await action in stream {
@@ -228,25 +273,34 @@ final class SupabaseBackend {
                 }
             })
         }
+        // Le serveur refuse ici un abonnement à une table absente ou hors publication.
+        let name = plan.name
+        systemSubscriptions.append(channel.onSystem { message in
+            guard message.status == .error else { return }
+            let detail = message.payload["message"]?.stringValue ?? "sans détail"
+            Log.supabase.error("Temps réel \(name, privacy: .public) : erreur du serveur, \(detail, privacy: .public)")
+        })
         let statuses = channel.statusChange
         realtimeTasks.append(Task { [weak self] in
             for await status in statuses {
-                guard let self else { return }
-                let isSubscribed = status == .subscribed
-                let wasSubscribed = self.isRealtimeConnected
-                self.isRealtimeConnected = isSubscribed
-                // Chaque abonnement, premier compris (réseau absent au démarrage, coupure, veille) :
-                // relire ce que le temps réel n'a pas pu apporter.
-                if isSubscribed, !wasSubscribed {
-                    Log.supabase.info("Temps réel abonné, resynchronisation")
-                    await self.resyncAll()
-                }
+                await self?.channel(plan, changedTo: status)
             }
         })
-        do {
-            try await channel.subscribeWithError()
-        } catch {
-            Log.supabase.error("Abonnement temps réel en échec : \(String(describing: error), privacy: .public)")
+    }
+
+    /// Chaque abonnement, premier compris (réseau absent au démarrage, coupure, veille) : relire ce
+    /// que le temps réel n'a pas pu apporter, pour les seules tables du canal.
+    private func channel(_ plan: RealtimeChannelPlan, changedTo status: RealtimeChannelStatus) async {
+        let isSubscribed = status == .subscribed
+        let wasSubscribed = subscribedChannels.contains(plan.name)
+        if isSubscribed { subscribedChannels.insert(plan.name) } else { subscribedChannels.remove(plan.name) }
+        if plan == SupabaseRealtime.primary { isRealtimeConnected = isSubscribed }
+        guard isSubscribed, !wasSubscribed else { return }
+        Log.supabase.info("Temps réel \(plan.name, privacy: .public) abonné, resynchronisation")
+        if plan == SupabaseRealtime.primary {
+            await resyncAll()
+        } else {
+            await resync(tables: plan.tables)
         }
     }
 
@@ -267,6 +321,13 @@ final class SupabaseBackend {
     private func dispatch(_ change: SupabaseTableChange) {
         for syncer in syncers where syncer.tables.contains(change.table) {
             syncer.apply(change)
+        }
+    }
+
+    private func resync(tables: [String]) async {
+        guard isSignedIn, !isShutDown else { return }
+        for syncer in syncers where syncer.tables.contains(where: { tables.contains($0) }) {
+            await syncer.resync()
         }
     }
 
