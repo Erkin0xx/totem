@@ -2,7 +2,7 @@ import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
     case hueBridge, roomsScenes, music, weather, calendar, bins, kitchen, automations, presence, energy
-    case supabase, ntfy, screens, guestWifi, waze, style, demo, status, signing
+    case supabase, notifications, screens, guestWifi, waze, style, demo, status, signing
 
     var id: String { rawValue }
 
@@ -19,7 +19,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .presence: "Présence"
         case .energy: "Énergie"
         case .supabase: "Supabase"
-        case .ntfy: "ntfy"
+        case .notifications: "Notifications iPhone"
         case .screens: "Veille et Bonne nuit"
         case .guestWifi: "Wi-Fi invités"
         case .waze: "Destinations Waze"
@@ -43,7 +43,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .presence: "figure.walk.arrival"
         case .energy: "bolt"
         case .supabase: "externaldrive.connected.to.line.below"
-        case .ntfy: "bell.badge"
+        case .notifications: "bell.badge"
         case .screens: "moon.zzz"
         case .guestWifi: "wifi"
         case .waze: "car"
@@ -100,7 +100,7 @@ struct SettingsView: View {
         case .presence: PresenceSettingsView()
         case .energy: EnergySettingsView()
         case .supabase: SupabaseSettingsView()
-        case .ntfy: NtfySettingsView()
+        case .notifications: PushSettingsView()
         case .screens: ScreensSettingsView()
         case .guestWifi: GuestWifiSettingsView()
         case .waze: WazeSettingsView()

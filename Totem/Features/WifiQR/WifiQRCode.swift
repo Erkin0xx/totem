@@ -23,6 +23,7 @@ enum WifiQRCode {
 struct QRCodeView: View {
     let payload: String
     var side: CGFloat
+    var label = "QR code du Wi-Fi invités"
     @State private var image: CGImage?
 
     var body: some View {
@@ -40,7 +41,7 @@ struct QRCodeView: View {
         .frame(width: side, height: side)
         .padding(side * 0.06)
         .background(Color.white, in: .rect(cornerRadius: 16))
-        .accessibilityLabel("QR code du Wi-Fi invités")
+        .accessibilityLabel(label)
     }
 }
 
