@@ -47,6 +47,7 @@ struct HomeReturnRulesTests {
             HomeReturnState(page: .life, screen: .settings),
             HomeReturnState(page: .home, screen: .energy),
             HomeReturnState(page: .home, screen: .wifiQR),
+            HomeReturnState(page: .recipes, screen: .shopping),
             HomeReturnState(page: .plan),
             HomeReturnState(page: nil),
         ]

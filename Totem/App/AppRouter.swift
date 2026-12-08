@@ -27,6 +27,8 @@ enum Screen: Identifiable, Hashable, Sendable {
     case cooking(Recipe.ID)
     case wifiQR
     case energy
+    /// Liste de courses en plein écran, ouverte depuis la carte de la page Recettes.
+    case shopping
     case fireplace
 
     var id: String {
@@ -37,6 +39,7 @@ enum Screen: Identifiable, Hashable, Sendable {
         case .cooking(let id): "cooking-\(id.uuidString)"
         case .wifiQR: "wifiQR"
         case .energy: "energy"
+        case .shopping: "shopping"
         case .fireplace: "fireplace"
         }
     }
@@ -46,7 +49,7 @@ enum Screen: Identifiable, Hashable, Sendable {
         switch self {
         case .goodNight: 4
         case .guest: 3
-        case .settings, .cooking, .wifiQR, .energy, .fireplace: 1
+        case .settings, .cooking, .wifiQR, .energy, .shopping, .fireplace: 1
         }
     }
 }
