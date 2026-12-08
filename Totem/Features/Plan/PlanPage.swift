@@ -6,7 +6,7 @@ struct PlanPage: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     @State private var layoutStore = LampLayoutStore()
-    @State private var isPlacing = false
+    @State private var isPlacing = PlanPage.startsPlacing
     @State private var placingSelection: Light.ID?
     @State private var panelLightId: Light.ID?
 
@@ -14,29 +14,22 @@ struct PlanPage: View {
         let hue = services.hue
         let settings = services.settings.value.hue
         let layout = layoutStore.layout
-        PageScaffold(title: "Plan", mode: hue.mode) {
-            placingButton
-        } content: {
-            VStack(alignment: .leading, spacing: 12) {
-                if hue.connection == .notConfigured {
-                    HueNotPairedCard()
-                }
-                PlanCanvas(
-                    width: settings.planWidth,
-                    depth: settings.planDepth,
-                    lights: hue.lights,
-                    layout: layout,
-                    isPlacing: isPlacing,
-                    selectedId: placingSelection,
-                    panelLightId: $panelLightId,
-                    onTap: tap,
-                    onMove: { light, x, y in
-                        layoutStore.place(light, x: x, y: y)
-                        placingSelection = light.id
+        Group {
+            if isPlacing {
+                placement(hue: hue, layout: layout, settings: settings)
+            } else {
+                PageScaffold(title: "Plan", mode: hue.mode) {
+                    placingButton
+                } content: {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if hue.connection == .notConfigured {
+                            HueNotPairedCard()
+                        }
+                        canvas(hue: hue, layout: layout, settings: settings)
+                        bottomBar(hue: hue, layout: layout)
+                            .frame(minHeight: 60)
                     }
-                )
-                bottomBar(hue: hue, layout: layout, settings: settings)
-                    .frame(minHeight: 60)
+                }
             }
         }
         .onHomeReturn { setPlacing(false) }
@@ -49,73 +42,126 @@ struct PlanPage: View {
         }
     }
 
-    @ViewBuilder
-    private var placingButton: some View {
-        if isPlacing {
-            Button("Terminer") { setPlacing(false) }
-                .buttonStyle(PrimaryButtonStyle(minHeight: 60))
-        } else {
-            Button {
-                setPlacing(true)
-            } label: {
-                Label("Placer les lampes", systemImage: "hand.draw")
+    private func canvas(hue: any HueService, layout: LampLayout, settings: HueSettings) -> some View {
+        PlanCanvas(
+            width: settings.planWidth,
+            depth: settings.planDepth,
+            lights: hue.lights,
+            layout: layout,
+            isPlacing: isPlacing,
+            selectedId: placingSelection,
+            panelLightId: $panelLightId,
+            onTap: tap,
+            onMove: { light, x, y in
+                layoutStore.place(light, x: x, y: y)
+                placingSelection = light.id
             }
-            .buttonStyle(SurfaceButtonStyle(minHeight: 60))
+        )
+    }
+
+    /// Mode placement (maquette U12) : le plan dans un grand panneau, la liste des lampes du pont à droite.
+    /// Il reste dans la page plutôt qu'en écran du routeur : un second plein écran présenté depuis une page
+    /// empêcherait le routeur d'afficher Bonne nuit ou Invité par-dessus.
+    private func placement(hue: any HueService, layout: LampLayout, settings: HueSettings) -> some View {
+        let selected = placingSelection.flatMap { hue.light($0) }
+        let selectedIsPlaced = selected.map { layout.position(of: $0.id) != nil } ?? false
+        return PageScaffold(title: "Placer les lampes", mode: hue.mode) {
+            Button("Terminer") { setPlacing(false) }
+                .buttonStyle(PrimaryButtonStyle(minHeight: theme.space.minTouch))
+        } content: {
+            HStack(alignment: .top, spacing: theme.space.gutter) {
+                Card {
+                    VStack(alignment: .leading, spacing: theme.space.grid) {
+                        HStack(spacing: theme.space.iconGap) {
+                            Image(systemName: "hand.draw")
+                                .font(.system(size: 22, weight: .semibold))
+                                .foregroundStyle(theme.colors.textMuted)
+                                .accessibilityHidden(true)
+                            Text("Glisse une lampe pour la déplacer")
+                                .font(TotemFont.caption)
+                                .foregroundStyle(theme.colors.textTertiary)
+                                .lineLimit(1)
+                        }
+                        canvas(hue: hue, layout: layout, settings: settings)
+                            .padding(.bottom, theme.space.section)
+                        HStack(spacing: theme.space.grid) {
+                            Button {
+                                if let id = selected?.id { blink(id) }
+                            } label: {
+                                Label("Faire clignoter", systemImage: "light.beacon.max")
+                            }
+                            .buttonStyle(SurfaceButtonStyle(minHeight: theme.space.minTouch))
+                            .disabled(selected == nil)
+                            .accessibilityLabel(selected.map { "Faire clignoter \($0.name)" } ?? "Faire clignoter")
+                            Button {
+                                if let id = selected?.id {
+                                    layoutStore.remove(id)
+                                    placingSelection = nil
+                                }
+                            } label: {
+                                Label("Retirer du plan", systemImage: "arrow.uturn.backward")
+                            }
+                            .buttonStyle(SurfaceButtonStyle(minHeight: theme.space.minTouch))
+                            .disabled(!selectedIsPlaced)
+                            .accessibilityLabel(selected.map { "Retirer \($0.name) du plan" } ?? "Retirer du plan")
+                        }
+                    }
+                    .frame(maxHeight: .infinity, alignment: .top)
+                }
+                .frame(maxHeight: .infinity)
+                LampPlacementList(rows: LampPlacementRules.rows(hue.lights, layout: layout), selectedId: placingSelection) { light in
+                    if layout.position(of: light.id) == nil {
+                        let spot = layout.freeSpot(width: settings.planWidth, depth: settings.planDepth)
+                        layoutStore.place(light, x: spot.x, y: spot.y)
+                    }
+                    placingSelection = light.id
+                    blink(light.id)
+                }
+                .frame(width: 284)
+                .frame(maxHeight: .infinity)
+            }
         }
     }
 
-    @ViewBuilder
-    private func bottomBar(hue: any HueService, layout: LampLayout, settings: HueSettings) -> some View {
-        let reserve = layout.unplaced(hue.lights)
-        if isPlacing {
-            HStack(spacing: 12) {
-                if let selectedId = placingSelection, let light = hue.light(selectedId), layout.position(of: selectedId) != nil {
-                    Text(light.name)
-                        .font(TotemFont.bodyBold)
-                        .foregroundStyle(theme.colors.text)
-                    Button("Remettre dans la réserve") {
-                        layoutStore.remove(selectedId)
-                        placingSelection = nil
-                    }
-                    .buttonStyle(SurfaceButtonStyle(minHeight: 60))
-                    Divider().frame(height: 40)
-                }
-                if reserve.isEmpty {
-                    Text("Toutes les lampes sont sur le plan. Fais-les glisser pour les déplacer.")
-                        .font(TotemFont.body)
-                        .foregroundStyle(theme.colors.textMuted)
-                } else {
-                    CardLabel("À placer")
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 10) {
-                            ForEach(reserve) { light in
-                                Button {
-                                    let spot = layout.freeSpot(width: settings.planWidth, depth: settings.planDepth)
-                                    layoutStore.place(light, x: spot.x, y: spot.y)
-                                    placingSelection = light.id
-                                } label: {
-                                    Label(light.name, systemImage: "plus.circle.fill")
-                                }
-                                .buttonStyle(SurfaceButtonStyle(minHeight: 60))
-                                .accessibilityLabel("Placer \(light.name) sur le plan")
-                            }
-                        }
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .scrollIndicators(.hidden)
-                }
-                Spacer(minLength: 0)
+    private func blink(_ id: Light.ID) {
+        let hue = services.hue
+        Task {
+            do {
+                try await hue.blink(id)
+            } catch {
+                Log.hue.error("Clignotement refusé : \(error.localizedDescription, privacy: .public)")
             }
-        } else {
-            HStack(spacing: 8) {
-                Image(systemName: "hand.tap")
-                Text(reserve.isEmpty
-                     ? "Toucher une lampe : allumer ou éteindre. Appui long : luminosité, couleur, effets."
-                     : "\(reserve.count) lampe\(reserve.count > 1 ? "s ne sont" : " n'est") pas sur le plan : touche « Placer les lampes ».")
-            }
-            .font(TotemFont.body)
-            .foregroundStyle(theme.colors.textMuted)
         }
+    }
+
+    private var placingButton: some View {
+        Button {
+            setPlacing(true)
+        } label: {
+            Label("Placer les lampes", systemImage: "hand.draw")
+        }
+        .buttonStyle(SurfaceButtonStyle(minHeight: 60))
+    }
+
+    private func bottomBar(hue: any HueService, layout: LampLayout) -> some View {
+        let reserve = layout.unplaced(hue.lights)
+        return HStack(spacing: 8) {
+            Image(systemName: "hand.tap")
+            Text(reserve.isEmpty
+                 ? "Toucher une lampe : allumer ou éteindre. Appui long : luminosité, couleur, effets."
+                 : "\(reserve.count) lampe\(reserve.count > 1 ? "s ne sont" : " n'est") pas sur le plan : touche « Placer les lampes ».")
+        }
+        .font(TotemFont.body)
+        .foregroundStyle(theme.colors.textMuted)
+    }
+
+    /// En Debug, `-TotemPlanPlacing YES` ouvre le mode placement au lancement, pour les captures.
+    private static var startsPlacing: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "TotemPlanPlacing")
+        #else
+        false
+        #endif
     }
 
     private func setPlacing(_ value: Bool) {
@@ -165,9 +211,8 @@ private struct PlanCanvas: View {
                     .frame(width: size.width, height: size.height)
                     .offset(x: origin.x, y: origin.y)
                 ForEach(layout.roomLabels(present: Set(lights.map(\.id)))) { label in
-                    Text(label.room.uppercased())
-                        .font(TotemFont.captionBold)
-                        .tracking(0.33)
+                    Text(label.room)
+                        .font(TotemFont.caption)
                         .foregroundStyle(theme.colors.textMuted)
                         .fixedSize()
                         .position(x: origin.x + clamp(label.x, to: width) * scale,
@@ -200,6 +245,7 @@ private struct PlanCanvas: View {
                 }
             }
         }
+        .clipped()
     }
 }
 
@@ -268,6 +314,9 @@ private struct LampMarker: View {
         VStack(spacing: 4) {
             IconCircle(systemImage: light.symbolName, fill: fill, foreground: foreground, diameter: Self.diameter,
                        glows: light.isOn && light.isReachable)
+                .background {
+                    if isSelected { Crosshair() }
+                }
                 .overlay {
                     if isSelected || isPlacing {
                         Circle()
@@ -277,9 +326,11 @@ private struct LampMarker: View {
                     }
                 }
             Text(light.name)
-                .font(TotemFont.captionBold)
-                .foregroundStyle(light.isOn ? theme.colors.text : theme.colors.tileOffText)
-                .lineLimit(1)
+                .font(TotemFont.caption)
+                .foregroundStyle(light.isOn || isSelected ? theme.colors.text : theme.colors.tileOffText)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 96)
         }
         .frame(minWidth: 72, minHeight: 72)
@@ -321,15 +372,43 @@ private struct LampMarker: View {
             }
     }
 
+    /// Lampe en cours de placement : sa couleur Hue même éteinte, pour la reconnaître sur le plan.
+    private var selectedHex: String? {
+        isSelected ? (light.colorHex ?? LampPlacementRules.warmWhiteHex) : nil
+    }
+
     private var fill: Color {
+        if let selectedHex, let color = Color(hexString: selectedHex) { return color }
         guard light.isReachable else { return theme.colors.tileOff }
         guard light.isOn else { return theme.colors.tileOffIcon }
         return Color(hexString: light.colorHex) ?? theme.colors.primary
     }
 
     private var foreground: Color {
+        if let selectedHex { return theme.ink(for: selectedHex) }
         guard light.isReachable else { return theme.colors.warning }
         guard light.isOn else { return theme.colors.tileOffText }
         return light.colorHex.map { theme.ink(for: $0) } ?? theme.colors.primaryText
+    }
+}
+
+/// Viseur de la lampe en cours : deux traits pointillés blancs à 50 % qui traversent le plan, coupés à ses bords.
+private struct Crosshair: View {
+    @Environment(\.theme) private var theme
+    static let reach: CGFloat = 1400
+
+    var body: some View {
+        GeometryReader { proxy in
+            let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            Path { path in
+                path.move(to: CGPoint(x: center.x - Self.reach, y: center.y))
+                path.addLine(to: CGPoint(x: center.x + Self.reach, y: center.y))
+                path.move(to: CGPoint(x: center.x, y: center.y - Self.reach))
+                path.addLine(to: CGPoint(x: center.x, y: center.y + Self.reach))
+            }
+            .stroke(theme.colors.text.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [6, 5]))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
