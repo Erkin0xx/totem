@@ -29,6 +29,7 @@ final class AppServices {
     @ObservationIgnored private(set) var house: HouseController!
     @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
     @ObservationIgnored private(set) var ambiance: AmbianceController!
+    @ObservationIgnored private(set) var importantDates: ImportantDatesCenter!
     @ObservationIgnored private var commandRunner: CommandRunner?
     private(set) var automations: AutomationEngine?
     @ObservationIgnored private var standby: StandbyMonitor?
@@ -65,6 +66,7 @@ final class AppServices {
         house = HouseController(services: self)
         kitchenTimers = KitchenTimerCenter(services: self)
         ambiance = AmbianceController(services: self)
+        importantDates = ImportantDatesCenter(services: self)
         modes.register(CinemaModeHandler(services: self))
         modes.register(GoodNightModeHandler(services: self))
         modes.register(GuestModeHandler(services: self))
@@ -202,6 +204,7 @@ final class AppServices {
         self.standby = standby
         standby.start()
         ambiance.start()
+        importantDates.start()
         await GuestModeHandler.restoreIfNeeded(self)
     }
 
@@ -210,6 +213,7 @@ final class AppServices {
         guard isStarted else { return }
         device.setIdleTimerDisabled(true)
         automations?.wake()
+        importantDates.wake()
         signing.refresh()
         await hue.start()
         await weather.refresh(force: false)
