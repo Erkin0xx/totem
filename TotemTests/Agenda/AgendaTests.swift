@@ -312,3 +312,22 @@ struct DayStatusTests {
         #expect(statuses.contains { $0.kind == .cp })
     }
 }
+
+struct AgendaHomeOrderTests {
+    private func event(_ title: String, _ start: String, _ end: String, allDay: Bool = false) -> CalendarEvent {
+        CalendarEvent(id: title, title: title, start: iso(start), end: iso(end), isAllDay: allDay, location: nil,
+                      calendarId: "perso", calendarTitle: nil, colorHex: nil)
+    }
+
+    @Test func theOngoingEventComesBeforeAllDayEventsAndTheRestFollows() {
+        let now = iso("2026-12-07T19:30:00+01:00")
+        let events = [
+            event("Télétravail", "2026-12-07T00:00:00+01:00", "2026-12-08T00:00:00+01:00", allDay: true),
+            event("Yoga", "2026-12-07T19:00:00+01:00", "2026-12-07T20:00:00+01:00"),
+            event("Dîner", "2026-12-07T20:30:00+01:00", "2026-12-07T22:00:00+01:00"),
+        ]
+        #expect(AgendaRules.homeOrder(events, now: now).map(\.title) == ["Yoga", "Télétravail", "Dîner"])
+        #expect(AgendaRules.homeOrder(events, now: iso("2026-12-07T18:00:00+01:00")).map(\.title)
+                == ["Télétravail", "Yoga", "Dîner"])
+    }
+}

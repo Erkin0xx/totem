@@ -86,4 +86,13 @@ enum AgendaRules {
         let upcoming = events.filter { $0.end > now || ($0.start == $0.end && $0.start >= now) }
         return (upcoming.filter { $0.start < tomorrow }, upcoming.filter { $0.start >= tomorrow })
     }
+
+    /// Ordre d'un groupe sur l'accueil : ce qui se passe en ce moment, puis les journées entières (sur une ligne
+    /// compacte), puis le reste dans l'ordre chronologique. Une journée entière ne cache jamais l'événement en cours.
+    static func homeOrder(_ events: [CalendarEvent], now: Date) -> [CalendarEvent] {
+        let ongoing = events.filter { !$0.isAllDay && $0.start <= now && now < $0.end }
+        let allDay = events.filter(\.isAllDay)
+        let rest = events.filter { !$0.isAllDay && !($0.start <= now && now < $0.end) }
+        return ongoing + allDay + rest
+    }
 }
