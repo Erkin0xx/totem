@@ -43,7 +43,7 @@ struct WeatherTabSwitch: View {
     }
 }
 
-/// Onglet « Radar et destinations ». Les appels ne partent que page visible, hors Veille, Bonne nuit et absence.
+/// Onglet « Radar et destinations ». Les appels ne partent que page visible, hors Bonne nuit et absence.
 struct WeatherExtrasView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -122,7 +122,7 @@ private struct RadarCard: View {
                 VStack(alignment: .leading, spacing: 12) {
                     header(frames: frames, now: context.date, format: format)
                     if let catalog = radar.catalog, !frames.isEmpty {
-                        // Aucune MKMapView ne reste en vie sous la Veille, Bonne nuit, l'écran noir ou en arrière-plan.
+                        // Aucune MKMapView ne reste en vie sous Bonne nuit, l'écran noir ou en arrière-plan.
                         if isActive {
                             RadarMapView(home: home, host: catalog.host, frames: frames, index: playback.index,
                                          source: radar.tiles, isDark: theme.colorScheme == .dark)

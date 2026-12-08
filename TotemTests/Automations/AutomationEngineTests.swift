@@ -317,9 +317,9 @@ struct AutomationEngineTests {
         #expect(!host.router.isBlackout)
     }
 
-    @Test func blackoutClosesStandbyAndHandOpenedScreens() async {
+    @Test func blackoutClosesHandOpenedScreens() async {
         let (engine, host, clock) = makeEngine(at: "2026-12-07T12:00:00+01:00")
-        host.router.present(.standby)
+        host.router.present(.energy)
         await host.demoPresence.simulate(.leave)
         await engine.handle(.make(.present, .absent, at: clock.now))
         #expect(host.router.isBlackout)

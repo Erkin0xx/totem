@@ -45,7 +45,7 @@ private struct BlackoutView: View {
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture { services.router.isBlackout = false }
-            .accessibilityLabel("Écran en veille. Toucher pour rallumer.")
+            .accessibilityLabel("Écran éteint. Toucher pour rallumer.")
     }
 }
 
@@ -59,7 +59,6 @@ private struct ScreenHost: View {
             theme.colors.background.ignoresSafeArea()
             switch screen {
             case .settings: SettingsView()
-            case .standby: StandbyView()
             case .goodNight: GoodNightView()
             case .guest: GuestView()
             case .cooking(let id): CookingView(recipeId: id)

@@ -22,7 +22,6 @@ enum Page: String, CaseIterable, Identifiable, Hashable, Sendable {
 /// Écrans dédiés, ouverts en plein écran par-dessus les pages.
 enum Screen: Identifiable, Hashable, Sendable {
     case settings
-    case standby
     case goodNight
     case guest
     case cooking(Recipe.ID)
@@ -33,7 +32,6 @@ enum Screen: Identifiable, Hashable, Sendable {
     var id: String {
         switch self {
         case .settings: "settings"
-        case .standby: "standby"
         case .goodNight: "goodNight"
         case .guest: "guest"
         case .cooking(let id): "cooking-\(id.uuidString)"
@@ -43,12 +41,11 @@ enum Screen: Identifiable, Hashable, Sendable {
         }
     }
 
-    /// Bonne nuit > Invité > Veille > écrans ouverts à la main. L'écran noir d'absence ferme les deux derniers.
+    /// Bonne nuit > Invité > écrans ouverts à la main. L'écran noir d'absence ferme les derniers.
     var priority: Int {
         switch self {
         case .goodNight: 4
         case .guest: 3
-        case .standby: 2
         case .settings, .cooking, .wifiQR, .energy, .fireplace: 1
         }
     }
@@ -57,19 +54,35 @@ enum Screen: Identifiable, Hashable, Sendable {
 @MainActor
 @Observable
 final class AppRouter {
-    var page: Page? = .home
-    private(set) var screen: Screen?
+    var page: Page? = .home {
+        didSet { if page != oldValue { noteNavigation() } }
+    }
+    private(set) var screen: Screen? {
+        didSet { if screen != oldValue { noteNavigation() } }
+    }
     /// Écran noir quand la maison est vide, levé à l'arrivée ou au toucher. Il est dessiné sous les
-    /// écrans dédiés : l'activer ferme la Veille et les écrans ouverts à la main, pas Invité ni Bonne nuit.
+    /// écrans dédiés : l'activer ferme les écrans ouverts à la main, pas Invité ni Bonne nuit.
     var isBlackout = false {
         didSet {
-            if isBlackout, let screen, screen.priority <= Screen.standby.priority { self.screen = nil }
+            if isBlackout, let screen, screen.priority < Screen.guest.priority { self.screen = nil }
         }
     }
     private(set) var lastInteraction: Date
+    /// Compte les retours automatiques à l'accueil : les feuilles ouvertes depuis une page s'y ferment.
+    private(set) var homeReturns = 0
+    /// Dernière activité : toucher, ou page et écran changés par le code (mode activé, Bonne nuit qui
+    /// rend la main). Le retour automatique à l'accueil n'en est pas une.
+    @ObservationIgnored private(set) var lastActivity: Date
+    /// Compte les activités : le retour automatique se compare à ce compteur, pas aux dates,
+    /// qu'une horloge qui recule rendrait trompeuses.
+    @ObservationIgnored private(set) var activityCount = 0
+    @ObservationIgnored private let clock: any AppClock
+    @ObservationIgnored private var isReturningHome = false
 
-    init(now: Date = Date()) {
+    init(now: Date = Date(), clock: any AppClock = SystemClock()) {
         lastInteraction = now
+        lastActivity = now
+        self.clock = clock
     }
 
     /// Ouvre un écran sauf si un écran plus prioritaire est déjà affiché.
@@ -93,5 +106,29 @@ final class AppRouter {
 
     func noteInteraction(at date: Date) {
         lastInteraction = date
+        noteActivity(at: date)
+    }
+
+    private func noteNavigation() {
+        guard !isReturningHome else { return }
+        noteActivity(at: clock.now)
+    }
+
+    private func noteActivity(at date: Date) {
+        lastActivity = date
+        activityCount += 1
+    }
+
+    /// Retour à l'accueil après inactivité : ferme l'écran dédié et les feuilles des pages.
+    /// Vrai si la page ou l'écran a changé.
+    @discardableResult
+    func returnHome() -> Bool {
+        let changed = screen != nil || page != .home
+        isReturningHome = true
+        defer { isReturningHome = false }
+        if screen != nil { screen = nil }
+        if page != .home { page = .home }
+        homeReturns += 1
+        return changed
     }
 }

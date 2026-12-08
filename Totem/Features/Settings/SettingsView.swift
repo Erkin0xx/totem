@@ -29,7 +29,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .sharing: "Partage et dates"
         case .supabase: "Supabase"
         case .notifications: "Notifications iPhone"
-        case .screens: "Veille et Bonne nuit"
+        case .screens: "Inactivité et Bonne nuit"
         case .guestWifi: "Wi-Fi invités"
         case .waze: "Destinations Waze"
         case .style: "Style"

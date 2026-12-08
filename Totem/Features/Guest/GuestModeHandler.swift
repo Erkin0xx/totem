@@ -3,7 +3,7 @@ import Foundation
 /// Mode Invité : écran dédié qui masque agenda, messages et énergie, sortie par code à 4 chiffres.
 /// Sans code réglé, le mode refuse de s'ouvrir : n'importe quel invité pourrait en sortir.
 ///
-/// L'écran Invité passe devant tout sauf Bonne nuit (priorité du routeur) : Veille, Réglages,
+/// L'écran Invité passe devant tout sauf Bonne nuit (priorité du routeur) : Réglages,
 /// mode cuisine et énergie ne peuvent pas s'ouvrir par-dessus. Bonne nuit le remet en partant.
 @MainActor
 @Observable

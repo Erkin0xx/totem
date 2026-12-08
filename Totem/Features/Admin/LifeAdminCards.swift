@@ -21,10 +21,11 @@ struct LifeAdminCards: View {
         .onChange(of: services.router.page) { _, page in
             if page == .life { Task { await refreshHolidays() } }
         }
-        // Veille, Bonne nuit, Invité : la feuille se ferme pour laisser passer l'écran dédié.
+        // Bonne nuit, Invité : la feuille se ferme pour laisser passer l'écran dédié.
         .onChange(of: services.router.screen) { _, screen in
             if screen != nil { editing = nil }
         }
+        .onHomeReturn { editing = nil }
     }
 
     private var columns: [GridItem] {

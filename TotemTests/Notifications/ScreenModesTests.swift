@@ -237,24 +237,31 @@ struct ScreenModesTests {
     @Test func guestScreenHidesEverythingButGoodNight() async throws {
         let services = makeServices()
         try await services.house.activateMode(.guest)
-        for screen in [Screen.settings, .standby, .energy, .wifiQR, .cooking(UUID())] {
+        for screen in [Screen.settings, .energy, .wifiQR, .cooking(UUID())] {
             #expect(!services.router.present(screen))
         }
         #expect(services.router.screen == .guest)
     }
 
-    // MARK: Veille
+    // MARK: Retour à l'accueil
 
-    @Test func standbyOpensAfterTheDelay() {
+    @Test func returnsHomeAfterTheDelayAndClosesEverything() {
         let services = makeServices()
-        let monitor = StandbyMonitor(services: services)
-        services.settings.value.screens.standbyAfterMinutes = 5
+        let monitor = HomeReturnMonitor(services: services)
+        services.settings.value.screens.homeReturnAfterMinutes = 5
+        services.router.show(.weather)
+        services.router.present(.energy)
         clock.advance(by: 4 * 60)
         #expect(!monitor.evaluate())
         clock.advance(by: 60)
         #expect(monitor.evaluate())
-        #expect(services.router.screen == .standby)
+        #expect(services.router.screen == nil)
+        #expect(services.router.page == .home)
+        #expect(services.router.homeReturns == 1)
+        // Une seule fois par période d'inactivité.
+        clock.advance(by: 10 * 60)
         #expect(!monitor.evaluate())
+        #expect(services.router.homeReturns == 1)
     }
 
     @Test func typingCountsAsAnInteraction() {
@@ -268,50 +275,106 @@ struct ScreenModesTests {
         #expect(interactions == 2)
     }
 
-    @Test func interactionPostponesStandby() {
+    @Test func interactionPostponesTheReturn() {
         let services = makeServices()
-        let monitor = StandbyMonitor(services: services)
+        let monitor = HomeReturnMonitor(services: services)
+        services.router.present(.settings)
         clock.advance(by: 4 * 60)
         services.router.noteInteraction(at: clock.now)
         clock.advance(by: 4 * 60)
         #expect(!monitor.evaluate())
+        #expect(services.router.screen == .settings)
+        clock.advance(by: 60)
+        #expect(monitor.evaluate())
+        #expect(services.router.screen == nil)
     }
 
-    @Test func standbyReplacesSettingsButNotCooking() {
+    @Test func cookingAndRecipesStay() {
         let services = makeServices()
-        let monitor = StandbyMonitor(services: services)
-        services.router.present(.settings)
-        clock.advance(by: 10 * 60)
-        #expect(monitor.evaluate())
+        let monitor = HomeReturnMonitor(services: services)
         services.router.show(.recipes)
+        clock.advance(by: 10 * 60)
+        #expect(!monitor.evaluate())
         services.router.present(.cooking(UUID()))
         #expect(!monitor.evaluate())
+        #expect(services.router.page == .recipes)
+        // Réglages ouverts par-dessus les recettes : on ne lit plus la recette.
+        services.router.dismiss()
+        services.router.present(.settings)
+        clock.advance(by: 5 * 60)
+        #expect(monitor.evaluate())
+        #expect(services.router.page == .home)
     }
 
-    @Test func noStandbyWhileATimerRingsOrInGuestMode() async throws {
+    @Test func noReturnWhileATimerRingsOrInGuestMode() async throws {
         let services = makeServices()
-        let monitor = StandbyMonitor(services: services)
+        let monitor = HomeReturnMonitor(services: services)
+        services.router.show(.music)
         services.kitchenTimers.alarm = SilentAlarm()
         services.kitchenTimers.start(name: "Riz", duration: 60)
         clock.advance(by: 10 * 60)
         services.kitchenTimers.tick()
-        #expect(monitor.blockers.isTimerRinging)
+        #expect(monitor.state.isTimerRinging)
         #expect(!monitor.evaluate())
+        #expect(services.router.page == .music)
 
         let other = makeServices()
-        let otherMonitor = StandbyMonitor(services: other)
+        let otherMonitor = HomeReturnMonitor(services: other)
         try await other.house.activateMode(.guest)
         clock.advance(by: 10 * 60)
         #expect(!otherMonitor.evaluate())
         #expect(other.router.screen == .guest)
     }
 
-    @Test func zeroMinutesDisablesStandby() {
+    @Test func codeNavigationAfterAReturnStartsANewPeriod() {
         let services = makeServices()
-        services.settings.value.screens.standbyAfterMinutes = 0
-        let monitor = StandbyMonitor(services: services)
+        let monitor = HomeReturnMonitor(services: services)
+        services.router.show(.weather)
+        clock.advance(by: 5 * 60)
+        #expect(monitor.evaluate())
+        // Une ambiance lancée à distance (`mode.activate`) met la page Musique, sans toucher.
+        clock.advance(by: 60)
+        services.router.show(.music)
+        clock.advance(by: 4 * 60)
+        #expect(!monitor.evaluate())
+        clock.advance(by: 60)
+        #expect(monitor.evaluate())
+        #expect(services.router.page == .home)
+    }
+
+    @Test func clockGoingBackDoesNotBlockTheReturn() {
+        let services = makeServices()
+        let monitor = HomeReturnMonitor(services: services)
+        services.router.show(.weather)
+        clock.advance(by: 10 * 60)
+        #expect(monitor.evaluate())
+        clock.set(clock.now.addingTimeInterval(-3600))
+        services.router.noteInteraction(at: clock.now)
+        services.router.present(.settings)
+        clock.advance(by: 5 * 60)
+        #expect(monitor.evaluate())
+        #expect(services.router.screen == nil)
+    }
+
+    @Test func goodNightStays() async throws {
+        let services = makeServices()
+        let monitor = HomeReturnMonitor(services: services)
+        try await services.house.activateMode(.goodNight)
+        #expect(services.router.screen == .goodNight)
+        clock.advance(by: 60 * 60)
+        #expect(monitor.state.isGoodNightMode)
+        #expect(!monitor.evaluate())
+        #expect(services.router.screen == .goodNight)
+    }
+
+    @Test func neverDisablesTheReturn() {
+        let services = makeServices()
+        services.settings.value.screens.homeReturnAfterMinutes = 0
+        services.router.show(.weather)
+        let monitor = HomeReturnMonitor(services: services)
         clock.advance(by: 86_400)
         #expect(!monitor.evaluate())
+        #expect(services.router.page == .weather)
     }
 }
 
@@ -324,17 +387,39 @@ struct ScreensSettingsDecodingTests {
     @Test func oldSettingsGetTheNewDefaults() throws {
         let json = Data(#"{"standbyAfterMinutes": 10, "guestWifiSSID": "Invites"}"#.utf8)
         let settings = try JSONCoding.decoder.decode(ScreensSettings.self, from: json)
-        #expect(settings.standbyAfterMinutes == 10)
+        // Le délai de l'ancienne Veille devient celui du retour à l'accueil.
+        #expect(settings.homeReturnAfterMinutes == 10)
         #expect(settings.guestWifiSSID == "Invites")
         #expect(settings.allOffShortcutName == "Totem Éteindre")
         #expect(settings.guestInfoText.isEmpty)
         #expect(settings.goodNightWakeTime == WallClock(hour: 7, minute: 0))
     }
 
+    @Test func legacyDelaySurvivesASaveUnderTheNewKey() throws {
+        let legacy = try JSONCoding.decoder.decode(ScreensSettings.self, from: Data(#"{"standbyAfterMinutes": 10}"#.utf8))
+        let data = try JSONCoding.encoder.encode(legacy)
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(object["standbyAfterMinutes"] == nil)
+        #expect(object["homeReturnAfterMinutes"] as? Int == 10)
+        #expect(try JSONCoding.decoder.decode(ScreensSettings.self, from: data).homeReturnAfterMinutes == 10)
+    }
+
+    @Test func homeReturnDelayDefaultsAndNewKeyWins() throws {
+        let empty = try JSONCoding.decoder.decode(ScreensSettings.self, from: Data("{}".utf8))
+        #expect(empty.homeReturnAfterMinutes == 5)
+        let never = Data(#"{"standbyAfterMinutes": 0}"#.utf8)
+        #expect(try JSONCoding.decoder.decode(ScreensSettings.self, from: never).homeReturnAfterMinutes == 0)
+        let both = Data(#"{"standbyAfterMinutes": 10, "homeReturnAfterMinutes": 15}"#.utf8)
+        #expect(try JSONCoding.decoder.decode(ScreensSettings.self, from: both).homeReturnAfterMinutes == 15)
+        let unreadable = Data(#"{"homeReturnAfterMinutes": "beaucoup"}"#.utf8)
+        #expect(try JSONCoding.decoder.decode(ScreensSettings.self, from: unreadable).homeReturnAfterMinutes == 5)
+    }
+
     @Test func roundTrip() throws {
         var settings = ScreensSettings()
         settings.wazeDestinations = [WazeDestination(name: "Limoges", coordinates: Coordinates(latitude: 45.8336, longitude: 1.2611))]
         settings.goodNightWakeTime = WallClock(hour: 6, minute: 30)
+        settings.homeReturnAfterMinutes = 15
         let data = try JSONCoding.encoder.encode(settings)
         #expect(try JSONCoding.decoder.decode(ScreensSettings.self, from: data) == settings)
     }

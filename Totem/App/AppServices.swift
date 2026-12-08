@@ -37,7 +37,7 @@ final class AppServices {
     @ObservationIgnored private(set) var importantDates: ImportantDatesCenter!
     @ObservationIgnored private var commandRunner: CommandRunner?
     private(set) var automations: AutomationEngine?
-    @ObservationIgnored private var standby: StandbyMonitor?
+    @ObservationIgnored private var homeReturn: HomeReturnMonitor?
     @ObservationIgnored private var isStarted = false
 
     var theme: Theme { Theme.resolve(settings.value.style.themeId) }
@@ -46,7 +46,7 @@ final class AppServices {
         self.environment = environment
         let settings = SettingsStore(store: environment.store)
         self.settings = settings
-        router = AppRouter(now: environment.clock.now)
+        router = AppRouter(now: environment.clock.now, clock: environment.clock)
 
         func mode(_ domain: ServiceDomain) -> ServiceMode {
             Self.effectiveMode(domain, settings: settings, environment: environment)
@@ -225,9 +225,9 @@ final class AppServices {
         let automations = AutomationEngine(services: self)
         self.automations = automations
         automations.start()
-        let standby = StandbyMonitor(services: self)
-        self.standby = standby
-        standby.start()
+        let homeReturn = HomeReturnMonitor(services: self)
+        self.homeReturn = homeReturn
+        homeReturn.start()
         ambiance.start()
         admin.start()
         importantDates.start()

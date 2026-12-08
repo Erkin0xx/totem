@@ -6,7 +6,7 @@ import UIKit.UIGestureRecognizerSubclass
 /// contact : il n'annule, ne retarde ni ne bloque aucun geste de l'app.
 ///
 /// La frappe compte aussi : un clavier externe ne touche pas l'écran, et une longue saisie au
-/// clavier logiciel ne doit pas laisser la veille s'ouvrir sous les doigts.
+/// clavier logiciel ne doit pas ramener à l'accueil sous les doigts.
 @MainActor
 final class InteractionTracker: NSObject {
     var onTouch: (() -> Void)?
