@@ -80,8 +80,8 @@ struct EnergyScreenRulesTests {
         #expect(EnergyTrend.of(summary(11, reference: 10)) == .up)
         #expect(EnergyTrend.of(summary(10.04, reference: 10)) == .flat)
         #expect(EnergyTrend.of(summary(9, reference: nil)) == nil)
-        // Journée incomplète : écart affiché, mais sans couleur.
-        #expect(EnergyTrend.of(summary(5, reference: 10, missing: 12)) == .flat)
+        // Journée incomplète : pas de tendance, donc ni flèche ni « = ».
+        #expect(EnergyTrend.of(summary(5, reference: 10, missing: 12)) == nil)
         #expect(EnergyTrend.down.symbol == "arrow.down.right")
     }
 
@@ -123,6 +123,19 @@ struct LampPlacementRulesTests {
         let rows = LampPlacementRules.rows(lights, layout: layout)
         #expect(rows.map(\.id) == ["b", "d", "a", "c"])
         #expect(rows.map(\.isPlaced) == [false, false, true, true])
+    }
+
+    @Test func onlyReachableDimmableLampsBlink() {
+        #expect(LampPlacementRules.canBlink(light("a"), chargerId: "prise"))
+        #expect(!LampPlacementRules.canBlink(light("prise"), chargerId: "prise"))
+        #expect(!LampPlacementRules.canBlink(light("a", reachable: false), chargerId: nil))
+        // Prise sans variateur ni couleur : basculer son relais couperait l'appareil branché.
+        let plug = Light(id: "p", name: "Prise", isOn: true, brightness: 100, supportsColor: false,
+                         supportsTemperature: false, supportsDimming: false, isReachable: true)
+        #expect(!LampPlacementRules.canBlink(plug, chargerId: nil))
+        var white = plug
+        white.supportsDimming = true
+        #expect(LampPlacementRules.canBlink(white, chargerId: nil))
     }
 
     @Test func swatchShowsTheRealColorOnlyWhenLit() {

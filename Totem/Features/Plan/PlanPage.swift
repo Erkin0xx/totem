@@ -65,6 +65,7 @@ struct PlanPage: View {
     private func placement(hue: any HueService, layout: LampLayout, settings: HueSettings) -> some View {
         let selected = placingSelection.flatMap { hue.light($0) }
         let selectedIsPlaced = selected.map { layout.position(of: $0.id) != nil } ?? false
+        let selectedCanBlink = selected.map { LampPlacementRules.canBlink($0, chargerId: hue.chargerPlugId) } ?? false
         return PageScaffold(title: "Placer les lampes", mode: hue.mode) {
             Button("Terminer") { setPlacing(false) }
                 .buttonStyle(PrimaryButtonStyle(minHeight: theme.space.minTouch))
@@ -86,12 +87,12 @@ struct PlanPage: View {
                             .padding(.bottom, theme.space.section)
                         HStack(spacing: theme.space.grid) {
                             Button {
-                                if let id = selected?.id { blink(id) }
+                                if let selected { blink(selected) }
                             } label: {
                                 Label("Faire clignoter", systemImage: "light.beacon.max")
                             }
                             .buttonStyle(SurfaceButtonStyle(minHeight: theme.space.minTouch))
-                            .disabled(selected == nil)
+                            .disabled(!selectedCanBlink)
                             .accessibilityLabel(selected.map { "Faire clignoter \($0.name)" } ?? "Faire clignoter")
                             Button {
                                 if let id = selected?.id {
@@ -115,7 +116,7 @@ struct PlanPage: View {
                         layoutStore.place(light, x: spot.x, y: spot.y)
                     }
                     placingSelection = light.id
-                    blink(light.id)
+                    blink(light)
                 }
                 .frame(width: 284)
                 .frame(maxHeight: .infinity)
@@ -123,8 +124,11 @@ struct PlanPage: View {
         }
     }
 
-    private func blink(_ id: Light.ID) {
+    /// Les prises ne clignotent pas : basculer leur relais couperait l'appareil branché.
+    private func blink(_ light: Light) {
         let hue = services.hue
+        guard LampPlacementRules.canBlink(light, chargerId: hue.chargerPlugId) else { return }
+        let id = light.id
         Task {
             do {
                 try await hue.blink(id)
@@ -227,6 +231,7 @@ private struct PlanCanvas: View {
                     if let light = lights.first(where: { $0.id == position.hueId }) {
                         LampMarker(
                             light: light,
+                            planRect: CGRect(origin: origin, size: size),
                             isPlacing: isPlacing,
                             isSelected: isPlacing && selectedId == light.id,
                             isPanelPresented: Binding(
@@ -245,8 +250,11 @@ private struct PlanCanvas: View {
                 }
             }
         }
+        .coordinateSpace(.named(PlanCanvas.space))
         .clipped()
     }
+
+    static let space = "plan-canvas"
 }
 
 private func clamp(_ value: Double, to limit: Double) -> Double {
@@ -299,6 +307,8 @@ private struct PlanBackground: View {
 private struct LampMarker: View {
     @Environment(\.theme) private var theme
     let light: Light
+    /// Rectangle du plan dans l'espace `PlanCanvas.space`, pour arrêter le viseur à ses bords.
+    let planRect: CGRect
     let isPlacing: Bool
     let isSelected: Bool
     @Binding var isPanelPresented: Bool
@@ -315,14 +325,14 @@ private struct LampMarker: View {
             IconCircle(systemImage: light.symbolName, fill: fill, foreground: foreground, diameter: Self.diameter,
                        glows: light.isOn && light.isReachable)
                 .background {
-                    if isSelected { Crosshair() }
+                    if isSelected { Crosshair(planRect: planRect) }
                 }
                 .overlay {
                     if isSelected || isPlacing {
                         Circle()
                             .strokeBorder(isSelected ? theme.colors.primary : theme.colors.textMuted.opacity(0.6),
                                           style: StrokeStyle(lineWidth: 2, dash: isSelected ? [] : [4, 4]))
-                            .padding(-5)
+                            .padding(-4)
                     }
                 }
             Text(light.name)
@@ -392,19 +402,22 @@ private struct LampMarker: View {
     }
 }
 
-/// Viseur de la lampe en cours : deux traits pointillés blancs à 50 % qui traversent le plan, coupés à ses bords.
+/// Viseur de la lampe en cours : deux traits pointillés blancs à 50 % qui traversent le plan, arrêtés à ses bords.
+/// Le cadre est relu dans l'espace du plan, glissement compris : le viseur suit le doigt.
 private struct Crosshair: View {
     @Environment(\.theme) private var theme
-    static let reach: CGFloat = 1400
+    let planRect: CGRect
 
     var body: some View {
         GeometryReader { proxy in
+            let frame = proxy.frame(in: .named(PlanCanvas.space))
             let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            let plan = planRect.offsetBy(dx: -frame.minX, dy: -frame.minY)
             Path { path in
-                path.move(to: CGPoint(x: center.x - Self.reach, y: center.y))
-                path.addLine(to: CGPoint(x: center.x + Self.reach, y: center.y))
-                path.move(to: CGPoint(x: center.x, y: center.y - Self.reach))
-                path.addLine(to: CGPoint(x: center.x, y: center.y + Self.reach))
+                path.move(to: CGPoint(x: plan.minX, y: center.y))
+                path.addLine(to: CGPoint(x: plan.maxX, y: center.y))
+                path.move(to: CGPoint(x: center.x, y: plan.minY))
+                path.addLine(to: CGPoint(x: center.x, y: plan.maxY))
             }
             .stroke(theme.colors.text.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [6, 5]))
         }

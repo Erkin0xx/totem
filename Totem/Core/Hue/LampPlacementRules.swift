@@ -21,6 +21,13 @@ enum LampPlacementRules {
         return light.colorHex ?? warmWhiteHex
     }
 
+    /// Clignoter fait basculer le relais d'une prise et couperait l'appareil branché : seules les vraies lampes
+    /// joignables clignotent, prise du chargeur exclue (même règle que `FireplaceRules.plan`).
+    static func canBlink(_ light: Light, chargerId: Light.ID?) -> Bool {
+        light.id != chargerId && light.isReachable
+            && (light.supportsDimming || light.supportsColor || light.supportsTemperature)
+    }
+
     /// Lampe en blanc sans couleur connue.
     static let warmWhiteHex = "#FFF1DC"
 }

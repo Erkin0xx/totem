@@ -16,6 +16,7 @@ struct LampPlacementList: View {
                     .foregroundStyle(theme.colors.textMuted)
                     .padding(.leading, 4)
                     .accessibilityLabel("Lampes du pont Hue")
+                    .accessibilityAddTraits(.isHeader)
                 if rows.isEmpty {
                     Text("Aucune lampe")
                         .font(TotemFont.body)
