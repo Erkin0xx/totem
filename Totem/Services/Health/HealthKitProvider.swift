@@ -15,19 +15,26 @@ struct HealthKitProvider: HealthDataProvider {
         try await store.value.requestAuthorization(toShare: [], read: Set(HealthMetric.allCases.map(Self.type)))
     }
 
-    func total(_ metric: HealthMetric, in interval: DateInterval) async throws -> Double? {
-        let type = Self.type(metric)
+    func dailyTotals(_ metric: HealthMetric, days: [DateInterval]) async throws -> [Double?] {
+        guard let first = days.first, let last = days.last else { return [] }
         let predicate = HKSamplePredicate.quantitySample(
-            type: type,
-            predicate: HKQuery.predicateForSamples(withStart: interval.start, end: interval.end, options: .strictStartDate)
+            type: Self.type(metric),
+            predicate: HKQuery.predicateForSamples(withStart: first.start, end: last.end, options: .strictStartDate)
         )
-        // La somme d'une requête de statistiques fusionne les sources (iPhone et montre) sans compter deux fois.
-        let descriptor = HKStatisticsQueryDescriptor(predicate: predicate, options: .cumulativeSum)
+        // Une requête par mesure pour toute la semaine. La somme fusionne les sources (iPhone et montre)
+        // sans compter deux fois. Les tranches d'un jour suivent le calendrier de l'appareil, réglé sur
+        // Paris comme `TimeContext.paris` : minuit à minuit, 23 ou 25 h aux changements d'heure.
+        let descriptor = HKStatisticsCollectionQueryDescriptor(
+            predicate: predicate, options: .cumulativeSum, anchorDate: first.start, intervalComponents: DateComponents(day: 1)
+        )
+        let collection: HKStatisticsCollection
         do {
-            return try await descriptor.result(for: store.value)?.sumQuantity()?.doubleValue(for: Self.unit(metric))
+            collection = try await descriptor.result(for: store.value)
         } catch let error as HKError where error.code == .errorNoData {
-            return nil
+            return days.map { _ in nil }
         }
+        let unit = Self.unit(metric)
+        return days.map { collection.statistics(for: $0.start)?.sumQuantity()?.doubleValue(for: unit) }
     }
 
     private static func type(_ metric: HealthMetric) -> HKQuantityType {

@@ -19,8 +19,8 @@ protocol HealthService: TotemService {
 protocol HealthDataProvider: Sendable {
     func isAvailable() -> Bool
     func requestAuthorization() async throws
-    /// Somme d'une mesure sur l'intervalle, nil si Santé n'a aucun échantillon.
-    func total(_ metric: HealthMetric, in interval: DateInterval) async throws -> Double?
+    /// Somme d'une mesure pour chaque jour, en une lecture ; nil pour un jour sans échantillon.
+    func dailyTotals(_ metric: HealthMetric, days: [DateInterval]) async throws -> [Double?]
 }
 
 /// Lecture seule : pas, énergie consommée (Yazio) et énergie active, du lundi à aujourd'hui.
@@ -71,11 +71,7 @@ final class HealthDataService: HealthService {
             let days = HealthRules.weekDays(now: now, time: time)
             var totals: [HealthMetric: [Double?]] = [:]
             for metric in HealthMetric.allCases {
-                var values: [Double?] = []
-                for day in days {
-                    values.append(try await provider.total(metric, in: day))
-                }
-                totals[metric] = values
+                totals[metric] = try await provider.dailyTotals(metric, days: days)
             }
             summary = HealthRules.summary(days: days, totals: totals, now: now)
             status = .loaded
@@ -124,7 +120,11 @@ struct DemoHealthProvider: HealthDataProvider {
     func isAvailable() -> Bool { true }
     func requestAuthorization() async throws {}
 
-    func total(_ metric: HealthMetric, in interval: DateInterval) async throws -> Double? {
+    func dailyTotals(_ metric: HealthMetric, days: [DateInterval]) async throws -> [Double?] {
+        days.map { total(metric, in: $0) }
+    }
+
+    private func total(_ metric: HealthMetric, in interval: DateInterval) -> Double? {
         let weekday = time.weekday(of: interval.start)
         let full: Double? = switch metric {
         case .steps: Self.steps[weekday]

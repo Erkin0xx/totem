@@ -230,6 +230,8 @@ private struct RecipeDetailCard: View {
             .frame(maxHeight: .infinity, alignment: .top)
         }
         .frame(maxHeight: .infinity)
+        // Sur la carte, pas sur la ligne des calories : celle-ci n'existe pas quand rien n'est à afficher.
+        .refreshesHealth(on: .recipes)
     }
 
     private var totalDuration: String {
@@ -288,7 +290,8 @@ private struct FavoriteButton: View {
     }
 }
 
-/// Calories de Claude et, hors mode Invité, le total consommé du jour lu dans Santé (Yazio).
+/// Calories de Claude et, hors mode Invité, le total consommé du jour lu dans Santé (Yazio). La
+/// relecture de Santé est posée par le conteneur (`refreshesHealth`).
 struct RecipeCaloriesLine: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -296,7 +299,8 @@ struct RecipeCaloriesLine: View {
 
     var body: some View {
         let consumed = HealthPolicy.isShown(isGuest: services.modes.isActive(.guest))
-            ? services.health.summary?.today?.consumedKcal : nil
+            ? services.health.summary?.today(now: services.environment.clock.now, time: services.environment.time)?.consumedKcal
+            : nil
         if recipe.calories != nil || consumed != nil {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "flame")
@@ -316,9 +320,6 @@ struct RecipeCaloriesLine: View {
             .foregroundStyle(theme.colors.textMuted)
             .accessibilityElement(children: .combine)
         }
-        Color.clear
-            .frame(width: 0, height: 0)
-            .refreshesHealth(on: .recipes)
     }
 }
 

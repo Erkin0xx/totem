@@ -21,10 +21,10 @@ struct HomeHealthCard: View {
                     Spacer(minLength: 8)
                     DemoBadgeIfNeeded(mode: health.mode)
                 }
-                if let summary = health.summary, let today = summary.today {
+                if let summary = health.summary, let today = summary.today(now: now, time: time) {
                     values(today)
-                    HealthWeekBars(days: summary.days, time: services.environment.time)
-                    Text(weekLine(summary))
+                    HealthWeekBars(days: summary.days, time: time)
+                    Text(weekLine(summary, today: today))
                         .font(TotemFont.caption)
                         .foregroundStyle(theme.colors.textMuted)
                         .lineLimit(1)
@@ -58,11 +58,14 @@ struct HomeHealthCard: View {
         }
     }
 
-    private func weekLine(_ summary: HealthSummary) -> String {
+    private var now: Date { services.environment.clock.now }
+    private var time: TimeContext { services.environment.time }
+
+    private func weekLine(_ summary: HealthSummary, today: HealthDay) -> String {
         var parts: [String] = []
         if let total = summary.weekTotal(.steps) { parts.append("Semaine \(HealthFormat.steps(total))") }
         if let average = summary.weekAverage(.steps) { parts.append("moy. \(NutritionFormat.grouped(Int(jsRound(average))))/j") }
-        if let active = summary.today?.activeKcal { parts.append("\(HealthFormat.kcal(active)) actives") }
+        if let active = today.activeKcal { parts.append("\(HealthFormat.kcal(active)) actives") }
         return parts.isEmpty ? "Rien dans Santé cette semaine" : parts.joined(separator: " · ")
     }
 
@@ -81,7 +84,7 @@ struct HomeHealthCard: View {
     }
 
     private func spoken(_ summary: HealthSummary?) -> String {
-        guard let today = summary?.today else { return "Santé : chargement" }
+        guard let today = summary?.today(now: now, time: time) else { return "Santé : chargement" }
         var parts = ["Santé aujourd'hui"]
         if let steps = today.steps { parts.append("\(Int(jsRound(steps))) pas") }
         if let kcal = today.consumedKcal { parts.append("\(Int(jsRound(kcal))) kilocalories consommées") }

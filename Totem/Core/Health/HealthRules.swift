@@ -31,7 +31,12 @@ struct HealthSummary: Equatable, Sendable {
     var days: [HealthDay]
     var updatedAt: Date
 
-    var today: HealthDay? { days.last }
+    /// Le dernier jour lu, s'il est bien aujourd'hui : après minuit, avant la relecture, la journée
+    /// d'hier ne passe pas pour celle du jour.
+    func today(now: Date, time: TimeContext) -> HealthDay? {
+        guard let last = days.last, time.isSameDay(last.date, now) else { return nil }
+        return last
+    }
 
     func weekTotal(_ metric: HealthMetric) -> Double? {
         let values = days.compactMap { $0.value(metric) }

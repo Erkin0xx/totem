@@ -29,16 +29,19 @@ final class FakeHealthProvider: HealthDataProvider, @unchecked Sendable {
         lock.withLock { authorizations += 1 }
     }
 
-    func total(_ metric: HealthMetric, in interval: DateInterval) async throws -> Double? {
+    /// Un appel par mesure, comme la requête de collection de HealthKit.
+    func dailyTotals(_ metric: HealthMetric, days: [DateInterval]) async throws -> [Double?] {
         let failure = lock.withLock { () -> (any Error)? in
             calls += 1
             return self.failure
         }
         if let failure { throw failure }
-        let values = lock.withLock {
-            samples.filter { $0.0 == metric && $0.1 >= interval.start && $0.1 < interval.end }.map(\.2)
+        return lock.withLock {
+            days.map { interval in
+                let values = samples.filter { $0.0 == metric && $0.1 >= interval.start && $0.1 < interval.end }.map(\.2)
+                return values.isEmpty ? nil : values.reduce(0, +)
+            }
         }
-        return values.isEmpty ? nil : values.reduce(0, +)
     }
 }
 
@@ -76,13 +79,22 @@ struct HealthRulesTests {
             .dietaryEnergy: [2000, nil, 600],
             .activeEnergy: [-5, .infinity, 120],
         ], now: iso("2026-12-09T12:00:00+01:00"))
-        #expect(summary.today?.steps == 1000)
+        #expect(summary.today(now: iso("2026-12-09T12:00:00+01:00"), time: time)?.steps == 1000)
         #expect(summary.weekTotal(.steps) == 15_000)
         #expect(summary.weekAverage(.steps) == 7000)
         #expect(summary.weekTotal(.dietaryEnergy) == 2600)
         #expect(summary.weekAverage(.dietaryEnergy) == 2000)
         #expect(summary.days.map(\.activeKcal) == [nil, nil, 120])
         #expect(summary.weekAverage(.activeEnergy) == nil)
+    }
+
+    @Test func yesterdaysSummaryHasNoToday() {
+        let days = HealthRules.weekDays(now: iso("2026-12-09T23:50:00+01:00"), time: time)
+        let summary = HealthRules.summary(days: days, totals: [.steps: [8000, 6000, 9000]], now: iso("2026-12-09T23:50:00+01:00"))
+        #expect(summary.today(now: iso("2026-12-09T23:59:00+01:00"), time: time)?.steps == 9000)
+        // Jeudi 0 h 10, pas encore relu : les 9 000 pas de mercredi ne sont pas ceux du jour.
+        #expect(summary.today(now: iso("2026-12-10T00:10:00+01:00"), time: time) == nil)
+        #expect(HealthSummary(days: [], updatedAt: .now).today(now: .now, time: time) == nil)
     }
 
     @Test func missingTotalsStayMissing() {
@@ -165,9 +177,9 @@ struct HealthServiceTests {
         #expect(summary.days[0].steps == 7300)
         #expect(summary.days[0].consumedKcal == 1800)
         #expect(summary.days[0].activeKcal == nil)
-        #expect(summary.today?.steps == 3250)
-        #expect(summary.today?.consumedKcal == 450)
-        #expect(summary.today?.activeKcal == 180)
+        #expect(summary.today(now: clock.now, time: .paris)?.steps == 3250)
+        #expect(summary.today(now: clock.now, time: .paris)?.consumedKcal == 450)
+        #expect(summary.today(now: clock.now, time: .paris)?.activeKcal == 180)
         #expect(summary.weekTotal(.steps) == 10_550)
         #expect(summary.weekAverage(.steps) == 7300)
         #expect(provider.authorizationCount == 1)
@@ -179,7 +191,8 @@ struct HealthServiceTests {
         let health = service(provider, clock: clock)
         await health.refresh(force: false)
         let first = provider.callCount
-        #expect(first == 2 * HealthMetric.allCases.count)
+        // Une lecture par mesure pour toute la semaine (mardi : deux jours), pas une par jour.
+        #expect(first == HealthMetric.allCases.count)
         clock.advance(by: 300)
         await health.refresh(force: false)
         #expect(provider.callCount == first)
@@ -187,7 +200,7 @@ struct HealthServiceTests {
         provider.add(.steps, "2026-12-08T12:05:00+01:00", 42)
         await health.refresh(force: false)
         #expect(provider.callCount == 2 * first)
-        #expect(health.summary?.today?.steps == 42)
+        #expect(health.summary?.today(now: clock.now, time: .paris)?.steps == 42)
         #expect(provider.authorizationCount == 1)
     }
 
@@ -199,7 +212,7 @@ struct HealthServiceTests {
         provider.failure = URLError(.unknown)
         await health.refresh(force: true)
         #expect(health.status == .stale("Lecture de Santé impossible."))
-        #expect(health.summary?.today?.steps == 3000)
+        #expect(health.summary?.today(now: clock.now, time: .paris)?.steps == 3000)
         #expect(health.health == .degraded("Lecture de Santé impossible."))
     }
 
@@ -221,11 +234,11 @@ struct HealthServiceTests {
         let morning = try #require(health.summary)
         #expect(morning.days.count == 4)
         #expect(morning.days[0].steps == 7420)
-        #expect(morning.today?.consumedKcal == nil)
+        #expect(morning.today(now: clock.now, time: .paris)?.consumedKcal == nil)
         clock.set(iso("2026-12-10T21:00:00+01:00"))
         await health.refresh(force: false)
-        #expect(health.summary?.today?.consumedKcal == 1980)
-        #expect((health.summary?.today?.steps ?? 0) > (morning.today?.steps ?? 0))
+        #expect(health.summary?.today(now: clock.now, time: .paris)?.consumedKcal == 1980)
+        #expect((health.summary?.today(now: clock.now, time: .paris)?.steps ?? 0) > (morning.today(now: clock.now, time: .paris)?.steps ?? 0))
     }
 
     @Test func liveIsNotDeliveredAndGuestHidesTheCard() async throws {
