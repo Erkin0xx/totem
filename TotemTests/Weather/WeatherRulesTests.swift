@@ -214,7 +214,7 @@ struct RainOutlookTests {
         let outlook = RainOutlook.evaluate(nowcast([0, 0, 0.3, 1.2]), now: now)
         #expect(outlook == .startsAt(iso("2026-12-07T14:30:00+01:00")))
         #expect(outlook?.start(now: now) == iso("2026-12-07T14:30:00+01:00"))
-        #expect(outlook?.text(format: FrenchFormat(time: .paris)) == "Pluie à 14:30")
+        #expect(outlook?.text(format: FrenchFormat(time: .paris)) == "Pluie à 14 h 30")
     }
 
     @Test func theStartIsTheQuarterNotARoundedDelay() {
@@ -222,6 +222,22 @@ struct RainOutlookTests {
                 == .startsAt(iso("2026-12-07T14:15:00+01:00")))
         #expect(RainOutlook.evaluate(nowcast([0, 0, 0.2]), now: iso("2026-12-07T14:07:00+01:00"))
                 == .startsAt(iso("2026-12-07T14:30:00+01:00")))
+    }
+
+    @Test func theStartIsRoundedDownToFiveMinutes() {
+        let slots = [RainSlot(start: iso("2026-12-07T14:07:40+01:00"), precipitationMm: 0.5)]
+        let outlook = RainOutlook.evaluate(RainNowcast(slots: slots, fetchedAt: now), now: iso("2026-12-07T13:50:00+01:00"))
+        #expect(outlook == .startsAt(iso("2026-12-07T14:05:00+01:00")))
+        #expect(outlook?.text(format: FrenchFormat(time: .paris)) == "Pluie à 14 h 05")
+        #expect(RainOutlook.roundedDown(iso("2026-12-07T09:04:59+01:00")) == iso("2026-12-07T09:00:00+01:00"))
+        #expect(RainOutlook.roundedDown(iso("2026-12-07T09:05:00+01:00")) == iso("2026-12-07T09:05:00+01:00"))
+        #expect(RainOutlook.roundedDown(iso("2026-12-07T23:59:59+01:00")) == iso("2026-12-07T23:55:00+01:00"))
+    }
+
+    @Test func rainStartingWithinTheCurrentFiveMinutesIsOngoing() {
+        let slots = [RainSlot(start: iso("2026-12-07T14:13:00+01:00"), precipitationMm: 0.5)]
+        #expect(RainOutlook.evaluate(RainNowcast(slots: slots, fetchedAt: now), now: iso("2026-12-07T14:11:00+01:00"))
+                == .ongoing)
     }
 
     @Test func rainOngoing() {
