@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Six pages balayées à l'horizontale, façon CarPlay.
+/// Pages balayées à l'horizontale, façon CarPlay.
 struct PagerView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -32,7 +32,7 @@ struct PagerView: View {
         .overlay(alignment: .topTrailing) {
             PageChrome()
                 .padding(.top, 16)
-                .padding(.trailing, 16)
+                .padding(.trailing, PageChrome.trailingInset)
         }
         .overlay(alignment: .bottom) {
             PageIndicator(current: router.page ?? .home) { router.page = $0 }
@@ -55,6 +55,14 @@ struct PagerView: View {
 
 /// Modes de la soirée, accès au profil (QR du Wi-Fi) et Réglages, visibles sur chaque page.
 struct PageChrome: View {
+    static let trailingInset: CGFloat = 16
+    static let buttonCount: CGFloat = 3
+
+    /// Largeur que l'en-tête d'une page laisse libre à droite pour que ses propres boutons ne passent pas sous ce chrome.
+    static func reservedWidth(_ theme: Theme) -> CGFloat {
+        buttonCount * theme.space.minTouch + trailingInset - theme.space.screen + 12
+    }
+
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
 
@@ -143,7 +151,7 @@ struct PageScaffold<Trailing: View, Content: View>: View {
                 if let mode { DemoBadgeIfNeeded(mode: mode) }
                 Spacer()
                 trailing
-                Color.clear.frame(width: 120, height: 1)
+                Color.clear.frame(width: PageChrome.reservedWidth(theme), height: 1)
             }
             .frame(height: 60)
             content
