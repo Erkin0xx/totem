@@ -3,6 +3,7 @@ import SwiftUI
 enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
     case hueBridge, roomsScenes, music, weather, calendar, bins, kitchen, automations, presence, energy, trips, ambiance, sport
     case work
+    case admin
     case supabase, notifications, screens, guestWifi, waze, style, demo, status, signing
 
     var id: String { rawValue }
@@ -23,6 +24,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .ambiance: "Ambiances"
         case .sport: "Sport"
         case .work: "Travail"
+        case .admin: "Vie administrative"
         case .supabase: "Supabase"
         case .notifications: "Notifications iPhone"
         case .screens: "Veille et Bonne nuit"
@@ -51,6 +53,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .ambiance: "flame"
         case .sport: "sportscourt"
         case .work: "briefcase"
+        case .admin: "doc.text"
         case .supabase: "externaldrive.connected.to.line.below"
         case .notifications: "bell.badge"
         case .screens: "moon.zzz"
@@ -112,6 +115,7 @@ struct SettingsView: View {
         case .ambiance: AmbianceSettingsView()
         case .sport: SportSettingsView()
         case .work: WorkSettingsView()
+        case .admin: AdminSettingsView()
         case .supabase: SupabaseSettingsView()
         case .notifications: PushSettingsView()
         case .screens: ScreensSettingsView()

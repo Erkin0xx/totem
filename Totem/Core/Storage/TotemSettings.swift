@@ -43,6 +43,7 @@ struct TotemSettings: Codable, Equatable, Sendable {
     var trips = TripsSettings()
     var ambiance = AmbianceSettings()
     var work = WorkSettings()
+    var admin = AdminSettings()
     var style = StyleSettings()
     var demo = DemoSettings()
 
@@ -64,6 +65,7 @@ struct TotemSettings: Codable, Equatable, Sendable {
         trips = c.value(.trips, default: TripsSettings())
         ambiance = c.value(.ambiance, default: AmbianceSettings())
         work = c.value(.work, default: WorkSettings())
+        admin = c.value(.admin, default: AdminSettings())
         style = c.value(.style, default: StyleSettings())
         demo = c.value(.demo, default: DemoSettings())
     }

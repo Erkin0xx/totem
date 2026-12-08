@@ -155,6 +155,7 @@ struct ServiceStatusView: View {
         case .trips: services.transit
         case .sport: services.sport
         case .sites: services.sites
+        case .schoolHolidays: services.schoolHolidays
         }
         var health = service.health
         var detail = service.health.message

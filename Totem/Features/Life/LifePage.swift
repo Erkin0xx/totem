@@ -1,17 +1,21 @@
 import SwiftUI
 
-/// Page Quotidien (V2) : travail, vie administrative, partage, rapports et sorties.
-/// Grille de cartes à trois colonnes ; chaque lot ajoute ses cartes en une ligne ci-dessous.
+/// Page Quotidien (V2) : une grille par lot, empilées (travail sur trois colonnes, vie administrative sur deux).
 struct LifePage: View {
     @Environment(\.theme) private var theme
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3)
+    private var workColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: theme.space.column, alignment: .top), count: 3)
+    }
 
     var body: some View {
         PageScaffold(title: "Quotidien") {
             ScrollView(.vertical) {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
-                    LifeWorkCards()
+                VStack(spacing: theme.space.section) {
+                    LazyVGrid(columns: workColumns, alignment: .leading, spacing: theme.space.column) {
+                        LifeWorkCards()
+                    }
+                    LifeAdminCards()
                 }
                 .padding(.bottom, 8)
             }

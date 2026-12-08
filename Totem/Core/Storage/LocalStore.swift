@@ -5,6 +5,15 @@ protocol LocalStore: Sendable {
     func load<Value: Decodable>(_ type: Value.Type, key: String) -> Value?
     func save<Value: Encodable>(_ value: Value, key: String) throws
     func remove(key: String)
+    /// Un fichier existe pour cette clé, lisible ou non.
+    func contains(key: String) -> Bool
+    /// Déplace le fichier d'une clé sous une autre, par exemple pour garder de côté un fichier illisible.
+    func move(key: String, to newKey: String) throws
+}
+
+extension LocalStore {
+    func contains(key: String) -> Bool { false }
+    func move(key: String, to newKey: String) throws {}
 }
 
 struct FileLocalStore: LocalStore {
@@ -36,6 +45,14 @@ struct FileLocalStore: LocalStore {
         try? FileManager.default.removeItem(at: fileURL(key))
     }
 
+    func contains(key: String) -> Bool {
+        FileManager.default.fileExists(atPath: fileURL(key).path)
+    }
+
+    func move(key: String, to newKey: String) throws {
+        try FileManager.default.moveItem(at: fileURL(key), to: fileURL(newKey))
+    }
+
     private func fileURL(_ key: String) -> URL {
         directory.appending(path: "\(key).json")
     }
@@ -59,6 +76,16 @@ final class InMemoryLocalStore: LocalStore, @unchecked Sendable {
 
     func remove(key: String) {
         _ = lock.withLock { files.removeValue(forKey: key) }
+    }
+
+    func contains(key: String) -> Bool {
+        lock.withLock { files[key] != nil }
+    }
+
+    func move(key: String, to newKey: String) throws {
+        lock.withLock {
+            files[newKey] = files.removeValue(forKey: key)
+        }
     }
 }
 

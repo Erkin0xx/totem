@@ -3,6 +3,7 @@ import Foundation
 enum ServiceDomain: String, CaseIterable, Codable, Sendable, Identifiable {
     case hue, music, airplay, weather, calendar, contacts, holidays, supabase, energy, notifications, device, signing, trips, sport
     case sites
+    case schoolHolidays
 
     var id: String { rawValue }
 
@@ -23,6 +24,7 @@ enum ServiceDomain: String, CaseIterable, Codable, Sendable, Identifiable {
         case .trips: "Trajets"
         case .sport: "Sport"
         case .sites: "État des sites"
+        case .schoolHolidays: "Vacances scolaires"
         }
     }
 }

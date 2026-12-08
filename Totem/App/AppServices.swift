@@ -27,10 +27,12 @@ final class AppServices {
     private(set) var travelTimes: any TravelTimeService
     private(set) var sport: any SportService
     private(set) var sites: any SiteMonitorService
+    private(set) var schoolHolidays: any SchoolHolidayService
 
     @ObservationIgnored private(set) var house: HouseController!
     @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
     @ObservationIgnored private(set) var ambiance: AmbianceController!
+    @ObservationIgnored private(set) var admin: AdminController!
     @ObservationIgnored private var commandRunner: CommandRunner?
     private(set) var automations: AutomationEngine?
     @ObservationIgnored private var standby: StandbyMonitor?
@@ -65,10 +67,12 @@ final class AppServices {
         travelTimes = TravelTimeServiceFactory.make(mode: mode(.trips), environment: environment)
         sport = SportServiceFactory.make(mode: mode(.sport), environment: environment, settings: settings)
         sites = SiteMonitorServiceFactory.make(mode: mode(.sites), environment: environment, settings: settings)
+        schoolHolidays = SchoolHolidayServiceFactory.make(mode: mode(.schoolHolidays), environment: environment, settings: settings)
 
         house = HouseController(services: self)
         kitchenTimers = KitchenTimerCenter(services: self)
         ambiance = AmbianceController(services: self)
+        admin = AdminController(services: self)
         modes.register(CinemaModeHandler(services: self))
         modes.register(GoodNightModeHandler(services: self))
         modes.register(GuestModeHandler(services: self))
@@ -93,6 +97,7 @@ final class AppServices {
         case .trips: TransitServiceFactory.isLiveAvailable
         case .sport: SportServiceFactory.isLiveAvailable
         case .sites: SiteMonitorServiceFactory.isLiveAvailable
+        case .schoolHolidays: SchoolHolidayServiceFactory.isLiveAvailable
         }
     }
 
@@ -177,6 +182,9 @@ final class AppServices {
             sites.stop()
             sites = SiteMonitorServiceFactory.make(mode: mode, environment: environment, settings: settings)
             if isStarted { sites.start(host: ServicesSiteMonitorHost(services: self)) }
+        case .schoolHolidays:
+            // Sans minuterie : la page Quotidien relance la lecture quand elle est regardée.
+            schoolHolidays = SchoolHolidayServiceFactory.make(mode: mode, environment: environment, settings: settings)
         }
     }
 
@@ -213,6 +221,7 @@ final class AppServices {
         self.standby = standby
         standby.start()
         ambiance.start()
+        admin.start()
         await GuestModeHandler.restoreIfNeeded(self)
     }
 
