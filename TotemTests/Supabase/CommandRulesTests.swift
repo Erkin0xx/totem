@@ -3,6 +3,27 @@ import Testing
 @testable import Totem
 
 struct CommandRulesTests {
+    /// Liste typée à part : en littéral dans `@Test(arguments:)`, Swift 6.4 n'arrive plus à en inférer le type à temps.
+    static let rejectedCases: [(String, [String: JSONValue], String)] = [
+        ("door.open", [:], "Action non autorisée : door.open."),
+        ("music.previous", [:], "Action non autorisée : music.previous."),
+        ("scene.activate", [:], "Paramètre manquant : scene."),
+        ("scene.activate", ["scene": .string("Cinéma"), "color": .string("rouge")], "Paramètre inconnu : color."),
+        ("scene.activate", ["scene": .number(3)], "Paramètre invalide : scene (texte de 1 à 80 caractères)."),
+        ("scene.activate", ["scene": .string("   ")], "Paramètre invalide : scene (texte de 1 à 80 caractères)."),
+        ("room.set", ["room": .string("Salon")], "Paramètre manquant : on ou brightness."),
+        ("room.set", ["room": .string("Salon"), "brightness": .number(0)], "Paramètre invalide : brightness (entier de 1 à 100)."),
+        ("room.set", ["room": .string("Salon"), "brightness": .number(101)], "Paramètre invalide : brightness (entier de 1 à 100)."),
+        ("room.set", ["room": .string("Salon"), "brightness": .number(40.5)], "Paramètre invalide : brightness (entier de 1 à 100)."),
+        ("room.set", ["room": .string("Salon"), "brightness": .string("40")], "Paramètre invalide : brightness (entier de 1 à 100)."),
+        ("room.set", ["room": .string("Salon"), "brightness": .number(1e300)], "Paramètre invalide : brightness (entier de 1 à 100)."),
+        ("room.set", ["room": .string("Salon"), "on": .string("true")], "Paramètre invalide : on (true ou false)."),
+        ("room.set", ["room": .string("Salon"), "on": .bool(false), "brightness": .number(30)],
+         "Paramètres contradictoires : brightness avec on à false."),
+        ("all.off", ["room": .string("Salon")], "Paramètre inconnu : room."),
+        ("mode.activate", ["mode": .string("fete")], "Paramètre invalide : mode (cinema, bonne-nuit ou invite)."),
+    ]
+
     let now = iso("2026-12-06T21:00:00Z")
 
     func command(_ action: String, _ params: [String: JSONValue] = [:], age: TimeInterval = 5) -> RemoteCommand {
@@ -35,25 +56,7 @@ struct CommandRulesTests {
         #expect(decision("mode.activate", ["mode": .string("invite")]) == .execute(.activateMode(.guest)))
     }
 
-    @Test(arguments: [
-        ("door.open", [String: JSONValue](), "Action non autorisée : door.open."),
-        ("music.previous", [:], "Action non autorisée : music.previous."),
-        ("scene.activate", [:], "Paramètre manquant : scene."),
-        ("scene.activate", ["scene": .string("Cinéma"), "color": .string("rouge")], "Paramètre inconnu : color."),
-        ("scene.activate", ["scene": .number(3)], "Paramètre invalide : scene (texte de 1 à 80 caractères)."),
-        ("scene.activate", ["scene": .string("   ")], "Paramètre invalide : scene (texte de 1 à 80 caractères)."),
-        ("room.set", ["room": .string("Salon")], "Paramètre manquant : on ou brightness."),
-        ("room.set", ["room": .string("Salon"), "brightness": .number(0)], "Paramètre invalide : brightness (entier de 1 à 100)."),
-        ("room.set", ["room": .string("Salon"), "brightness": .number(101)], "Paramètre invalide : brightness (entier de 1 à 100)."),
-        ("room.set", ["room": .string("Salon"), "brightness": .number(40.5)], "Paramètre invalide : brightness (entier de 1 à 100)."),
-        ("room.set", ["room": .string("Salon"), "brightness": .string("40")], "Paramètre invalide : brightness (entier de 1 à 100)."),
-        ("room.set", ["room": .string("Salon"), "brightness": .number(1e300)], "Paramètre invalide : brightness (entier de 1 à 100)."),
-        ("room.set", ["room": .string("Salon"), "on": .string("true")], "Paramètre invalide : on (true ou false)."),
-        ("room.set", ["room": .string("Salon"), "on": .bool(false), "brightness": .number(30)],
-         "Paramètres contradictoires : brightness avec on à false."),
-        ("all.off", ["room": .string("Salon")], "Paramètre inconnu : room."),
-        ("mode.activate", ["mode": .string("fete")], "Paramètre invalide : mode (cinema, bonne-nuit ou invite)."),
-    ])
+    @Test(arguments: CommandRulesTests.rejectedCases)
     func rejections(action: String, params: [String: JSONValue], message: String) {
         #expect(decision(action, params) == .reject(message))
     }
