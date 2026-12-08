@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Agenda du jour et du lendemain matin ; le calendrier de sa copine dans sa couleur. Accès aux statuts du jour.
-/// Seulement des lignes entières : ce qui ne tient pas est annoncé par « +N » (`AgendaFit`).
+/// Seulement des lignes entières : ce qui ne tient pas est compté par « +N » dans l'en-tête (`AgendaFit`).
 struct HomeAgendaCard: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -9,6 +9,8 @@ struct HomeAgendaCard: View {
     @State private var showsStatuses = false
     @State private var todayStatus: DayStatus?
     @State private var statusRevision = 0
+    /// Hauteur de la zone de liste, mesurée : la liste en prend toute la hauteur.
+    @State private var listHeight: CGFloat = 0
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -16,26 +18,30 @@ struct HomeAgendaCard: View {
             let time = services.environment.time
             let format = FrenchFormat(time: time)
             let groups = AgendaRules.split(calendar.events, now: context.date, time: time)
+            let lines = calendar.authorization == .fullAccess
+                ? AgendaLine.lines(today: AgendaRules.homeOrder(groups.today, now: context.date),
+                                   tomorrow: AgendaRules.homeOrder(groups.tomorrow, now: context.date))
+                : []
+            let fit = AgendaFit.fit(lines.map(\.fit), available: fillsHeight ? listHeight : .infinity,
+                                    spacing: AgendaLine.spacing, maxEvents: AgendaLine.maxEvents)
             Card {
                 VStack(alignment: .leading, spacing: theme.space.grid) {
-                    header(calendar: calendar)
+                    header(calendar: calendar, hiddenEvents: fit.hiddenEvents)
                     switch calendar.authorization {
                     case .fullAccess:
-                        if groups.today.isEmpty && groups.tomorrow.isEmpty {
+                        if lines.isEmpty {
                             Text("Rien de prévu")
                                 .font(TotemFont.body)
                                 .foregroundStyle(theme.colors.textMuted)
-                        } else {
-                            let lines = AgendaLine.lines(today: AgendaRules.homeOrder(groups.today, now: context.date),
-                                                         tomorrow: AgendaRules.homeOrder(groups.tomorrow, now: context.date))
-                            if fillsHeight {
-                                GeometryReader { proxy in
-                                    AgendaList(lines: lines, available: proxy.size.height, now: context.date,
-                                               format: format)
+                        } else if fillsHeight {
+                            Color.clear
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
+                                .overlay(alignment: .topLeading) {
+                                    AgendaList(lines: lines, shown: fit.shownLines, now: context.date, format: format)
                                 }
-                            } else {
-                                AgendaList(lines: lines, available: .infinity, now: context.date, format: format)
-                            }
+                        } else {
+                            AgendaList(lines: lines, shown: fit.shownLines, now: context.date, format: format)
                         }
                     case .notDetermined:
                         ErrorNote(message: "L'agenda n'est pas encore relié.") {
@@ -57,10 +63,10 @@ struct HomeAgendaCard: View {
         .sheet(isPresented: $showsStatuses, onDismiss: { statusRevision += 1 }) {
             DayStatusSheet()
         }
-        .onHomeReturn { showsStatuses = false }
+        .onHomeReturnOrCover { showsStatuses = false }
     }
 
-    private func header(calendar: any CalendarService) -> some View {
+    private func header(calendar: any CalendarService, hiddenEvents: Int) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "calendar")
                 .font(.system(size: 22, weight: .semibold))
@@ -69,6 +75,15 @@ struct HomeAgendaCard: View {
                 .accessibilityAddTraits(.isHeader)
             DemoBadgeIfNeeded(mode: calendar.mode)
             Spacer(minLength: 8)
+            if hiddenEvents > 0 {
+                Text("+\(hiddenEvents)")
+                    .font(TotemFont.caption.monospacedDigit())
+                    .foregroundStyle(theme.colors.text)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .background(theme.materials.control, in: Capsule())
+                    .accessibilityLabel(hiddenEvents == 1 ? "Un autre événement" : "\(hiddenEvents) autres événements")
+            }
             // Statut posé : pastille neutre qui ouvre la feuille ; sinon un bouton rond.
             if let todayStatus {
                 Button { showsStatuses = true } label: {
@@ -110,7 +125,6 @@ private enum AgendaLine: Identifiable {
 
     static let eventHeight: CGFloat = 32
     static let labelHeight: CGFloat = 20
-    static let moreHeight: CGFloat = 20
     static let spacing: CGFloat = 4
     /// Au plus quatre événements sur une carte pleine (spécification, 4.2).
     static let maxEvents = 4
@@ -137,15 +151,13 @@ private enum AgendaLine: Identifiable {
 private struct AgendaList: View {
     @Environment(\.theme) private var theme
     let lines: [AgendaLine]
-    let available: CGFloat
+    let shown: Int
     let now: Date
     let format: FrenchFormat
 
     var body: some View {
-        let result = AgendaFit.fit(lines.map(\.fit), available: available, spacing: AgendaLine.spacing,
-                                   moreHeight: AgendaLine.moreHeight, maxEvents: AgendaLine.maxEvents)
         VStack(alignment: .leading, spacing: AgendaLine.spacing) {
-            ForEach(lines.prefix(result.shownLines)) { line in
+            ForEach(lines.prefix(shown)) { line in
                 switch line {
                 case .tomorrow:
                     Text("Demain")
@@ -157,14 +169,6 @@ private struct AgendaList: View {
                     EventRow(event: event, now: now, format: format)
                         .frame(height: AgendaLine.eventHeight)
                 }
-            }
-            if result.hiddenEvents > 0 {
-                Text("+\(result.hiddenEvents)")
-                    .font(TotemFont.caption.monospacedDigit())
-                    .foregroundStyle(theme.colors.textMuted)
-                    .frame(height: AgendaLine.moreHeight, alignment: .leading)
-                    .accessibilityLabel(result.hiddenEvents == 1 ? "Un autre événement"
-                                        : "\(result.hiddenEvents) autres événements")
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
