@@ -1,31 +1,27 @@
 import SwiftUI
 
-/// Réglages de la Veille et de Bonne nuit.
+/// Réglages du retour à l'accueil et de Bonne nuit.
 struct ScreensSettingsView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
 
-    private static let standbyChoices = [0, 1, 2, 5, 10, 15, 30, 60]
+    private static let homeReturnChoices = [0, 1, 2, 5, 10, 15, 30, 60]
 
     var body: some View {
         @Bindable var settings = services.settings
         let lights = services.hue.lights.filter { $0.id != settings.value.hue.chargerPlugId }
         Form {
             Section {
-                Picker("Veille après", selection: $settings.value.screens.standbyAfterMinutes) {
-                    ForEach(Self.standbyChoices, id: \.self) { minutes in
+                Picker("Retour à l'accueil après", selection: $settings.value.screens.homeReturnAfterMinutes) {
+                    ForEach(Self.homeReturnChoices, id: \.self) { minutes in
                         Text(minutes == 0 ? "Jamais" : "\(minutes) min").tag(minutes)
                     }
                 }
                 .frame(minHeight: 44)
-                Button("Afficher la Veille maintenant") {
-                    services.router.present(.standby)
-                }
-                .frame(minHeight: 44)
             } header: {
-                Text("Veille")
+                Text("Retour à l'accueil")
             } footer: {
-                Text("Horloge géante, prochain rendez-vous et météo après ce délai sans toucher l'écran. Jamais pendant un minuteur qui sonne, en mode cuisine, en mode Invité ou la nuit.")
+                Text("Après ce délai sans toucher l'écran, Totem ferme les Réglages et les écrans ouverts et revient à l'accueil. Sauf en cuisine (recette ou mode cuisine), pendant un minuteur qui sonne, devant la cheminée, en mode Bonne nuit ou Invité.")
             }
 
             Section {

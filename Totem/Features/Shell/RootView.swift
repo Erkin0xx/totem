@@ -59,7 +59,6 @@ private struct ScreenHost: View {
             theme.colors.background.ignoresSafeArea()
             switch screen {
             case .settings: SettingsView()
-            case .standby: StandbyView()
             case .goodNight: GoodNightView()
             case .guest: GuestView()
             case .cooking(let id): CookingView(recipeId: id)

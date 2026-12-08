@@ -64,9 +64,9 @@ struct FireplaceRulesTests {
         #expect(FireplaceRules.summary(plan) == "Salon : 1 lampe en flammes, 2 lampes en blanc chaud")
     }
 
-    @Test func fireplaceKeepsStandbyAway() {
-        #expect(!StandbyRules.shouldEnter(now: iso("2026-12-08T21:00:00+01:00"), lastInteraction: iso("2026-12-08T20:00:00+01:00"),
-                                          afterMinutes: 5, blockers: StandbyBlockers(isFireplace: true)))
+    @Test func fireplaceStaysWithoutBeingTouched() {
+        #expect(!HomeReturnRules.shouldReturn(now: iso("2026-12-08T21:00:00+01:00"), lastInteraction: iso("2026-12-08T20:00:00+01:00"),
+                                              lastReturn: nil, afterMinutes: 5, state: HomeReturnState(screen: .fireplace)))
     }
 }
 
