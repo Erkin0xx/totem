@@ -13,6 +13,9 @@ protocol HouseModeHandler: AnyObject {
 final class ModeController {
     private(set) var activeModes: Set<HouseMode> = []
     @ObservationIgnored private var handlers: [HouseMode: any HouseModeHandler] = [:]
+    /// Appelé avant qu'un mode prenne les lampes : la cheminée s'y éteint d'abord, pour qu'aucun mode
+    /// ne photographie ni ne restaure ses flammes.
+    @ObservationIgnored var willActivate: (@MainActor (HouseMode) async -> Void)?
 
     init() {}
 
@@ -30,6 +33,7 @@ final class ModeController {
 
     func activate(_ mode: HouseMode) async throws {
         guard let handler = handlers[mode] else { throw HouseActionError.modeUnavailable(mode) }
+        await willActivate?(mode)
         try await handler.activate()
         activeModes.insert(mode)
         Log.app.info("Mode activé : \(mode.rawValue, privacy: .public)")

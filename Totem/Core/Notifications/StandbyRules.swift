@@ -8,9 +8,11 @@ struct StandbyBlockers: Equatable, Sendable {
     var isGoodNight = false
     var isBlackout = false
     var isStandbyShown = false
+    /// La cheminée est un écran d'ambiance : elle reste affichée sans qu'on la touche.
+    var isFireplace = false
 
     var any: Bool {
-        isTimerRinging || isCooking || isGuestMode || isGoodNight || isBlackout || isStandbyShown
+        isTimerRinging || isCooking || isGuestMode || isGoodNight || isBlackout || isStandbyShown || isFireplace
     }
 }
 

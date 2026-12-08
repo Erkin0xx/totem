@@ -65,6 +65,7 @@ private struct ScreenHost: View {
             case .cooking(let id): CookingView(recipeId: id)
             case .wifiQR: WifiQRView()
             case .energy: EnergyDetailView()
+            case .fireplace: FireplaceView()
             }
         }
         .statusBarHidden()

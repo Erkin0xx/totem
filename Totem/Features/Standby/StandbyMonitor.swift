@@ -54,7 +54,8 @@ final class StandbyMonitor {
             isGuestMode: modes.isActive(.guest) || router.screen == .guest,
             isGoodNight: modes.isActive(.goodNight) || router.screen == .goodNight,
             isBlackout: router.isBlackout,
-            isStandbyShown: router.screen == .standby
+            isStandbyShown: router.screen == .standby,
+            isFireplace: router.screen == .fireplace
         )
     }
 

@@ -13,12 +13,12 @@ enum OpenMeteo {
         (.mugwort, "mugwort_pollen"), (.olive, "olive_pollen"), (.ragweed, "ragweed_pollen"),
     ]
 
-    /// Prévisions complètes : actuel, heures, 8 jours (7 affichés plus la marge du soir), lever et coucher,
-    /// et les quarts d'heure des deux prochaines heures.
+    /// Prévisions complètes : actuel, heures (nébulosités par couche pour le ciel du soir), 8 jours
+    /// (7 affichés plus la marge du soir), lever et coucher, et les quarts d'heure des deux prochaines heures.
     static func forecastURL(_ coordinates: Coordinates) -> URL {
         url(forecastEndpoint, coordinates, [
             ("current", "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,relative_humidity_2m"),
-            ("hourly", "temperature_2m,precipitation_probability,weather_code,is_day"),
+            ("hourly", "temperature_2m,precipitation_probability,weather_code,is_day,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility"),
             ("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"),
             ("minutely_15", "precipitation"),
             ("past_minutely_15", "1"),
@@ -97,10 +97,15 @@ private struct ForecastResponse: Decodable {
         var probability: [Double?]?
         var code: [Double?]?
         var isDay: [Double?]?
+        var cloudLow: [Double?]?
+        var cloudMid: [Double?]?
+        var cloudHigh: [Double?]?
+        var visibility: [Double?]?
 
         enum CodingKeys: String, CodingKey {
             case time, temperature = "temperature_2m", probability = "precipitation_probability"
             case code = "weather_code", isDay = "is_day"
+            case cloudLow = "cloud_cover_low", cloudMid = "cloud_cover_mid", cloudHigh = "cloud_cover_high", visibility
         }
     }
 
@@ -239,9 +244,17 @@ enum OpenMeteoParser {
                 temperatureC: temperature,
                 precipitationProbability: roundedInt(hourly.probability?.at(index)),
                 weatherCode: code,
-                isDay: hourly.isDay?.at(index).map { $0 == 1 }
+                isDay: hourly.isDay?.at(index).map { $0 == 1 },
+                clouds: clouds(hourly, index)
             )
         }
+    }
+
+    /// Les trois couches ou rien : une couche manquante fausserait le ciel du soir.
+    private static func clouds(_ hourly: ForecastResponse.Hourly, _ index: Int) -> CloudLayers? {
+        guard let low = hourly.cloudLow?.at(index), let mid = hourly.cloudMid?.at(index),
+              let high = hourly.cloudHigh?.at(index) else { return nil }
+        return CloudLayers(low: low, mid: mid, high: high, visibilityMeters: hourly.visibility?.at(index))
     }
 
     private static func days(_ daily: ForecastResponse.Daily?, time: TimeContext) -> [DayForecast] {
@@ -290,7 +303,8 @@ enum WeatherWindow {
 
     static func snapshot(_ data: ForecastData, now: Date, time: TimeContext) -> WeatherSnapshot {
         WeatherSnapshot(current: data.current, hourly: hours(data.hours, now: now),
-                        daily: days(data.days, now: now, time: time), fetchedAt: data.fetchedAt)
+                        daily: days(data.days, now: now, time: time), fetchedAt: data.fetchedAt,
+                        sunsetSky: SunsetSkyRules.outlook(hours: data.hours, days: data.days, now: now, time: time))
     }
 
     /// Journée dont la page montre le lever et le coucher : aujourd'hui, puis demain une fois le soleil couché.

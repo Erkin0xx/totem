@@ -41,6 +41,7 @@ struct TotemSettings: Codable, Equatable, Sendable {
     var notifications = NotificationSettings()
     var automations = AutomationSettings()
     var trips = TripsSettings()
+    var ambiance = AmbianceSettings()
     var style = StyleSettings()
     var demo = DemoSettings()
 
@@ -60,6 +61,7 @@ struct TotemSettings: Codable, Equatable, Sendable {
         notifications = c.value(.notifications, default: NotificationSettings())
         automations = c.value(.automations, default: AutomationSettings())
         trips = c.value(.trips, default: TripsSettings())
+        ambiance = c.value(.ambiance, default: AmbianceSettings())
         style = c.value(.style, default: StyleSettings())
         demo = c.value(.demo, default: DemoSettings())
     }

@@ -145,6 +145,18 @@ struct HueMappingTests {
         #expect(HueColor.isClose(light.colorHex, HueColor.mirekToHex(250)))
     }
 
+    @Test func effectCommandsUpdateTheCachedStatusWithoutEvents() throws {
+        var resources = F.resources()
+        resources.merge(HueMapping.expectedState(after: HueMapping.effectBody(.fire)), into: "light", id: F.colorLightId)
+        var light = try #require(HueMapping.lights(from: resources).first { $0.id == F.colorLightId })
+        #expect(light.activeEffect == .fire)
+        #expect(light.effects.contains(.candle))
+        resources.merge(HueMapping.expectedState(after: HueMapping.stopEffectBody(timed: false)), into: "light", id: F.colorLightId)
+        light = try #require(HueMapping.lights(from: resources).first { $0.id == F.colorLightId })
+        #expect(light.activeEffect == nil)
+        #expect(light.effects.contains(.fire))
+    }
+
     @Test func patchesMergeFieldByField() {
         let merged = LightPatch(on: true, brightness: 10, mirek: 300).merged(with: LightPatch(brightness: 60, colorHex: "#FF0000"))
         #expect(merged == LightPatch(on: true, brightness: 60, colorHex: "#FF0000"))
