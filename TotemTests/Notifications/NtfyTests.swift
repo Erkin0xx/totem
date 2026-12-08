@@ -49,9 +49,9 @@ struct NtfyTopicTests {
 
 struct NtfyRequestTests {
     @Test func publishesJSONOnTheServerRoot() throws {
-        let message = NtfyMessage(title: "Lampes oubliées", body: "Salon, cuisine ; entrée", priority: .high,
+        let message = PushMessage(title: "Lampes oubliées", body: "Salon, cuisine ; entrée", priority: .high,
                                   tags: ["bulb", "warning"], click: URL(string: "https://example.com/a?b=1&c=2"),
-                                  actions: [NtfyAction(label: "Éteindre, vite ; maintenant", url: URL(string: "shortcuts://run-shortcut?name=Totem%20%C3%89teindre")!)])
+                                  actions: [PushAction(label: "Éteindre, vite ; maintenant", url: URL(string: "shortcuts://run-shortcut?name=Totem%20%C3%89teindre")!)])
         let request = try NtfyRequestBuilder.request(for: message, topic: " totem-sujet-de-test ")
         #expect(request.httpMethod == "POST")
         #expect(request.url?.absoluteString == "https://ntfy.sh/")
@@ -77,7 +77,7 @@ struct NtfyRequestTests {
     }
 
     @Test func defaultsAreOmitted() throws {
-        let request = try NtfyRequestBuilder.request(for: NtfyMessage(title: "Titre", body: ""), topic: "totem-x")
+        let request = try NtfyRequestBuilder.request(for: PushMessage(title: "Titre", body: ""), topic: "totem-x")
         let body = try json(request)
         #expect(body["message"] as? String == "Titre")
         #expect(body["priority"] == nil)
@@ -88,14 +88,14 @@ struct NtfyRequestTests {
 
     @Test func atMostThreeActions() throws {
         let url = URL(string: "https://example.com")!
-        let message = NtfyMessage(title: "T", body: "B", actions: (1...5).map { NtfyAction(label: "\($0)", url: url) })
+        let message = PushMessage(title: "T", body: "B", actions: (1...5).map { PushAction(label: "\($0)", url: url) })
         let actions = try json(try NtfyRequestBuilder.request(for: message, topic: "totem-x"))["actions"] as? [[String: Any]]
         #expect(actions?.count == 3)
     }
 
     @Test func invalidTopicIsRefused() {
         #expect(throws: NtfyError.invalidTopic) {
-            try NtfyRequestBuilder.request(for: NtfyMessage(title: "T", body: "B"), topic: "pas valide")
+            try NtfyRequestBuilder.request(for: PushMessage(title: "T", body: "B"), topic: "pas valide")
         }
     }
 }
@@ -108,7 +108,7 @@ struct LiveNtfyNotifierTests {
         #expect(notifier.health == .notConfigured("Sujet ntfy à saisir dans les Réglages."))
         #expect(!notifier.isConfigured)
         await #expect(throws: NtfyError.notConfigured) {
-            try await notifier.send(NtfyMessage(title: "T", body: "B"))
+            try await notifier.send(PushMessage(title: "T", body: "B"))
         }
         #expect(transport.requests.isEmpty)
         #expect(notifier.recentMessages.isEmpty)
@@ -122,7 +122,7 @@ struct LiveNtfyNotifierTests {
         notifier.reloadConfiguration()
         #expect(notifier.health == .ok)
         #expect(notifier.isConfigured)
-        try await notifier.send(NtfyMessage(title: "Minuteur terminé", body: "Riz : c'est prêt."))
+        try await notifier.send(PushMessage(title: "Minuteur terminé", body: "Riz : c'est prêt."))
         #expect(transport.requests.count == 1)
         #expect(try json(transport.requests[0])["topic"] as? String == "totem-sujet-de-test")
         #expect(notifier.recentMessages.first?.title == "Minuteur terminé")
@@ -132,7 +132,7 @@ struct LiveNtfyNotifierTests {
         let transport = NtfyRecordingTransport(status: 429)
         let notifier = LiveNtfyNotifier(secrets: InMemorySecretStore([.ntfyTopic: "totem-sujet-de-test"]), http: transport)
         await #expect(throws: HTTPError.status(429, nil)) {
-            try await notifier.send(NtfyMessage(title: "T", body: "B"))
+            try await notifier.send(PushMessage(title: "T", body: "B"))
         }
         if case .degraded = notifier.health {} else { Issue.record("santé attendue : degraded") }
         #expect(notifier.recentMessages.isEmpty)
@@ -172,7 +172,8 @@ struct NotificationMessagesTests {
         #expect(message.priority == .high)
         let url = "shortcuts://run-shortcut?name=Totem%20%C3%89teindre"
         #expect(message.click == nil)
-        #expect(message.actions == [NtfyAction(label: "Éteindre", url: URL(string: url)!)])
+        #expect(message.actions == [PushAction(label: "Éteindre", url: URL(string: url)!, kind: .allOff)])
+        #expect(message.tag == "lampes-oubliees")
     }
 
     @Test func forgottenLightsNeverCarriesASecret() throws {

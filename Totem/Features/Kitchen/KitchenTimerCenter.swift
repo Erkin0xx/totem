@@ -22,7 +22,7 @@ struct SystemKitchenAlarm: KitchenAlarm {
 ///
 /// Le décompte suit l'horloge injectée : une seule tâche dort jusqu'à la prochaine échéance
 /// (pas de réveil à la seconde quand rien ne sonne). À la fin : son répété toutes les 5 s pendant
-/// 2 minutes au plus, clignotement de la lampe de la cuisine, notification ntfy. La notification
+/// 2 minutes au plus, clignotement de la lampe de la cuisine, notification iPhone. La notification
 /// locale est programmée dès le lancement, pour sonner même si Totem est en arrière-plan.
 @MainActor
 @Observable
@@ -181,12 +181,12 @@ final class KitchenTimerCenter {
                 }
             }
         }
-        let message = NtfyMessage(title: "Minuteur terminé", body: "\(timer.name) : c'est prêt.", priority: .high, tags: ["alarm_clock"])
+        let message = PushMessage(title: "Minuteur terminé", body: "\(timer.name) : c'est prêt.", priority: .high, tags: ["alarm_clock"])
         Task {
             do {
                 try await services.notifier.send(message)
             } catch {
-                Log.notifications.error("ntfy de fin de minuteur en échec : \(error.localizedDescription, privacy: .public)")
+                Log.notifications.error("Notification iPhone de fin de minuteur en échec : \(error.localizedDescription, privacy: .public)")
             }
         }
     }

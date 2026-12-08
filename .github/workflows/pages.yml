@@ -1,0 +1,72 @@
+# Publie la PWA (dossier pwa/) sur GitHub Pages : https://erkin0xx.github.io/totem/
+# Aucun secret : la PWA est statique et ne reçoit la clé publique de l'iPad que par le fragment
+# de l'URL. dev et main publient sur le même site, le dernier déploiement l'emporte.
+#
+# À faire une fois, à la main, dans le dépôt :
+#   Settings > Pages > Build and deployment > Source : GitHub Actions.
+#   Settings > Environments > github-pages > Deployment branches : ajouter dev (par défaut,
+#   seule la branche par défaut peut déployer).
+name: PWA sur GitHub Pages
+
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - "pwa/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Vérifier et empaqueter
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # configure-pages lit la configuration Pages du dépôt.
+      pages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Vérifier les scripts
+        run: |
+          node --version
+          for file in pwa/*.js; do node --check "$file"; done
+          node --test pwa/tests/*.test.mjs
+
+      - name: Préparer le site
+        # Les tests et tout fichier hors de la PWA ne sont pas publiés.
+        run: |
+          mkdir -p _site
+          rsync -a --exclude tests/ --exclude '.*' pwa/ _site/
+          find _site -type f | sort
+
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    name: Déployer
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

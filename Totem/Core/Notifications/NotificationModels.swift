@@ -1,26 +1,60 @@
 import Foundation
 
-enum NtfyPriority: Int, Codable, Sendable {
+enum PushPriority: Int, Codable, Sendable {
     case min = 1, low, normal, high, urgent
 }
 
-/// Bouton d'action d'une notification ntfy, toujours de type « view » : il ouvre une URL sur
-/// l'iPhone et ntfy n'envoie rien lui-même. Volontairement sans type « http », sans en-têtes ni
-/// corps : tout ce qu'un bouton transporte passe en clair par ntfy.sh, aucun secret ne doit
-/// pouvoir s'y glisser.
-struct NtfyAction: Hashable, Sendable {
+/// Rôle d'un bouton, pour le canal qui sait l'exécuter lui-même. La PWA appelle la RPC
+/// `request_all_off` pour `.allOff` si elle a ses réglages Supabase ; ntfy l'ignore et ouvre l'URL.
+enum PushActionKind: String, Codable, Sendable {
+    case allOff = "all-off"
+}
+
+/// Bouton d'une notification : il ouvre une URL sur l'iPhone. Volontairement sans en-têtes ni
+/// corps : un bouton ntfy passe en clair par ntfy.sh, aucun secret ne doit pouvoir s'y glisser.
+struct PushAction: Hashable, Sendable {
     var label: String
     var url: URL
     var clear: Bool = true
+    var kind: PushActionKind?
 }
 
-struct NtfyMessage: Hashable, Sendable {
+/// Message vers l'iPhone, commun aux canaux PWA (Web Push) et ntfy.
+struct PushMessage: Hashable, Sendable {
     var title: String
     var body: String
-    var priority: NtfyPriority = .normal
+    var priority: PushPriority = .normal
     var tags: [String] = []
     var click: URL?
-    var actions: [NtfyAction] = []
+    var actions: [PushAction] = []
+    /// Regroupe les notifications d'un même sujet sur l'iPhone : la plus récente remplace la
+    /// précédente. Sert aussi d'en-tête `Topic` Web Push s'il en respecte le format.
+    var tag: String?
+}
+
+/// Canal des notifications iPhone (décision 008) : la PWA par défaut, ntfy en secours.
+enum PushChannel: String, Codable, Sendable, CaseIterable, Identifiable {
+    case pwa, ntfy
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .pwa: "PWA (Web Push)"
+        case .ntfy: "ntfy (secours)"
+        }
+    }
+}
+
+struct NotificationSettings: Codable, Equatable, Sendable {
+    var channel: PushChannel = .pwa
+
+    init() {}
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        channel = c.value(.channel, default: .pwa)
+    }
 }
 
 struct WazeDestination: Identifiable, Hashable, Sendable, Codable {

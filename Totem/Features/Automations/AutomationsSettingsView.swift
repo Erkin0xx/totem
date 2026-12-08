@@ -96,7 +96,7 @@ struct AutomationsSettingsView: View {
         } header: {
             Text("Départ et absence")
         } footer: {
-            Text("Au départ, la prise du chargeur reste allumée. Les lampes oubliées et le pense-bête (parapluie, messages du jour) partent sur l'iPhone par ntfy ; le bouton « Éteindre » ouvre le raccourci « Totem Éteindre ».")
+            Text("Au départ, la prise du chargeur reste allumée. Les lampes oubliées et le pense-bête (parapluie, messages du jour) partent sur l'iPhone (PWA ou ntfy) ; le bouton « Éteindre » ouvre le raccourci « Totem Éteindre ».")
         }
     }
 

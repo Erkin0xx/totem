@@ -8,7 +8,7 @@ final class LiveNtfyNotifier: NotifierService {
 
     let mode = ServiceMode.live
     private(set) var health: ServiceHealth = .loading
-    private(set) var recentMessages: [NtfyMessage] = []
+    private(set) var recentMessages: [PushMessage] = []
 
     @ObservationIgnored private let secrets: any SecretStore
     @ObservationIgnored private let http: any HTTPTransport
@@ -34,7 +34,7 @@ final class LiveNtfyNotifier: NotifierService {
         }
     }
 
-    func send(_ message: NtfyMessage) async throws {
+    func send(_ message: PushMessage) async throws {
         guard let topic else {
             Log.notifications.info("ntfy non configuré, message non envoyé : \(message.title, privacy: .public)")
             throw NtfyError.notConfigured
