@@ -27,13 +27,13 @@ struct EnergyDayChart: View {
         let line = summary.reference.map(Self.line) ?? []
         let span = max(hours(of: summary.day), summary.reference.map(hours) ?? 0)
         Chart {
-            barMarks(bars)
+            barMarks(bars, peak: summary.day.peakSlot)
             lineMarks(line)
         }
         .chartXScale(domain: 0...span)
         .chartXAxis {
             AxisMarks(values: Array(stride(from: 0.0, through: span, by: 3))) { value in
-                AxisGridLine().foregroundStyle(theme.colors.border)
+                AxisGridLine().foregroundStyle(theme.colors.separator)
                 AxisValueLabel {
                     if let hour = value.as(Double.self) {
                         Text(axisLabel(hour, span: span))
@@ -45,7 +45,7 @@ struct EnergyDayChart: View {
         }
         .chartYAxis {
             AxisMarks(position: .leading) { value in
-                AxisGridLine().foregroundStyle(theme.colors.border)
+                AxisGridLine().foregroundStyle(theme.colors.separator)
                 AxisValueLabel {
                     if let kW = value.as(Double.self) {
                         Text("\(FrenchFormat(time: time).decimal(kW, fractionDigits: kW < 10 && kW != kW.rounded() ? 1 : 0)) kW")
@@ -63,7 +63,7 @@ struct EnergyDayChart: View {
     }
 
     @ChartContentBuilder
-    private func barMarks(_ bars: [Bar]) -> some ChartContent {
+    private func barMarks(_ bars: [Bar], peak: Date?) -> some ChartContent {
         ForEach(bars) { bar in
             let start: Double = bar.startHour + 0.04
             let end: Double = bar.startHour + 0.46
@@ -74,7 +74,7 @@ struct EnergyDayChart: View {
                 yStart: .value("Base", 0.0),
                 yEnd: .value("Puissance", bar.kW)
             )
-            .foregroundStyle(theme.colors.accent)
+            .foregroundStyle(bar.id == peak ? theme.colors.warning : theme.colors.surface3)
         }
     }
 
@@ -155,7 +155,7 @@ struct EnergyTotalsChart: View {
     var body: some View {
         Chart {
             BarMark(x: .value("Jour", labels.day), y: .value("kWh", summary.day.totalKWh), width: .fixed(90))
-                .foregroundStyle(theme.colors.accent)
+                .foregroundStyle(theme.colors.primary)
             if let reference = summary.reference {
                 BarMark(x: .value("Jour", labels.reference), y: .value("kWh", reference.totalKWh), width: .fixed(90))
                     .foregroundStyle(theme.colors.surface3)
@@ -163,7 +163,7 @@ struct EnergyTotalsChart: View {
         }
         .chartYAxis {
             AxisMarks(position: .leading) { _ in
-                AxisGridLine().foregroundStyle(theme.colors.border)
+                AxisGridLine().foregroundStyle(theme.colors.separator)
                 AxisValueLabel().foregroundStyle(theme.colors.textMuted)
             }
         }
