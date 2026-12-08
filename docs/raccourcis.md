@@ -18,7 +18,7 @@ Rien de secret ne quitte l'iPad : le bouton « Éteindre » de la notification o
 ## 1. Ce qu'il te faut
 
 - Le projet Supabase créé, avec `supabase/migrations/0001_init.sql` appliqué (voir Réglages de Totem, section Supabase).
-- L'app **Raccourcis** de l'iPhone (installée d'office) et la **PWA Totem** installée et appairée (voir `docs/notifications-iphone.md`). En secours, l'app **ntfy** (App Store) abonnée au sujet saisi dans Totem, Réglages, Notifications iPhone, canal ntfy.
+- L'app **Raccourcis** de l'iPhone (installée d'office) et la **PWA Totem** installée et appairée (voir `docs/notifications-iphone.md`). En secours seulement, jusqu'à la validation de la PWA : l'app **ntfy** (App Store) abonnée au sujet saisi dans Totem, Réglages, Notifications iPhone, canal ntfy.
 - Le Mac, pour générer les jetons.
 
 ### Où trouver l'URL du projet et la clé publishable
@@ -195,7 +195,7 @@ Les raccourcis sont synchronisés par iCloud : quiconque a accès à ton iPhone 
 - **La clé publishable seule** : rien. Les tables sont fermées au rôle public, et les deux fonctions refusent un jeton absent ou faux.
 - **Jeton de partage** (raccourcis de sa copine) : afficher des mots signés de son prénom pendant 24 h (5 par 10 minutes au plus) et ajouter des articles à la liste de courses (20 par 10 minutes au plus). Ni effacer, ni piloter la maison, ni lire les mots ou la liste ; seule nuance, la réponse « déjà dans la liste » révèle qu'un article non coché du même nom y figure. Il ne peut pas choisir le nom affiché, qui vient de la ligne du jeton en base.
 - **Le texte d'appairage de la PWA** : il permet d'envoyer des notifications à ton iPhone (pas de les lire : elles sont chiffrées pour lui seul). S'il fuit, touche « Régénérer les clés » dans Totem et réappaire.
-- **Le sujet ntfy** (canal de secours) : il permet de lire tes notifications et de t'en envoyer de fausses. Garde-le long et aléatoire (bouton « Générer un sujet aléatoire » dans Totem) ; s'il fuit, change-le dans Totem et dans l'app ntfy.
+- **Le sujet ntfy** (canal de secours, à retirer après validation de la PWA) : il permet de lire tes notifications et de t'en envoyer de fausses. Garde-le long et aléatoire (bouton « Générer un sujet aléatoire » dans Totem) ; s'il fuit, change-le dans Totem et dans l'app ntfy.
 
 En cas de doute : révoque (paragraphe 7), c'est instantané et sans effet sur le reste.
 

@@ -1,6 +1,6 @@
 # 008 Notifications iPhone par une PWA et Web Push, envoyées par l'iPad
 
-Date : 8 décembre 2026. Statut : adoptée, remplace à terme la décision 007.
+Date : 8 décembre 2026. Statut : adoptée, remplace la décision 007.
 
 ## Contexte
 
@@ -14,7 +14,7 @@ Le compte développeur gratuit interdit à une app native de recevoir des notifi
 4. **Appairage sans serveur** : l'iPad affiche un QR code vers la PWA, clé publique dans le fragment de l'URL (jamais envoyé au serveur). La PWA, une fois sur l'écran d'accueil, s'abonne puis affiche un texte d'appairage à copier ; on le colle dans les Réglages de Totem (presse-papiers universel ou AirDrop). Si la clé publique n'a pas survécu à l'ajout à l'écran d'accueil, la PWA propose de la coller.
 5. **Pas de boutons dans la notification** : iOS ne les affiche pas pour Web Push. Toucher la notification ouvre la PWA sur le message et ses actions (« Éteindre »). L'action ouvre le raccourci iPhone ; si la PWA a reçu l'URL Supabase, la clé publishable et un jeton, elle appelle elle-même la RPC `request_all_off`. Ces trois valeurs restent dans le stockage de la PWA sur l'iPhone.
 6. **Expiration** : un 404 ou 410 d'Apple marque l'abonnement comme expiré et les Réglages demandent de réappairer. Le JWT vit 12 h au plus, régénéré au besoin.
-7. **Transition** : un réglage choisit le canal (PWA par défaut, ntfy en secours). ntfy sera retiré une fois la PWA validée sur l'iPhone d'Erki.
+7. **Transition** : la PWA est le canal de notification. ntfy reste en secours dans le code, derrière un réglage, et sera retiré une fois la PWA validée sur l'iPhone d'Erki.
 
 ## Conséquences
 

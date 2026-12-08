@@ -1,6 +1,6 @@
 # 007 ntfy publié en JSON, aucun secret par construction
 
-Date : 7 décembre 2026. Statut : adoptée.
+Date : 7 décembre 2026. Statut : remplacée par la décision 008 (ntfy gardé en secours dans le code jusqu'à la validation de la PWA).
 
 ## Contexte
 

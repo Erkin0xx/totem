@@ -57,3 +57,28 @@ Prises avec Erki dans la conversation de cadrage (claude.ai). Elles sont aussi r
 ## 9. Divers
 
 - L'iPad est reparti après une décharge profonde ; version proposée et retenue : iPadOS 17.7.11 (la cible de build reste iOS 17.0).
+
+## Réponses d'Erki et arbitrages (8 décembre, après l'état des lieux du code)
+
+- Navigation : la barre verticale en verre s'ajoute au balayage horizontal ; les points du bas disparaissent.
+- Retour à l'accueil après N minutes sans toucher : ferme tout (pages, Réglages, Énergie, QR), sauf cuisine, minuteur qui sonne, Bonne nuit et Invité. Délai réglable, 5 min par défaut, « Jamais » possible.
+- Absence : on garde le voile noir actuel (luminosité 0, un toucher le lève).
+- Profil Invité : pas de sélecteur de profil. Activation depuis les Réglages d'Erki (le menu lune garde un raccourci, la commande Claude `mode.activate` reste) ; en mode invité, l'engrenage n'ouvre qu'une sortie avec le code à 4 chiffres.
+- ntfy : retiré des docs maintenant ; le code garde ntfy en secours jusqu'à la validation de la PWA sur l'iPhone (décision 008).
+- Maison claire quitte la liste des styles dès maintenant ; un choix enregistré retombe sur la base.
+- Météo : plus de ressenti, vent, humidité ni description ; qualité de l'air et pollens en picto avec niveau coloré.
+- Raccourcis iPhone : liens de partage iCloud saisis dans les Réglages, gardés sur l'iPad ; fichiers `.shortcut` signés plus tard.
+
+## Lots
+
+| Lot | Contenu | Après | Branche | État |
+| --- | --- | --- | --- | --- |
+| D0 Docs ntfy | CDC, PLAN, raccourcis, notifications, spec, décision 007 marquée remplacée | | `lot2/docs-ntfy` | fusionné |
+| D1 Socle verre | Thème porteur de typo, matériaux et mise en page ; fond texturé ; cartes et boutons en verre ; Maison claire retirée ; point d'entrée par thème | | `lot2/verre` | en cours |
+| D2 Veille retirée | Écran Veille supprimé, retour automatique à l'accueil, réglage du délai | | `lot2/veille` | en cours |
+| D3 Navigation et accueil Pont | Barre verticale en verre, accueil Pont, QR Wi-Fi en fenêtre surgissante | D1 | | à faire |
+| D4 Pictos | Météo, pluie avec heure de début, arc du soleil, bacs, statut, lampes | D1 | | à faire |
+| D5 Profils | Activation Invité depuis les Réglages, engrenage Invité réduit | D1 | | à faire |
+| D6 Écrans plein écran | Bonne nuit, Invité, Énergie, Courses, Placer les lampes en verre noir | D1 | | à faire |
+| D7 Raccourcis iPhone | Section des Réglages avec QR, bouton dans la PWA | D0 | | à faire |
+| D8 Réveils de demain (V2) | Migration, interface, règles RTT/CP/fériés, raccourci | D7 | | à faire |
