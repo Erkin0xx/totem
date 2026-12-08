@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Encart d'accueil : score en direct d'un match suivi, ou séances et matchs du jour. Rien sinon.
-/// Un toucher ouvre la page Sport.
+/// Un toucher sur toute la carte ouvre la page Sport, sans chevron.
 struct HomeSportCard: View {
     @Environment(AppServices.self) private var services
 
@@ -38,13 +38,17 @@ private struct HomeSportCardBody: View {
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        if case .live = content { LiveDot() }
-                        CardLabel(title)
+                        CardSymbol("sportscourt.fill", label: title)
+                        if case .live = content {
+                            // Blanc et non rouge : un match en direct n'a rien de grave, et le rouge `danger`
+                            // reste aux pannes et perturbations (deux couleurs sémantiques par écran au plus).
+                            Circle()
+                                .fill(theme.colors.text)
+                                .frame(width: 8, height: 8)
+                                .accessibilityHidden(true)
+                        }
                         Spacer(minLength: 8)
                         DemoBadgeIfNeeded(mode: mode)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(theme.colors.textMuted)
                     }
                     switch content {
                     case .live(let games):
@@ -62,7 +66,7 @@ private struct HomeSportCardBody: View {
 
     private var title: String {
         switch content {
-        case .live: "Rugby · en direct"
+        case .live: "Rugby en direct"
         case .today: "Sport aujourd'hui"
         }
     }
@@ -85,10 +89,12 @@ private struct HomeSportCardBody: View {
             }
             .font(TotemFont.tileName)
             .foregroundStyle(theme.colors.text)
-            Text("\(game.status.phase == .live ? game.status.label : "Coup d'envoi passé") · \(game.league.displayName)")
-                .font(TotemFont.caption)
-                .foregroundStyle(theme.colors.textMuted)
-                .lineLimit(1)
+            if game.status.phase == .live {
+                Text(game.status.label)
+                    .font(TotemFont.caption)
+                    .foregroundStyle(theme.colors.textMuted)
+                    .lineLimit(1)
+            }
         }
     }
 

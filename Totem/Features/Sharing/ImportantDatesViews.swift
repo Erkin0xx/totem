@@ -13,7 +13,7 @@ struct HomeImportantDatesCard: View {
             if !items.isEmpty {
                 Card(padding: 14) {
                     VStack(alignment: .leading, spacing: 10) {
-                        CardLabel("Bientôt")
+                        CardSymbol("star.fill", label: "Dates importantes cette semaine")
                         ForEach(items.prefix(2)) { item in
                             ImportantDateRow(item: item, idea: center.ideaStatus(for: item), compact: true)
                         }
@@ -63,12 +63,18 @@ private struct ImportantDateRow: View {
     var body: some View {
         let format = FrenchFormat(time: services.environment.time)
         let soon = item.daysUntil <= ImportantDateRules.reminderLeadDays
+        // Aujourd'hui ou demain : capsule blanche, comme les anniversaires ; dans la semaine : capsule neutre.
+        // Plus d'orange : une date qui approche n'est pas une alerte, et l'accueil garde ses deux couleurs
+        // sémantiques pour ce qui en est une.
+        let imminent = item.daysUntil <= 1
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: item.date.isYearly ? "heart.fill" : "calendar")
-                .font(.system(size: 17))
-                .foregroundStyle(soon ? theme.colors.warning : theme.colors.textMuted)
-                .frame(width: 24, height: 24)
-                .accessibilityHidden(true)
+            if !compact {
+                Image(systemName: item.date.isYearly ? "heart.fill" : "calendar")
+                    .font(.system(size: 17))
+                    .foregroundStyle(theme.colors.textMuted)
+                    .frame(width: 24, height: 24)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(item.date.label)
@@ -77,12 +83,14 @@ private struct ImportantDateRow: View {
                         .lineLimit(compact ? 2 : 1)
                         .fixedSize(horizontal: false, vertical: compact)
                     Spacer(minLength: 4)
+                    let ink = imminent ? theme.colors.primaryText : (soon ? theme.colors.text : theme.colors.textMuted)
                     Text(ImportantDateRules.countdown(item))
                         .font(TotemFont.captionBold)
-                        .foregroundStyle(soon ? theme.colors.primaryText : theme.colors.textMuted)
+                        .foregroundStyle(ink)
                         .padding(.horizontal, soon ? 8 : 0)
                         .frame(height: 22)
-                        .background(soon ? theme.colors.warning : Color.clear, in: Capsule())
+                        .background(imminent ? theme.colors.primary : (soon ? theme.colors.surface2 : Color.clear),
+                                    in: Capsule())
                         .fixedSize()
                 }
                 if compact {

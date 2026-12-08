@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Consommation de la veille sur l'accueil : kWh, écart avec la semaine précédente. Ouvre le détail.
+/// Consommation de la veille sur l'accueil : kWh et écart avec la semaine précédente. Picto plutôt que légende,
+/// pas de chevron : toute la carte ouvre le détail, où se lisent la comparaison en kWh et le coût.
 struct HomeEnergyCard: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -15,12 +16,9 @@ struct HomeEnergyCard: View {
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        CardLabel(title(energy.summary, now: now, format: format))
+                        CardSymbol("bolt.fill", label: title(energy.summary, now: now, format: format))
                         Spacer(minLength: 8)
                         DemoBadgeIfNeeded(mode: energy.mode)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(theme.colors.textMuted)
                     }
                     if let summary = energy.summary {
                         values(summary, now: now, format: format)
@@ -40,41 +38,40 @@ struct HomeEnergyCard: View {
 
     private func title(_ summary: EnergySummary?, now: Date, format: EnergyFormat) -> String {
         guard let summary else { return "Électricité" }
-        return "Électricité · \(format.dayLabel(summary.day.date, now: now))"
+        return "Électricité, \(format.dayLabel(summary.day.date, now: now).lowercased())"
     }
 
+    /// « 8,4 » en valeur et « kWh » en corps ; journée partielle : sablier et valeur en texte secondaire.
     @ViewBuilder
     private func values(_ summary: EnergySummary, now: Date, format: EnergyFormat) -> some View {
+        let complete = summary.day.isComplete
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(format.kWh(summary.day.totalKWh))
-                .font(TotemFont.pillValue)
-                .foregroundStyle(theme.colors.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            if !summary.day.isComplete {
-                Text("partiel")
-                    .font(TotemFont.captionBold)
-                    .foregroundStyle(theme.colors.warning)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(format.format.decimal(summary.day.totalKWh))
+                    .font(TotemFont.value)
+                    .tracking(theme.typography.valueTracking)
+                    .foregroundStyle(complete ? theme.colors.text : theme.colors.textMuted)
+                Text("kWh")
+                    .font(TotemFont.body)
+                    .foregroundStyle(theme.colors.textMuted)
+            }
+            .lineLimit(1)
+            if !complete {
+                Image(systemName: "hourglass")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(theme.colors.textTertiary)
             }
             Spacer(minLength: 8)
             if let percent = summary.deltaPercent {
                 EnergyDeltaBadge(percent: percent, isComparable: summary.isComparable, time: services.environment.time)
             }
         }
-        Text(detailLine(summary, now: now, format: format))
-            .font(TotemFont.caption)
-            .foregroundStyle(isYesterday(summary, now: now) ? theme.colors.textMuted : theme.colors.warning)
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
-    }
-
-    private func detailLine(_ summary: EnergySummary, now: Date, format: EnergyFormat) -> String {
-        guard isYesterday(summary, now: now) else { return "Veille pas encore publiée" }
-        let cost = "≈ \(format.euros(summary.cost))"
-        guard let reference = summary.reference, let delta = summary.deltaKWh else {
-            return "\(cost) · pas de comparaison"
+        if !isYesterday(summary, now: now) {
+            Text("Veille pas encore publiée")
+                .font(TotemFont.caption)
+                .foregroundStyle(theme.colors.textMuted)
+                .lineLimit(1)
         }
-        return "\(format.signedKWh(delta)) vs \(format.referenceLabel(reference.date, now: now).lowercased()) · \(cost)"
     }
 
     @ViewBuilder

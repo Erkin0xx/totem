@@ -17,7 +17,7 @@ struct HomeHealthCard: View {
         return Card(padding: 16) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    CardLabel("Santé · aujourd'hui")
+                    CardSymbol("figure.walk", label: "Santé aujourd'hui")
                     Spacer(minLength: 8)
                     DemoBadgeIfNeeded(mode: health.mode)
                 }
@@ -46,13 +46,13 @@ struct HomeHealthCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 0) {
-                Text(today.consumedKcal.map(HealthFormat.kcal) ?? "Aucun repas")
-                    .font(TotemFont.bodyBold.monospacedDigit())
-                    .foregroundStyle(theme.colors.text)
-                Text(today.consumedKcal == nil ? "saisi dans Yazio" : "consommées")
-                    .font(TotemFont.caption)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "fork.knife")
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(theme.colors.textMuted)
+                Text(today.consumedKcal.map(HealthFormat.kcal) ?? "--")
+                    .font(TotemFont.bodyBold.monospacedDigit())
+                    .foregroundStyle(today.consumedKcal == nil ? theme.colors.textMuted : theme.colors.text)
             }
             .lineLimit(1)
         }
