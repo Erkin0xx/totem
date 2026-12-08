@@ -87,8 +87,10 @@ $$;
 
 revoke execute on function private.device_token_author(text, text) from public, anon, authenticated;
 
--- Texte reçu d'un raccourci : retours chariot unifiés, caractères de contrôle et marques de
--- direction (qui peuvent retourner l'affichage) retirés, espaces répétés réduits, bords nettoyés.
+-- Texte reçu d'un raccourci, mis en NFC : retours chariot unifiés, tabulations et espaces
+-- insécables changés en espaces, caractères invisibles retirés (contrôles C0 et C1, trait d'union
+-- conditionnel, marques et isolats de direction qui peuvent retourner l'affichage, séparateurs de
+-- ligne et de paragraphe Unicode, espaces sans largeur), espaces répétés réduits, bords nettoyés.
 -- p_multiline faux : les sauts de ligne deviennent des espaces.
 create or replace function private.clean_shared_text(p_text text, p_multiline boolean)
 returns text
@@ -102,22 +104,25 @@ as $$
         regexp_replace(
           regexp_replace(
             regexp_replace(
-              case when p_multiline
-                then regexp_replace(p_text, '\r\n?', E'\n', 'g')
-                else regexp_replace(p_text, '[\r\n]+', ' ', 'g')
-              end,
-              '[\x01-\x09\x0b-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]', '', 'g'),
-            '[ \u00a0]{2,}', ' ', 'g'),
+              regexp_replace(
+                case when p_multiline
+                  then regexp_replace(normalize(p_text, NFC), '\r\n?', E'\n', 'g')
+                  else regexp_replace(normalize(p_text, NFC), '[\r\n]+', ' ', 'g')
+                end,
+                '[\t\u00a0\u202f]', ' ', 'g'),
+              '[\x01-\x08\x0b-\x1f\x7f-\x9f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]', '', 'g'),
+            ' {2,}', ' ', 'g'),
           ' *\n *', E'\n', 'g'),
         '\n{3,}', E'\n\n', 'g'),
       E' \n'),
     '');
 $$;
 
--- Clé de dédoublonnage des courses, alignée sur String.matchKey de Totem : sans casse, sans
--- accents, sans espaces autour. Pas d'extension unaccent : elle transformerait aussi « œ » en
--- « oe », ce que Totem ne fait pas. Les majuscules accentuées sont dans la table de translate
--- parce que lower() ne les abaisse pas sous une collation C.
+-- Clé de dédoublonnage des courses, alignée sur String.matchKey de Totem : NFC, sans casse, sans
+-- accents, espaces internes réduits à un seul, sans espaces autour. Pas d'extension unaccent :
+-- elle transformerait aussi « œ » en « oe », ce que Totem ne fait pas. Les majuscules accentuées
+-- sont dans la table de translate parce que lower() ne les abaisse pas sous une collation C ; la
+-- table reprend les lettres latines à décomposition canonique (Latin-1, Latin étendu A, ș et ț).
 create or replace function private.shopping_match_key(p_label text)
 returns text
 language sql
@@ -125,9 +130,9 @@ immutable
 set search_path = ''
 as $$
   select translate(
-    lower(btrim(p_label)),
-    'àáâãäåāăąçćčďèéêëēėęěìíîïīįľñńňòóôõöōùúûüūůýÿźżžśšřÀÁÂÃÄÅĀĂĄÇĆČĎÈÉÊËĒĖĘĚÌÍÎÏĪĮĽÑŃŇÒÓÔÕÖŌÙÚÛÜŪŮÝŸŹŻŽŚŠŘŒÆ',
-    'aaaaaaaaacccdeeeeeeeeiiiiiilnnnoooooouuuuuuyyzzzssraaaaaaaaacccdeeeeeeeeiiiiiilnnnoooooouuuuuuyyzzzssrœæ');
+    lower(btrim(regexp_replace(normalize(p_label, NFC), '[\s\u00a0\u202f]+', ' ', 'g'))),
+    'ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿĀāĂăĄąĆćĈĉĊċČčĎďĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĨĩĪīĬĭĮįİĴĵĶķĹĺĻļĽľŃńŅņŇňŌōŎŏŐőŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžȘșȚțŒÆ',
+    'aaaaaaceeeeiiiinooooouuuuyaaaaaaceeeeiiiinooooouuuuyyaaaaaaccccccccddeeeeeeeeeegggggggghhiiiiiiiiijjkkllllllnnnnnnoooooorrrrrrssssssssttttuuuuuuuuuuuuwwyyyzzzzzzssttœæ');
 $$;
 
 revoke execute on function private.clean_shared_text(text, boolean) from public, anon, authenticated;
@@ -139,7 +144,8 @@ revoke execute on function private.shopping_match_key(text) from public, anon, a
 
 -- Mot affiché sur l'accueil de Totem pendant 24 h. 280 caractères au plus après nettoyage.
 -- Anti-rafale : le même texte reçu moins de 10 minutes après est ignoré ; au-delà de 5 mots en
--- 10 minutes, refus.
+-- 10 minutes, refus. Chaque mot reçu purge aussi les messages expirés depuis plus de 7 jours
+-- (de toute source) : la table ne grossit pas sans fin.
 create or replace function public.post_message(p_token text, p_text text)
 returns text
 language plpgsql
@@ -177,6 +183,7 @@ begin
     raise exception 'trop de mots d''un coup, réessayer dans quelques minutes' using errcode = 'PT429';
   end if;
 
+  delete from public.messages where expires_at < now() - interval '7 days';
   insert into public.messages (text, author, expires_at)
   values (v_text, v_author, now() + interval '24 hours');
   return 'envoyé';

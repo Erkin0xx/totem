@@ -193,7 +193,7 @@ Les raccourcis sont synchronisés par iCloud : quiconque a accès à ton iPhone 
 - **Jeton de présence** : simuler des arrivées et des départs. Totem allumerait ou éteindrait des lampes, mettrait la musique en pause, éteindrait l'écran. Il ne permet de lire aucune donnée, ni d'envoyer d'autre commande.
 - **Jeton « Éteindre »** : tout éteindre (la prise du chargeur reste allumée), autant de fois qu'il veut. Rien d'autre : ni lire, ni allumer.
 - **La clé publishable seule** : rien. Les tables sont fermées au rôle public, et les deux fonctions refusent un jeton absent ou faux.
-- **Jeton de partage** (raccourcis de sa copine) : afficher des mots signés de son prénom pendant 24 h (5 par 10 minutes au plus) et ajouter des articles à la liste de courses (20 par 10 minutes au plus). Ni lire, ni effacer, ni piloter la maison ; il ne peut pas choisir le nom affiché, qui vient de la ligne du jeton en base.
+- **Jeton de partage** (raccourcis de sa copine) : afficher des mots signés de son prénom pendant 24 h (5 par 10 minutes au plus) et ajouter des articles à la liste de courses (20 par 10 minutes au plus). Ni effacer, ni piloter la maison, ni lire les mots ou la liste ; seule nuance, la réponse « déjà dans la liste » révèle qu'un article non coché du même nom y figure. Il ne peut pas choisir le nom affiché, qui vient de la ligne du jeton en base.
 - **Le texte d'appairage de la PWA** : il permet d'envoyer des notifications à ton iPhone (pas de les lire : elles sont chiffrées pour lui seul). S'il fuit, touche « Régénérer les clés » dans Totem et réappaire.
 - **Le sujet ntfy** (canal de secours) : il permet de lire tes notifications et de t'en envoyer de fausses. Garde-le long et aléatoire (bouton « Générer un sujet aléatoire » dans Totem) ; s'il fuit, change-le dans Totem et dans l'app ntfy.
 
@@ -252,7 +252,7 @@ Transmets-lui le jeton par AirDrop dans une note, puis efface la note des deux c
 {"p_token": "<jeton de partage>", "p_text": "Je rentre vers 19 h, je m'occupe du pain."}
 ```
 
-Réponses : `"envoyé"`, ou `"déjà reçu"` si le même mot a été envoyé il y a moins de 10 minutes (deux appuis). Le mot fait 280 caractères au plus ; retours à la ligne gardés (deux au plus d'affilée), caractères invisibles retirés. Au-delà de 5 mots en 10 minutes, la base refuse avec « trop de mots d'un coup ». Sur Totem, un mot de moins de 15 minutes est entouré et marqué « Nouveau », sans son.
+Réponses : `"envoyé"`, ou `"déjà reçu"` si le même mot a été envoyé il y a moins de 10 minutes (deux appuis). Le mot fait 280 caractères au plus ; retours à la ligne gardés (deux au plus d'affilée), tabulations et espaces insécables changés en espaces, caractères invisibles retirés. Au-delà de 5 mots en 10 minutes, la base refuse avec « trop de mots d'un coup ». Chaque mot reçu efface les messages expirés depuis plus de 7 jours. Sur Totem, un mot de moins de 15 minutes est entouré et marqué « Nouveau », sans son.
 
 ### « Ajouter aux courses »
 
