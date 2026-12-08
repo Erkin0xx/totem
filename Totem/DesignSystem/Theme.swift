@@ -43,10 +43,10 @@ struct ThemeShape: Sendable {
 
 /// Échelle de base 4 : 4, 8, 12, 16, 20, 24, 32, 40, rien d'autre.
 struct ThemeSpacing: Sendable {
-    /// Marge d'écran sans barre de navigation (pages actuelles, écrans plein écran).
+    /// Marge des écrans plein écran.
     var screen: CGFloat = 28
-    /// Marge d'écran quand la barre de navigation verticale est là.
-    var screenWithRail: CGFloat = 20
+    /// Marge des pages, sous lesquelles passe le dock (décision 028).
+    var pageMargin: CGFloat = 20
     var column: CGFloat = 20
     /// Entre deux cartes et entre deux rangées.
     var gutter: CGFloat = 16

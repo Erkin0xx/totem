@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// QR code du Wi-Fi invités en fenêtre surgissante au-dessus de la page, ouverte depuis la barre de navigation.
+/// QR code du Wi-Fi invités en fenêtre surgissante au-dessus de la page, ouverte depuis le dock.
 /// Un toucher à côté la ferme. Fenêtre opaque, jamais de verre : elle recouvre du contenu.
 struct WifiQRPopup: View {
     @Environment(AppServices.self) private var services

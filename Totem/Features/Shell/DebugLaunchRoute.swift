@@ -18,7 +18,7 @@ extension View {
 
 /// Fenêtres ouvertes au lancement en Debug, pour les captures : `-TotemWifiQR YES` (QR du Wi-Fi),
 /// `-TotemFoldedSheet YES` (feuille des cartes repliées de l'accueil, dès qu'une carte est repliée),
-/// `-TotemGuestExit YES` (sortie du mode Invité). `-TotemGuestCode 1234` pose un code de sortie de démo
+/// `-TotemGuestExit YES` (sortie du mode Invité), `-TotemDock visible` ou `hidden` (dock montré ou caché). `-TotemGuestCode 1234` pose un code de sortie de démo
 /// (`DebugSecretOverlay`).
 /// Voir aussi `-TotemModeAfter` dans `DebugLaunchRoute`.
 enum DebugLaunch {
@@ -73,6 +73,20 @@ enum DebugLaunch {
         UserDefaults.standard.bool(forKey: "TotemSettingsWifiQR")
         #else
         false
+        #endif
+    }
+
+    /// Dock au lancement : `-TotemDock visible` le montre et l'empêche de se cacher, `-TotemDock hidden` le laisse
+    /// caché, même au changement de page ; seule la poignée le montre alors.
+    enum DockLaunch: String {
+        case visible, hidden
+    }
+
+    static var dock: DockLaunch? {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "TotemDock").flatMap(DockLaunch.init(rawValue:))
+        #else
+        nil
         #endif
     }
 
@@ -138,6 +152,14 @@ private struct DebugLaunchRoute: ViewModifier {
             }
             if let page = defaults.string(forKey: "TotemPage").flatMap(Page.init(rawValue:)) {
                 services.router.page = page
+            }
+            // `-TotemDockTo sport` : 6 s après le lancement, va à la page comme un toucher dans le dock, pour
+            // capturer le défilement en cours (`-TotemDockTo` puis une capture vers 6,2 s).
+            if let page = defaults.string(forKey: "TotemDockTo").flatMap(Page.init(rawValue:)) {
+                Task {
+                    try? await Task.sleep(for: .seconds(6))
+                    services.router.page = page
+                }
             }
             switch defaults.string(forKey: "TotemScreen") {
             case "settings": services.router.present(.settings)

@@ -63,9 +63,10 @@ struct HomePage: View {
         // repliée est posée hors de l'écran par le gabarit ; elle le signale ici pour la pastille « +N ». Pas
         // d'opacité nulle pour la cacher : une vue transparente ne signale plus ses changements de position.
         // Hors de l'écran, elle passe en aplat : un flou que personne ne voit coûterait quand même sur l'A10.
+        // L'aplat demandé par les pages en mouvement (dock, balayage) est gardé.
         return slotView(slot)
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-            .environment(\.flattensGlass, isFolded)
+            .transformEnvironment(\.flattensGlass) { if isFolded { $0 = true } }
             .accessibilityHidden(isFolded)
             .onGeometryChange(for: Bool.self) { proxy in
                 proxy.frame(in: .named(HomeGridLayout.space)).minX >= HomeGridLayout.foldedOffset / 2
@@ -273,7 +274,7 @@ struct HomeGridLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let width = bounds.width
         let rowsTop = bounds.minY + headerHeight + spacing
-        let rowHeight = max(0, (bounds.height - headerHeight - 2 * spacing) / 2)
+        let rowHeight = HomeGridFit.rowHeight(height: bounds.height, headerHeight: headerHeight, spacing: spacing)
 
         let wide = subviews.indices.filter { subviews[$0][HomeGridRole.self] == .wide }
         let main = subviews.indices.filter { subviews[$0][HomeGridRole.self] == .main }

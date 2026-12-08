@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Page {
-    /// Picto de la page dans la barre de navigation.
+    /// Picto de la page dans le dock.
     var systemImage: String {
         switch self {
         case .home: "house.fill"
@@ -16,59 +16,53 @@ extension Page {
     }
 }
 
-/// Barre de navigation verticale en verre, à gauche de chaque page : un picto par page, la page affichée en blanc
-/// plein, puis les modes, le QR du Wi-Fi et les Réglages. Un seul flou pour toute la barre : les boutons sont
-/// des pictos sans fond. Elle s'ajoute au balayage horizontal, qui reste.
-struct NavigationRail: View {
-    /// Largeur de la barre (spécification 5.8), posée à `theme.space.screenWithRail` du bord.
-    static let width: CGFloat = 76
-    /// Écart entre la barre et le contenu des pages.
-    static let contentGap: CGFloat = 24
-    /// Hauteur de la zone tactile de chaque bouton : ronds de 56 au pas de 63 ; la zone couvre l'écart pour
-    /// dépasser 60 pt. 11 x 63 + filet 13 + marges 20 = 726, dans les 728 de la barre.
-    static let slotHeight: CGFloat = 63
-    static let buttonDiameter: CGFloat = 56
-
+/// Dock en verre centré en bas de l'écran, à la manière de celui d'iPadOS (décision 028) : un picto par page,
+/// la page affichée en blanc plein, un filet, puis les modes, le QR du Wi-Fi et les Réglages. Un seul flou pour
+/// tout le dock, les boutons sont des pictos sans fond. Il se pose par-dessus les pages quand il est montré.
+struct Dock: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     let current: Page
     let select: (Page) -> Void
     let showWifi: () -> Void
+    /// Doigt posé ou levé sur un bouton.
+    let onPress: (Bool) -> Void
+    let onMenu: () -> Void
+
+    static var buttonCount: Int { Page.allCases.count + 3 }
 
     var body: some View {
-        VStack(spacing: 0) {
+        HStack(spacing: 0) {
             ForEach(Page.allCases) { page in
                 Button { select(page) } label: {
                     Image(systemName: page.systemImage)
                 }
-                .buttonStyle(RailButtonStyle(isSelected: page == current))
+                .buttonStyle(DockButtonStyle(isSelected: page == current, onPress: onPress))
                 .accessibilityLabel(page.title)
                 .accessibilityAddTraits(page == current ? .isSelected : [])
             }
-            Spacer(minLength: 0)
             Rectangle()
                 .fill(theme.colors.separator)
-                .frame(width: 40, height: 1)
-                .padding(.vertical, 6)
+                .frame(width: DockMetrics.separatorWidth, height: 40)
+                .padding(.horizontal, DockMetrics.separatorGap)
                 .accessibilityHidden(true)
             modesMenu
             Button(action: showWifi) {
                 Image(systemName: "qrcode")
             }
-            .buttonStyle(RailButtonStyle(isSelected: false))
+            .buttonStyle(DockButtonStyle(isSelected: false, onPress: onPress))
             .accessibilityLabel("QR code du Wi-Fi")
             Button { services.router.present(.settings) } label: {
                 Image(systemName: "gearshape.fill")
             }
-            .buttonStyle(RailButtonStyle(isSelected: false))
+            .buttonStyle(DockButtonStyle(isSelected: false, onPress: onPress))
             .accessibilityLabel("Réglages")
         }
-        .padding(.vertical, 10)
-        .frame(width: Self.width)
-        .frame(maxHeight: .infinity)
+        .padding(.horizontal, DockMetrics.horizontalPadding)
+        .frame(height: DockMetrics.height)
         .glass(Capsule())
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Navigation")
+        .accessibilityLabel("Dock")
     }
 
     private var modesMenu: some View {
@@ -81,8 +75,13 @@ struct NavigationRail: View {
             Divider()
             Button("Réveils de demain", systemImage: "alarm") { services.router.present(.wakeAlarms) }
         } label: {
-            RailIcon(systemImage: "moon.fill", isSelected: false, isPressed: false)
+            Image(systemName: "moon.fill")
         }
+        .menuStyle(.button)
+        .buttonStyle(DockButtonStyle(isSelected: false) { isPressed in
+            onPress(isPressed)
+            if !isPressed { onMenu() }
+        })
         .accessibilityLabel("Modes : Bonne nuit, Cheminée, Invité, et réveils de demain")
     }
 
@@ -97,39 +96,31 @@ struct NavigationRail: View {
     }
 }
 
-/// Bouton de la barre : page affichée en blanc plein et picto noir, les autres en picto blanc sans fond.
-/// La pression pose un voile blanc instantané, sans échelle ni animation.
-private struct RailButtonStyle: ButtonStyle {
+/// Bouton du dock : page affichée en blanc plein et picto noir, les autres en picto blanc sans fond. La pression
+/// pose un voile blanc instantané, sans échelle ni animation, et retient le dock tant que le doigt est posé.
+private struct DockButtonStyle: ButtonStyle {
     var isSelected: Bool
+    var onPress: (Bool) -> Void
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .labelStyle(.iconOnly)
-            .modifier(RailIconFrame(isSelected: isSelected, isPressed: configuration.isPressed))
+        DockButtonLabel(label: configuration.label, isSelected: isSelected, isPressed: configuration.isPressed,
+                        onPress: onPress)
     }
 }
 
-private struct RailIcon: View {
-    let systemImage: String
+private struct DockButtonLabel<Label: View>: View {
+    @Environment(\.theme) private var theme
+    let label: Label
     let isSelected: Bool
     let isPressed: Bool
+    let onPress: (Bool) -> Void
 
     var body: some View {
-        Image(systemName: systemImage)
-            .modifier(RailIconFrame(isSelected: isSelected, isPressed: isPressed))
-    }
-}
-
-private struct RailIconFrame: ViewModifier {
-    @Environment(\.theme) private var theme
-    let isSelected: Bool
-    let isPressed: Bool
-
-    func body(content: Content) -> some View {
-        content
+        label
+            .labelStyle(.iconOnly)
             .font(.system(size: 22, weight: .semibold))
             .foregroundStyle(isSelected ? theme.colors.primaryText : theme.colors.text)
-            .frame(width: NavigationRail.buttonDiameter, height: NavigationRail.buttonDiameter)
+            .frame(width: DockMetrics.buttonDiameter, height: DockMetrics.buttonDiameter)
             .background {
                 if isSelected {
                     Circle().fill(PrimaryButtonStyle.fill(theme: theme, isPressed: isPressed, isEnabled: true))
@@ -137,16 +128,88 @@ private struct RailIconFrame: ViewModifier {
                     Circle().fill(theme.materials.pressedVeil)
                 }
             }
-            .frame(width: NavigationRail.width, height: NavigationRail.slotHeight)
+            .frame(width: DockMetrics.slotWidth, height: DockMetrics.height)
             .contentShape(Rectangle())
+            .onChange(of: isPressed) { _, pressed in onPress(pressed) }
+            .onDisappear { if isPressed { onPress(false) } }
+    }
+}
+
+/// Poignée du dock caché : un trait discret au bas de l'écran ; un toucher montre le dock.
+struct DockHandle: View {
+    @Environment(\.theme) private var theme
+    let reveal: () -> Void
+
+    var body: some View {
+        Button(action: reveal) {
+            Capsule()
+                .fill(theme.colors.textTertiary.opacity(0.7))
+                .frame(width: DockMetrics.handleSize.width, height: DockMetrics.handleSize.height)
+                .padding(.bottom, DockMetrics.handleBottom)
+                .frame(width: DockMetrics.handleTouchSize.width, height: DockMetrics.handleTouchSize.height,
+                       alignment: .bottom)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Afficher le Dock")
+    }
+}
+
+/// Dock et poignée posés en bas, par-dessus les pages. Le dock caché reste dans la hiérarchie, sous le bord de
+/// l'écran : un menu lune ouvert garde son ancrage.
+///
+/// Verre : le dock passe en aplat tant qu'il glisse, qu'il est caché ou que les pages défilent sous lui, et
+/// retrouve son flou une fois posé. Rien ne s'anime sur du verre au repos.
+struct DockOverlay: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let dock: DockController
+    let current: Page
+    let pagesAreMoving: Bool
+    let select: (Page) -> Void
+    let showWifi: () -> Void
+    /// Valeur de `isRevealed` une fois le glissement terminé ; différente pendant qu'il glisse.
+    @State private var settled: Bool?
+
+    var body: some View {
+        let isRevealed = dock.isRevealed
+        let isSliding = settled != isRevealed
+        ZStack(alignment: .bottom) {
+            if dock.isAllowed {
+                DockHandle { dock.revealFromHandle() }
+                    .animation(.easeOut(duration: 0.2)) { $0.opacity(isRevealed ? 0 : 1) }
+                    .allowsHitTesting(!isRevealed)
+                    .accessibilityHidden(isRevealed)
+            }
+            Dock(current: current, select: select, showWifi: showWifi,
+                 onPress: { dock.setTouching($0) }, onMenu: { dock.noteMenuOpened() })
+                .environment(\.flattensGlass, !isRevealed || isSliding || pagesAreMoving)
+                .animation(dockAnimation(revealing: isRevealed)) { content in
+                    content
+                        .offset(y: isRevealed || reduceMotion ? 0 : DockMetrics.hiddenOffset)
+                        .opacity(isRevealed ? 1 : 0)
+                }
+                .padding(.bottom, DockMetrics.bottomGap)
+                .allowsHitTesting(isRevealed)
+                .accessibilityHidden(!isRevealed)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .task(id: isRevealed) {
+            let duration = reduceMotion ? 0.2 : PageMotion.baseDuration
+            guard (try? await Task.sleep(for: .seconds(duration + 0.05))) != nil else { return }
+            settled = isRevealed
+        }
+    }
+
+    private func dockAnimation(revealing: Bool) -> Animation {
+        if reduceMotion { return .easeOut(duration: 0.2) }
+        return revealing ? .smooth(duration: PageMotion.baseDuration) : .smooth(duration: 0.3)
     }
 }
 
 extension View {
-    /// Marges d'une page posée à droite de la barre de navigation.
+    /// Marges d'une page : 20 pt de chaque côté, toute la largeur de l'écran. Le dock se pose par-dessus quand
+    /// il est montré ; caché, sa poignée tient dans la marge du bas (décision 028).
     func pageInsets(_ theme: Theme) -> some View {
-        padding(.leading, NavigationRail.contentGap)
-            .padding(.trailing, theme.space.screenWithRail)
-            .padding(.vertical, theme.space.screenWithRail)
+        padding(theme.space.pageMargin)
     }
 }
