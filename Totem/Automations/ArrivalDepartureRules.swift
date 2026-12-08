@@ -121,13 +121,15 @@ enum ArrivalDepartureRules {
         }
         guard let weather else { return nil }
         let evening = time.date(on: now, at: WallClock(hour: 21, minute: 0))
+        guard now < evening else { return nil }
         let hours = weather.hourly
             .filter { $0.time.addingTimeInterval(3600) > now && $0.time < evening }
             .sorted { $0.time < $1.time }
         if let wet = hours.first(where: { ($0.precipitationProbability ?? 0) >= threshold }) {
             return max(wet.time, now)
         }
-        guard hours.allSatisfy({ $0.precipitationProbability == nil }),
+        // La probabilité du jour ne sert que sans prévision horaire : une prévision horaire sèche d'ici 21 h l'emporte.
+        guard weather.hourly.isEmpty || (!hours.isEmpty && hours.allSatisfy({ $0.precipitationProbability == nil })),
               let daily = weather.daily.first(where: { time.isSameDay($0.date, now) })?.precipitationProbabilityMax,
               daily >= threshold else { return nil }
         return now

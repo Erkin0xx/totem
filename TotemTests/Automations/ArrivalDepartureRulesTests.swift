@@ -122,6 +122,13 @@ struct ArrivalDepartureRulesTests {
         // Prévision horaire sèche : la probabilité du jour ne suffit plus.
         #expect(ArrivalDepartureRules.rainNote(now: now, threshold: 50, weather: weather(daily: 90, hourly: [10, 20]),
                                                nowcast: nil, time: paris) == nil)
+        // Après 21 h, ou prévision horaire déjà passée : rien, même si le jour était pluvieux.
+        let late = iso("2026-12-07T21:30:00+01:00")
+        #expect(ArrivalDepartureRules.rainNote(now: late, threshold: 50, weather: weather(daily: 90, hourly: []),
+                                               nowcast: nil, time: paris) == nil)
+        let afterHours = iso("2026-12-07T12:00:00+01:00")
+        #expect(ArrivalDepartureRules.rainNote(now: afterHours, threshold: 50, weather: weather(daily: 90, hourly: [10, 20]),
+                                               nowcast: nil, time: paris) == nil)
         let ongoing = RainNowcast(slots: [RainSlot(start: now, precipitationMm: 0.6)], fetchedAt: now)
         #expect(ArrivalDepartureRules.rainNote(now: now, threshold: 50, weather: nil, nowcast: ongoing, time: paris) == now)
     }

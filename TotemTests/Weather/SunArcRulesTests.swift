@@ -36,8 +36,9 @@ struct SunArcRulesTests {
 struct HomeAirBadgesTests {
     let now = iso("2026-12-07T14:00:00+01:00")
 
-    @Test func airShowsOnlyFromDegraded() {
-        #expect(HomeAirBadges.air(AirQuality(europeanAqi: 35, pollens: [], fetchedAt: now)) == nil)
+    @Test func airShowsFromFair() {
+        #expect(HomeAirBadges.air(AirQuality(europeanAqi: 15, pollens: [], fetchedAt: now)) == nil)
+        #expect(HomeAirBadges.air(AirQuality(europeanAqi: 35, pollens: [], fetchedAt: now)) == .fair)
         #expect(HomeAirBadges.air(AirQuality(europeanAqi: 45, pollens: [], fetchedAt: now)) == .moderate)
         #expect(HomeAirBadges.air(AirQuality(europeanAqi: 85, pollens: [], fetchedAt: now)) == .veryPoor)
         #expect(HomeAirBadges.air(nil) == nil)

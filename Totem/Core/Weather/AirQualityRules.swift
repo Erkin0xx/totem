@@ -69,11 +69,11 @@ enum PollenRisk: Int, CaseIterable, Comparable, Sendable {
     static func < (lhs: PollenRisk, rhs: PollenRisk) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
-/// Pastilles air et pollen de l'accueil : rien tant que tout va bien. L'air apparaît à partir de « Dégradé »,
+/// Pastilles air et pollen de l'accueil : rien tant que tout va bien. L'air apparaît à partir de « Moyen »,
 /// le pollen à partir d'un risque modéré ; la couleur dit le niveau.
 enum HomeAirBadges {
     static func air(_ air: AirQuality?) -> AirQualityLevel? {
-        guard let level = air?.level, level >= .moderate else { return nil }
+        guard let level = air?.level, level >= .fair else { return nil }
         return level
     }
 

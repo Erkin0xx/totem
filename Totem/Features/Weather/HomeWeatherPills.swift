@@ -33,7 +33,7 @@ struct HomeWeatherPills: View {
                 }
 
                 if let pollen = HomeAirBadges.pollen(weather.airQuality) {
-                    pill(label: "Pollen de \(pollen.kind.label.lowercased()) : risque \(pollen.risk.label.lowercased())") {
+                    pill(label: "Pollen : \(pollen.kind.label.lowercased()), risque \(pollen.risk.label.lowercased())") {
                         InfoPill(value: "", systemImage: "allergens", symbolTint: theme.tint(pollen.risk))
                     }
                 }
