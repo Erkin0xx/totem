@@ -9,6 +9,15 @@ enum GuestRules {
         code.count == exitCodeLength && code.allSatisfy { $0.isASCII && $0.isNumber }
     }
 
+    /// Ce que fait une demande d'activation venue de l'interface (Réglages, menu lune) : sans code de sortie,
+    /// on envoie Erki le saisir plutôt que d'échouer en silence.
+    static func activation(exitCode: String?) -> GuestActivation {
+        guard let exitCode = exitCode?.trimmingCharacters(in: .whitespacesAndNewlines), !exitCode.isEmpty else {
+            return .askForCode
+        }
+        return .activate
+    }
+
     /// Scènes proposées aux invités : celles choisies dans les Réglages, dans leur ordre ; sans
     /// choix, les premières scènes du pont.
     static func scenes(_ all: [HueScene], chosenIds: [String]) -> [HueScene] {
@@ -17,13 +26,19 @@ enum GuestRules {
     }
 }
 
+enum GuestActivation: Equatable, Sendable {
+    case activate
+    /// Ouvrir les Réglages sur la section Mode invité, pour saisir le code.
+    case askForCode
+}
+
 enum GuestModeError: LocalizedError, Equatable {
     case noExitCode
 
     var errorDescription: String? {
         switch self {
         case .noExitCode:
-            "Mode Invité impossible sans code de sortie : règle-le dans Réglages, Wi-Fi invités."
+            "Mode Invité impossible sans code de sortie : règle-le dans Réglages, Mode invité."
         }
     }
 }

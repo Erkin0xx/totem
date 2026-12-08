@@ -44,6 +44,21 @@ final class GuestModeHandler: HouseModeHandler {
         services.modes.handler(for: .guest) as? GuestModeHandler
     }
 
+    /// Activation depuis l'interface (Réglages, menu lune). Sans code de sortie, ouvre les Réglages sur la
+    /// section Mode invité pour le saisir. La commande Claude `mode.activate` passe par `activate()` et échoue.
+    static func activateOrAskForCode(_ services: AppServices) async {
+        switch GuestRules.activation(exitCode: services.environment.secrets.string(for: .guestExitCode)) {
+        case .askForCode:
+            services.router.presentSettings(.guestMode)
+        case .activate:
+            do {
+                try await services.house.activateMode(.guest)
+            } catch {
+                Log.app.error("Mode Invité refusé : \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
     var requiresCode: Bool {
         services.environment.secrets.string(for: .guestExitCode)?.nonEmptyTrimmed != nil
     }

@@ -63,7 +63,7 @@ struct WifiQRPopup: View {
                 .foregroundStyle(theme.colors.textMuted)
             Button("Ouvrir les réglages") {
                 close()
-                services.router.present(.settings)
+                services.router.presentSettings(.guestWifi)
             }
             .buttonStyle(SurfaceButtonStyle(minHeight: theme.space.minTouch))
         }
