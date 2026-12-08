@@ -73,7 +73,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
 struct SettingsView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
-    @State private var selection: SettingsSection? = .status
+    @State private var selection: SettingsSection? = SettingsView.initialSection
 
     var body: some View {
         NavigationSplitView {

@@ -7,7 +7,7 @@ struct RootView: View {
     var body: some View {
         let router = services.router
         ZStack {
-            theme.colors.background.ignoresSafeArea()
+            ThemeBackdrop()
             PagerView()
         }
         .overlay(alignment: .top) {
@@ -33,6 +33,7 @@ struct RootView: View {
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+        .debugLaunchRoute()
     }
 }
 
@@ -51,22 +52,12 @@ private struct BlackoutView: View {
 
 /// Aiguille un écran dédié vers sa vue.
 private struct ScreenHost: View {
-    @Environment(\.theme) private var theme
     let screen: Screen
 
     var body: some View {
         ZStack {
-            theme.colors.background.ignoresSafeArea()
-            switch screen {
-            case .settings: SettingsView()
-            case .standby: StandbyView()
-            case .goodNight: GoodNightView()
-            case .guest: GuestView()
-            case .cooking(let id): CookingView(recipeId: id)
-            case .wifiQR: WifiQRView()
-            case .energy: EnergyDetailView()
-            case .fireplace: FireplaceView()
-            }
+            ThemeBackdrop()
+            ThemedScreen(screen: screen)
         }
         .statusBarHidden()
     }
