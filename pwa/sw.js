@@ -1,7 +1,7 @@
 // Service worker de la PWA Totem : affiche les messages Web Push et ouvre la PWA sur le message touché.
 importScripts('lib.js', 'store.js');
 
-var CACHE = 'totem-v2';
+var CACHE = 'totem-v3';
 var SHELL = [
   './',
   'index.html',
