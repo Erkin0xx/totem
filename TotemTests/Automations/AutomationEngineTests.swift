@@ -121,6 +121,16 @@ struct AutomationEngineTests {
         #expect(host.demoDevice.brightness == 0.25)
     }
 
+    @Test func brightnessIsLeftAloneByDefault() async {
+        #expect(!AutomationSettings().screenBrightnessEnabled)
+        let (engine, host, clock) = makeEngine(at: "2026-12-07T12:00:00+01:00") { $0.screenBrightnessEnabled = false }
+        host.demoDevice.setBrightness(0.6)
+        clock.set(iso("2026-12-07T22:00:00+01:00"))
+        await engine.tick()
+        #expect(host.demoDevice.brightness == 0.6)
+        #expect(engine.brightnessTarget(at: clock.now) == nil)
+    }
+
     @Test func weatherSunTimesAreUsedOnceKnown() async {
         let (engine, host, _) = makeEngine(at: "2026-12-07T12:00:00+01:00")
         let demo = DemoWeatherService(clock: TestClock(iso("2026-12-07T12:00:00+01:00")), time: .paris)
