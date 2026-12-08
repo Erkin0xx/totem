@@ -25,10 +25,12 @@ final class AppServices {
     private(set) var transit: any TransitService
     private(set) var travelTimes: any TravelTimeService
     private(set) var sport: any SportService
+    private(set) var schoolHolidays: any SchoolHolidayService
 
     @ObservationIgnored private(set) var house: HouseController!
     @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
     @ObservationIgnored private(set) var ambiance: AmbianceController!
+    @ObservationIgnored private(set) var admin: AdminController!
     @ObservationIgnored private var commandRunner: CommandRunner?
     private(set) var automations: AutomationEngine?
     @ObservationIgnored private var standby: StandbyMonitor?
@@ -61,10 +63,12 @@ final class AppServices {
         transit = TransitServiceFactory.make(mode: mode(.trips), environment: environment, settings: settings)
         travelTimes = TravelTimeServiceFactory.make(mode: mode(.trips), environment: environment)
         sport = SportServiceFactory.make(mode: mode(.sport), environment: environment, settings: settings)
+        schoolHolidays = SchoolHolidayServiceFactory.make(mode: mode(.schoolHolidays), environment: environment, settings: settings)
 
         house = HouseController(services: self)
         kitchenTimers = KitchenTimerCenter(services: self)
         ambiance = AmbianceController(services: self)
+        admin = AdminController(services: self)
         modes.register(CinemaModeHandler(services: self))
         modes.register(GoodNightModeHandler(services: self))
         modes.register(GuestModeHandler(services: self))
@@ -88,6 +92,7 @@ final class AppServices {
         case .signing: SigningServiceFactory.isLiveAvailable
         case .trips: TransitServiceFactory.isLiveAvailable
         case .sport: SportServiceFactory.isLiveAvailable
+        case .schoolHolidays: SchoolHolidayServiceFactory.isLiveAvailable
         }
     }
 
@@ -167,6 +172,9 @@ final class AppServices {
             sport.stop()
             sport = SportServiceFactory.make(mode: mode, environment: environment, settings: settings)
             if isStarted { startSport() }
+        case .schoolHolidays:
+            // Sans minuterie : la page Quotidien relance la lecture quand elle est regardée.
+            schoolHolidays = SchoolHolidayServiceFactory.make(mode: mode, environment: environment, settings: settings)
         }
     }
 
@@ -202,6 +210,7 @@ final class AppServices {
         self.standby = standby
         standby.start()
         ambiance.start()
+        admin.start()
         await GuestModeHandler.restoreIfNeeded(self)
     }
 

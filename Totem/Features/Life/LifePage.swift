@@ -6,11 +6,17 @@ struct LifePage: View {
 
     var body: some View {
         PageScaffold(title: "Quotidien") {
-            Card {
-                Text("Les cartes arrivent avec les lots de la V2.")
-                    .font(TotemFont.body)
-                    .foregroundStyle(theme.colors.textMuted)
+            ScrollView(.vertical) {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: theme.space.column) {
+                    LifeAdminCards()
+                }
+                .padding(.bottom, 8)
             }
+            .scrollIndicators(.hidden)
         }
+    }
+
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: theme.space.column, alignment: .top), count: 2)
     }
 }
