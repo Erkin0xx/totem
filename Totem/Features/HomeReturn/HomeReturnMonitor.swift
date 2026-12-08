@@ -3,9 +3,9 @@ import SwiftUI
 /// Ramène à l'accueil après N minutes sans interaction (`settings.value.screens.homeReturnAfterMinutes`),
 /// en fermant pages, Réglages et écrans plein écran ; les exceptions sont dans `HomeReturnRules`.
 ///
-/// L'interaction est lue dans `router.lastInteraction`. Le socle ne la note que sur un toucher
-/// des pages ; `InteractionTracker` la note aussi pour tout toucher de la fenêtre (balayages,
-/// écrans plein écran comme les Réglages, feuilles), sans intercepter les gestes.
+/// L'activité est lue dans `router.lastActivity` : pages ou écrans changés par le code, et touchers.
+/// Le socle ne note ces derniers que sur les pages ; `InteractionTracker` les note pour toute la fenêtre
+/// (balayages, écrans plein écran comme les Réglages, feuilles), sans intercepter les gestes.
 @MainActor
 final class HomeReturnMonitor {
     /// Fréquence de la vérification : le retour arrive au plus 15 s après l'échéance.
@@ -14,7 +14,8 @@ final class HomeReturnMonitor {
     private unowned let services: AppServices
     private var loop: Task<Void, Never>?
     private let tracker = InteractionTracker()
-    private(set) var lastReturn: Date?
+    /// Compteur d'activité du routeur au dernier retour.
+    private(set) var returnedFor: Int?
 
     init(services: AppServices) {
         self.services = services
@@ -60,11 +61,11 @@ final class HomeReturnMonitor {
     @discardableResult
     func evaluate() -> Bool {
         let router = services.router
-        let now = services.environment.clock.now
-        guard HomeReturnRules.shouldReturn(now: now, lastInteraction: router.lastInteraction, lastReturn: lastReturn,
+        guard HomeReturnRules.shouldReturn(now: services.environment.clock.now, lastActivity: router.lastActivity,
+                                           activityCount: router.activityCount, returnedFor: returnedFor,
                                            afterMinutes: services.settings.value.screens.homeReturnAfterMinutes,
                                            state: state) else { return false }
-        lastReturn = now
+        returnedFor = router.activityCount
         if router.returnHome() { Log.app.info("Retour à l'accueil après inactivité") }
         return true
     }

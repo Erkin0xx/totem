@@ -46,7 +46,7 @@ final class AppServices {
         self.environment = environment
         let settings = SettingsStore(store: environment.store)
         self.settings = settings
-        router = AppRouter(now: environment.clock.now)
+        router = AppRouter(now: environment.clock.now, clock: environment.clock)
 
         func mode(_ domain: ServiceDomain) -> ServiceMode {
             Self.effectiveMode(domain, settings: settings, environment: environment)

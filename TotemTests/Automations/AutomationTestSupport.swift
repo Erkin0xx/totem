@@ -110,7 +110,7 @@ final class TestAutomationHost: AutomationHost {
         demoDevice = DemoDeviceService(clock: clock)
         holidays = DemoHolidayService(time: time)
         demoPresence = DemoPresenceService(clock: clock)
-        router = AppRouter(now: clock.now)
+        router = AppRouter(now: clock.now, clock: clock)
     }
 
     var sentTitles: [String] { demoNotifier.recentMessages.map(\.title) }

@@ -5,10 +5,10 @@ import Testing
 struct HomeReturnRulesTests {
     let last = iso("2026-12-07T15:00:00+01:00")
 
-    func shouldReturn(after seconds: TimeInterval, minutes: Int = 5, lastReturn: Date? = nil,
+    func shouldReturn(after seconds: TimeInterval, minutes: Int = 5, activityCount: Int = 1, returnedFor: Int? = nil,
                       state: HomeReturnState = HomeReturnState(page: .weather)) -> Bool {
-        HomeReturnRules.shouldReturn(now: last.addingTimeInterval(seconds), lastInteraction: last,
-                                     lastReturn: lastReturn, afterMinutes: minutes, state: state)
+        HomeReturnRules.shouldReturn(now: last.addingTimeInterval(seconds), lastActivity: last, activityCount: activityCount,
+                                     returnedFor: returnedFor, afterMinutes: minutes, state: state)
     }
 
     @Test func returnsAfterTheDelay() {
@@ -24,12 +24,18 @@ struct HomeReturnRulesTests {
     }
 
     @Test func onceForEachIdlePeriod() {
-        let returned = last.addingTimeInterval(300)
-        #expect(!shouldReturn(after: 3600, lastReturn: returned))
-        // Une interaction après le retour ouvre une nouvelle période.
-        #expect(HomeReturnRules.shouldReturn(now: returned.addingTimeInterval(600), lastInteraction: returned.addingTimeInterval(1),
-                                             lastReturn: returned, afterMinutes: 5, state: HomeReturnState(page: .music)))
-        #expect(shouldReturn(after: 3600, lastReturn: last.addingTimeInterval(-60)))
+        #expect(!shouldReturn(after: 3600, activityCount: 4, returnedFor: 4))
+        // Une activité après le retour (toucher ou navigation par le code) ouvre une nouvelle période.
+        #expect(shouldReturn(after: 3600, activityCount: 5, returnedFor: 4))
+    }
+
+    @Test func clockGoingBackDoesNotBlockTheNextReturn() {
+        // Retour fait à 15:05 ; l'horloge recule d'une heure, puis un toucher à 14:10.
+        let touch = iso("2026-12-07T14:10:00+01:00")
+        #expect(HomeReturnRules.shouldReturn(now: touch.addingTimeInterval(300), lastActivity: touch, activityCount: 5,
+                                             returnedFor: 4, afterMinutes: 5, state: HomeReturnState(page: .music)))
+        #expect(!HomeReturnRules.shouldReturn(now: touch.addingTimeInterval(299), lastActivity: touch, activityCount: 5,
+                                              returnedFor: 4, afterMinutes: 5, state: HomeReturnState(page: .music)))
     }
 
     @Test func alreadyHomeStillCountsToCloseSheets() {

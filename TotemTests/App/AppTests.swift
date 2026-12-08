@@ -36,6 +36,27 @@ struct RouterTests {
         #expect(!router.returnHome())
         #expect(router.homeReturns == 2)
     }
+
+    @Test func codeNavigationCountsAsActivityButNotTheAutomaticReturn() {
+        let clock = TestClock(iso("2026-12-07T15:00:00+01:00"))
+        let router = AppRouter(now: clock.now, clock: clock)
+        router.show(.weather)
+        #expect(router.activityCount == 1)
+        router.returnHome()
+        #expect(router.activityCount == 1)
+        clock.advance(by: 600)
+        router.show(.music)
+        router.present(.settings)
+        #expect(router.activityCount == 3)
+        #expect(router.lastActivity == clock.now)
+        // Même page : rien ne change.
+        router.page = .music
+        #expect(router.activityCount == 3)
+        clock.advance(by: 60)
+        router.noteInteraction(at: clock.now)
+        #expect(router.activityCount == 4)
+        #expect(router.lastActivity == clock.now)
+    }
 }
 
 @MainActor

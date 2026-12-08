@@ -54,8 +54,12 @@ enum Screen: Identifiable, Hashable, Sendable {
 @MainActor
 @Observable
 final class AppRouter {
-    var page: Page? = .home
-    private(set) var screen: Screen?
+    var page: Page? = .home {
+        didSet { if page != oldValue { noteNavigation() } }
+    }
+    private(set) var screen: Screen? {
+        didSet { if screen != oldValue { noteNavigation() } }
+    }
     /// Écran noir quand la maison est vide, levé à l'arrivée ou au toucher. Il est dessiné sous les
     /// écrans dédiés : l'activer ferme les écrans ouverts à la main, pas Invité ni Bonne nuit.
     var isBlackout = false {
@@ -66,9 +70,19 @@ final class AppRouter {
     private(set) var lastInteraction: Date
     /// Compte les retours automatiques à l'accueil : les feuilles ouvertes depuis une page s'y ferment.
     private(set) var homeReturns = 0
+    /// Dernière activité : toucher, ou page et écran changés par le code (mode activé, Bonne nuit qui
+    /// rend la main). Le retour automatique à l'accueil n'en est pas une.
+    @ObservationIgnored private(set) var lastActivity: Date
+    /// Compte les activités : le retour automatique se compare à ce compteur, pas aux dates,
+    /// qu'une horloge qui recule rendrait trompeuses.
+    @ObservationIgnored private(set) var activityCount = 0
+    @ObservationIgnored private let clock: any AppClock
+    @ObservationIgnored private var isReturningHome = false
 
-    init(now: Date = Date()) {
+    init(now: Date = Date(), clock: any AppClock = SystemClock()) {
         lastInteraction = now
+        lastActivity = now
+        self.clock = clock
     }
 
     /// Ouvre un écran sauf si un écran plus prioritaire est déjà affiché.
@@ -92,6 +106,17 @@ final class AppRouter {
 
     func noteInteraction(at date: Date) {
         lastInteraction = date
+        noteActivity(at: date)
+    }
+
+    private func noteNavigation() {
+        guard !isReturningHome else { return }
+        noteActivity(at: clock.now)
+    }
+
+    private func noteActivity(at date: Date) {
+        lastActivity = date
+        activityCount += 1
     }
 
     /// Retour à l'accueil après inactivité : ferme l'écran dédié et les feuilles des pages.
@@ -99,6 +124,8 @@ final class AppRouter {
     @discardableResult
     func returnHome() -> Bool {
         let changed = screen != nil || page != .home
+        isReturningHome = true
+        defer { isReturningHome = false }
         if screen != nil { screen = nil }
         if page != .home { page = .home }
         homeReturns += 1

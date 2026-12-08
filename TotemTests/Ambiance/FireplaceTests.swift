@@ -65,8 +65,9 @@ struct FireplaceRulesTests {
     }
 
     @Test func fireplaceStaysWithoutBeingTouched() {
-        #expect(!HomeReturnRules.shouldReturn(now: iso("2026-12-08T21:00:00+01:00"), lastInteraction: iso("2026-12-08T20:00:00+01:00"),
-                                              lastReturn: nil, afterMinutes: 5, state: HomeReturnState(screen: .fireplace)))
+        #expect(!HomeReturnRules.shouldReturn(now: iso("2026-12-08T21:00:00+01:00"), lastActivity: iso("2026-12-08T20:00:00+01:00"),
+                                              activityCount: 1, returnedFor: nil, afterMinutes: 5,
+                                              state: HomeReturnState(screen: .fireplace)))
     }
 }
 

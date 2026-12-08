@@ -301,6 +301,7 @@ struct ScreenModesTests {
         // Réglages ouverts par-dessus les recettes : on ne lit plus la recette.
         services.router.dismiss()
         services.router.present(.settings)
+        clock.advance(by: 5 * 60)
         #expect(monitor.evaluate())
         #expect(services.router.page == .home)
     }
@@ -323,6 +324,47 @@ struct ScreenModesTests {
         clock.advance(by: 10 * 60)
         #expect(!otherMonitor.evaluate())
         #expect(other.router.screen == .guest)
+    }
+
+    @Test func codeNavigationAfterAReturnStartsANewPeriod() {
+        let services = makeServices()
+        let monitor = HomeReturnMonitor(services: services)
+        services.router.show(.weather)
+        clock.advance(by: 5 * 60)
+        #expect(monitor.evaluate())
+        // Une ambiance lancée à distance (`mode.activate`) met la page Musique, sans toucher.
+        clock.advance(by: 60)
+        services.router.show(.music)
+        clock.advance(by: 4 * 60)
+        #expect(!monitor.evaluate())
+        clock.advance(by: 60)
+        #expect(monitor.evaluate())
+        #expect(services.router.page == .home)
+    }
+
+    @Test func clockGoingBackDoesNotBlockTheReturn() {
+        let services = makeServices()
+        let monitor = HomeReturnMonitor(services: services)
+        services.router.show(.weather)
+        clock.advance(by: 10 * 60)
+        #expect(monitor.evaluate())
+        clock.set(clock.now.addingTimeInterval(-3600))
+        services.router.noteInteraction(at: clock.now)
+        services.router.present(.settings)
+        clock.advance(by: 5 * 60)
+        #expect(monitor.evaluate())
+        #expect(services.router.screen == nil)
+    }
+
+    @Test func goodNightStays() async throws {
+        let services = makeServices()
+        let monitor = HomeReturnMonitor(services: services)
+        try await services.house.activateMode(.goodNight)
+        #expect(services.router.screen == .goodNight)
+        clock.advance(by: 60 * 60)
+        #expect(monitor.state.isGoodNightMode)
+        #expect(!monitor.evaluate())
+        #expect(services.router.screen == .goodNight)
     }
 
     @Test func neverDisablesTheReturn() {
@@ -351,6 +393,15 @@ struct ScreensSettingsDecodingTests {
         #expect(settings.allOffShortcutName == "Totem Éteindre")
         #expect(settings.guestInfoText.isEmpty)
         #expect(settings.goodNightWakeTime == WallClock(hour: 7, minute: 0))
+    }
+
+    @Test func legacyDelaySurvivesASaveUnderTheNewKey() throws {
+        let legacy = try JSONCoding.decoder.decode(ScreensSettings.self, from: Data(#"{"standbyAfterMinutes": 10}"#.utf8))
+        let data = try JSONCoding.encoder.encode(legacy)
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(object["standbyAfterMinutes"] == nil)
+        #expect(object["homeReturnAfterMinutes"] as? Int == 10)
+        #expect(try JSONCoding.decoder.decode(ScreensSettings.self, from: data).homeReturnAfterMinutes == 10)
     }
 
     @Test func homeReturnDelayDefaultsAndNewKeyWins() throws {

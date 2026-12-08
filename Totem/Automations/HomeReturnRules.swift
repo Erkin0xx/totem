@@ -25,13 +25,13 @@ enum HomeReturnRules {
         }
     }
 
-    /// Vrai une fois par période d'inactivité : après `afterMinutes` sans interaction, hors exceptions.
-    /// Le retour a lieu même déjà sur l'accueil, pour fermer une feuille restée ouverte.
-    /// `lastReturn` empêche de le rejouer à chaque vérification. 0 ou moins : jamais.
-    static func shouldReturn(now: Date, lastInteraction: Date, lastReturn: Date?, afterMinutes: Int,
+    /// Vrai une fois par période d'inactivité : après `afterMinutes` sans activité (toucher ou navigation
+    /// par le code), hors exceptions. Le retour a lieu même déjà sur l'accueil, pour fermer une feuille restée
+    /// ouverte. `returnedFor` est le compteur d'activité au dernier retour : tant qu'il n'a pas bougé, le retour
+    /// n'est pas rejoué, même si l'horloge recule. 0 minute ou moins : jamais.
+    static func shouldReturn(now: Date, lastActivity: Date, activityCount: Int, returnedFor: Int?, afterMinutes: Int,
                              state: HomeReturnState) -> Bool {
-        guard afterMinutes > 0, !isExempt(state) else { return false }
-        if let lastReturn, lastReturn >= lastInteraction { return false }
-        return now.timeIntervalSince(lastInteraction) >= TimeInterval(afterMinutes) * 60
+        guard afterMinutes > 0, !isExempt(state), returnedFor != activityCount else { return false }
+        return now.timeIntervalSince(lastActivity) >= TimeInterval(afterMinutes) * 60
     }
 }
