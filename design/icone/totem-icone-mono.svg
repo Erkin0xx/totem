@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!--
+    Totem, icône de l'app : toit, cartes et lueur (version sans couleur)
+    Carré plein 1024 x 1024, sans coins arrondis (iOS applique le masque).
+    Toutes les couleurs se règlent dans <defs> : fond, verre, lisere, toit, lueur, et le halo plus bas.
+  -->
+  <defs>
+    <!-- FOND : anthracite en haut, noir en bas -->
+    <radialGradient id="fond" cx="50%" cy="28%" r="90%">
+      <stop offset="0" stop-color="#26262B"/>
+      <stop offset=".5" stop-color="#111113"/>
+      <stop offset="1" stop-color="#050506"/>
+    </radialGradient>
+
+    <!-- VERRE : remplissage des deux cartes (teinte + opacité haut / bas) -->
+    <linearGradient id="verre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".46"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".12"/>
+    </linearGradient>
+
+    <!-- LISERE : bord clair des cartes -->
+    <linearGradient id="lisere" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".95"/>
+      <stop offset=".45" stop-color="#FFFFFF" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".12"/>
+    </linearGradient>
+
+    <!-- TOIT -->
+    <linearGradient id="toit" gradientUnits="userSpaceOnUse" x1="0" y1="150" x2="0" y2="430">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".36"/>
+    </linearGradient>
+
+    <!-- LUEUR : neutre, sans ambre -->
+    <linearGradient id="lueur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset=".45" stop-color="#E6E6EA"/>
+      <stop offset="1" stop-color="#B4B4BA"/>
+    </linearGradient>
+
+    <filter id="flou" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <feGaussianBlur stdDeviation="50"/>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#fond)"/>
+
+  <g id="toit-forme">
+    <polyline points="222,404 512,174 802,404" fill="none" stroke="url(#toit)" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <g id="cartes" fill="url(#verre)" stroke="url(#lisere)" stroke-width="6">
+    <rect x="252" y="452" width="240" height="400" rx="54"/>
+    <rect x="532" y="672" width="240" height="180" rx="54"/>
+  </g>
+
+  <g id="lueur-forme">
+    <!-- HALO : couleur du rayonnement autour de la lueur -->
+    <circle cx="652" cy="554" r="94" fill="#FFFFFF" opacity=".5" filter="url(#flou)"/>
+    <circle cx="652" cy="554" r="94" fill="url(#lueur)"/>
+  </g>
+</svg>
