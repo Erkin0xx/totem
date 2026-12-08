@@ -81,6 +81,37 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
+/// Groupes de la barre latérale des Réglages, dans l'ordre d'affichage. Chaque section est dans un seul groupe
+/// (testé) : une section ajoutée sans groupe n'apparaîtrait nulle part.
+enum SettingsGroup: String, CaseIterable, Identifiable {
+    case system, house, daily, screen, iPhone, guests
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: "Système"
+        case .house: "Maison"
+        case .daily: "Quotidien"
+        case .screen: "Écran"
+        case .iPhone: "iPhone"
+        case .guests: "Invités"
+        }
+    }
+
+    /// Système en tête : « État des services » est la section ouverte par défaut, visible sans défiler.
+    var sections: [SettingsSection] {
+        switch self {
+        case .system: [.status, .supabase, .signing, .demo]
+        case .house: [.hueBridge, .roomsScenes, .homeKit, .tv, .music, .ambiance, .presence, .automations, .energy, .bins]
+        case .daily: [.calendar, .work, .admin, .sharing, .kitchen, .weather, .trips, .waze, .sport]
+        case .screen: [.style, .screens]
+        case .iPhone: [.notifications, .iPhoneShortcuts, .wakeAlarms]
+        case .guests: [.guestMode, .guestWifi]
+        }
+    }
+}
+
 struct SettingsView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -88,18 +119,42 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(SettingsSection.allCases, selection: $selection) { section in
-                Label(section.title, systemImage: section.systemImage)
-                    .font(TotemFont.body)
-                    .frame(minHeight: theme.space.minTouch)
-                    .tag(section)
-            }
-            .navigationTitle("Réglages")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Fermer") { services.router.dismiss(.settings) }
-                        .font(TotemFont.bodyBold)
+            ScrollViewReader { proxy in
+                List(selection: $selection) {
+                    ForEach(SettingsGroup.allCases) { group in
+                        Section(group.title) {
+                            ForEach(group.sections) { section in
+                                Label {
+                                    Text(section.title)
+                                } icon: {
+                                    // La barre latérale peint ses pictos de la teinte, gris foncé ici.
+                                    Image(systemName: section.systemImage)
+                                        .foregroundStyle(theme.colors.text)
+                                }
+                                .font(TotemFont.body)
+                                    .tag(section)
+                                    .id(section)
+                            }
+                        }
+                    }
                 }
+                // Lignes de 52 pt (plancher de 44, cible de 60) : 30 sections, il en faut le plus possible à l'écran.
+                .environment(\.defaultMinListRowHeight, 52)
+                // Blanc sur blanc sinon : la ligne choisie prend la teinte, qui est blanche dans le verre noir.
+                .tint(theme.colors.surface3)
+                .navigationTitle("Réglages")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar(removing: .sidebarToggle)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Fermer") { services.router.dismiss(.settings) }
+                            .font(TotemFont.bodyBold)
+                    }
+                }
+                // Section demandée (code du mode Invité, `presentSettings`) ou ouverte au lancement : la barre
+                // latérale défile jusqu'à elle, sinon elle peut être sous le bas de l'écran.
+                .task { reveal(selection, in: proxy, anchor: .center) }
+                .onChange(of: selection) { _, section in reveal(section, in: proxy, anchor: nil) }
             }
         } detail: {
             NavigationStack {
@@ -112,6 +167,11 @@ struct SettingsView: View {
         .tint(theme.colors.accent)
         .onAppear(perform: showRequestedSection)
         .onChange(of: services.router.requestedSettingsSection) { showRequestedSection() }
+    }
+
+    private func reveal(_ section: SettingsSection?, in proxy: ScrollViewProxy, anchor: UnitPoint?) {
+        guard let section else { return }
+        proxy.scrollTo(section, anchor: anchor)
     }
 
     private func showRequestedSection() {
