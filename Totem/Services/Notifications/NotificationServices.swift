@@ -1,14 +1,14 @@
 import Foundation
 
-/// Notifications vers l'iPhone par ntfy.
+/// Notifications vers l'iPhone, par la PWA (Web Push) ou par ntfy en secours.
 @MainActor
 protocol NotifierService: TotemService {
     /// Derniers messages envoyés, les plus récents d'abord.
-    var recentMessages: [NtfyMessage] { get }
+    var recentMessages: [PushMessage] { get }
 
-    /// Sans sujet configuré : `NtfyError.notConfigured`, rien n'est envoyé.
-    func send(_ message: NtfyMessage) async throws
-    /// Relit le sujet dans le trousseau, après son changement dans les Réglages.
+    /// Sans configuration (iPhone non appairé, sujet ntfy absent), lève une erreur et n'envoie rien.
+    func send(_ message: PushMessage) async throws
+    /// Relit le trousseau après un changement dans les Réglages.
     func reloadConfiguration()
 }
 
@@ -29,10 +29,10 @@ protocol LocalNotificationService: TotemService {
 final class DemoNotifierService: NotifierService {
     let mode = ServiceMode.demo
     let health = ServiceHealth.ok
-    private(set) var recentMessages: [NtfyMessage] = []
+    private(set) var recentMessages: [PushMessage] = []
 
-    func send(_ message: NtfyMessage) async throws {
-        Log.notifications.info("ntfy démo : \(message.title, privacy: .public)")
+    func send(_ message: PushMessage) async throws {
+        Log.notifications.info("Notification iPhone démo : \(message.title, privacy: .public)")
         recentMessages.insert(message, at: 0)
         if recentMessages.count > 20 { recentMessages.removeLast() }
     }
@@ -65,7 +65,11 @@ enum NotificationServicesFactory {
     static func makeNotifier(mode: ServiceMode, environment: ServiceEnvironment, settings: SettingsStore) -> any NotifierService {
         switch mode {
         case .demo: DemoNotifierService()
-        case .live: LiveNtfyNotifier(secrets: environment.secrets, http: environment.http)
+        case .live:
+            switch settings.value.notifications.channel {
+            case .pwa: LiveWebPushNotifier(secrets: environment.secrets, http: environment.http, clock: environment.clock)
+            case .ntfy: LiveNtfyNotifier(secrets: environment.secrets, http: environment.http)
+            }
         }
     }
 

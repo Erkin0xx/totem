@@ -141,7 +141,7 @@ final class AppServices {
             energy = EnergyServiceFactory.make(mode: mode, environment: environment, settings: settings)
             if isStarted { energy.start() }
         case .notifications:
-            notifier = NotificationServicesFactory.makeNotifier(mode: mode, environment: environment, settings: settings)
+            rebuildNotifier()
             localNotifications = NotificationServicesFactory.makeLocal(mode: mode, environment: environment, settings: settings)
         case .device:
             device.stop()
@@ -150,6 +150,13 @@ final class AppServices {
         case .signing:
             signing = SigningServiceFactory.make(mode: mode, environment: environment, settings: settings)
         }
+    }
+
+    /// Reconstruit le seul notifier iPhone : changement de canal, appairage ou nouvelles clés.
+    func rebuildNotifier() {
+        let mode = effectiveMode(for: .notifications)
+        notifier = NotificationServicesFactory.makeNotifier(mode: mode, environment: environment, settings: settings)
+        Log.app.info("Notifier iPhone reconstruit, canal \(self.settings.value.notifications.channel.rawValue, privacy: .public)")
     }
 
     // MARK: Cycle de vie

@@ -529,7 +529,7 @@ final class AutomationEngine {
 
     // MARK: Journal et envoi
 
-    private func send(_ message: NtfyMessage, rule: AutomationRule) async {
+    private func send(_ message: PushMessage, rule: AutomationRule) async {
         do {
             try await host.notifier.send(message)
         } catch {

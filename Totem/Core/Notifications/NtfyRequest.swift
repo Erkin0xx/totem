@@ -36,7 +36,7 @@ enum NtfyError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .notConfigured: "Sujet ntfy non configuré : Réglages, ntfy."
+        case .notConfigured: "Sujet ntfy non configuré : Réglages, Notifications iPhone."
         case .invalidTopic: "Sujet ntfy invalide : lettres, chiffres, tiret et soulignement seulement, 64 caractères au plus."
         }
     }
@@ -69,7 +69,7 @@ enum NtfyRequestBuilder {
         var actions: [Action]?
     }
 
-    static func payload(for message: NtfyMessage, topic: String) -> Payload {
+    static func payload(for message: PushMessage, topic: String) -> Payload {
         Payload(
             topic: topic,
             message: message.body.isEmpty ? message.title : message.body,
@@ -84,7 +84,7 @@ enum NtfyRequestBuilder {
         )
     }
 
-    static func request(for message: NtfyMessage, topic: String, server: URL = defaultServer) throws -> URLRequest {
+    static func request(for message: PushMessage, topic: String, server: URL = defaultServer) throws -> URLRequest {
         let topic = topic.trimmingCharacters(in: .whitespacesAndNewlines)
         guard NtfyTopic.isValid(topic) else { throw NtfyError.invalidTopic }
         var request = URLRequest(url: server)

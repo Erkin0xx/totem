@@ -35,7 +35,7 @@ struct WazeSettingsView: View {
                     if !destinations.isEmpty { EditButton() }
                 }
             } footer: {
-                Text("Dans l'ordre des boutons de l'accueil. Un toucher envoie une notification ntfy ; sur l'iPhone, la toucher lance Waze.")
+                Text("Dans l'ordre des boutons de l'accueil. Un toucher envoie une notification à l'iPhone ; la toucher lance Waze.")
             }
 
             Section {

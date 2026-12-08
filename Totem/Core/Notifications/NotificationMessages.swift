@@ -1,6 +1,6 @@
 import Foundation
 
-/// Messages ntfy prêts à envoyer. Fonctions pures : les automatisations et les écrans les appellent
+/// Messages vers l'iPhone prêts à envoyer, quel que soit le canal (PWA ou ntfy). Fonctions pures : les automatisations et les écrans les appellent
 /// puis passent le résultat à `NotifierService.send`.
 enum NotificationMessages {
     /// `shortcuts://run-shortcut?name=<nom>`, nom encodé (espaces, accents).
@@ -16,14 +16,15 @@ enum NotificationMessages {
     /// « Lampes oubliées » : lampes encore allumées après le départ, regroupées par pièce.
     ///
     /// Le bouton « Éteindre » ouvre un raccourci iPhone qui appelle la RPC `request_all_off` avec
-    /// son propre jeton : rien de secret ne transite par ntfy. Pas de `click` : toucher la
-    /// notification pour la lire ne doit pas éteindre la maison. Renvoie nil s'il n'y a rien à dire.
+    /// son propre jeton ; la PWA peut appeler la RPC elle-même avec le jeton qu'elle garde sur
+    /// l'iPhone. Rien de secret ne quitte l'iPad. Pas de `click` : toucher la notification pour la
+    /// lire ne doit pas éteindre la maison. Renvoie nil s'il n'y a rien à dire.
     ///
     /// - Parameters:
     ///   - lights: toutes les lampes connues (seules les allumées et joignables comptent).
     ///   - excluding: lampes à ignorer, par exemple la prise du chargeur de l'iPad.
     ///   - shortcutName: nom du raccourci iPhone (`ScreensSettings.allOffShortcutName`).
-    static func forgottenLights(_ lights: [Light], excluding: Set<Light.ID> = [], shortcutName: String) -> NtfyMessage? {
+    static func forgottenLights(_ lights: [Light], excluding: Set<Light.ID> = [], shortcutName: String) -> PushMessage? {
         let forgotten = lights.filter { $0.isOn && $0.isReachable && !excluding.contains($0.id) }
         guard !forgotten.isEmpty else { return nil }
         var rooms: [String] = []
@@ -37,33 +38,35 @@ enum NotificationMessages {
         let count = forgotten.count
         let intro = count == 1 ? "1 lampe est restée allumée." : "\(count) lampes sont restées allumées."
         let shortcut = shortcutURL(named: shortcutName)
-        return NtfyMessage(
+        return PushMessage(
             title: "Lampes oubliées",
             body: "\(intro)\n\(detail)",
             priority: .high,
             tags: ["bulb"],
-            actions: shortcut.map { [NtfyAction(label: "Éteindre", url: $0)] } ?? []
+            actions: shortcut.map { [PushAction(label: "Éteindre", url: $0, kind: .allOff)] } ?? [],
+            tag: "lampes-oubliees"
         )
     }
 
     /// Trajet Waze : toucher la notification sur l'iPhone lance la navigation.
-    static func waze(_ destination: WazeDestination) -> NtfyMessage {
+    static func waze(_ destination: WazeDestination) -> PushMessage {
         let url = WazeRules.navigationURL(destination.coordinates)
-        return NtfyMessage(
+        return PushMessage(
             title: "Trajet vers \(destination.name)",
             body: "Touche pour lancer Waze.",
             priority: .high,
             tags: ["car"],
             click: url,
-            actions: [NtfyAction(label: "Ouvrir Waze", url: url)]
+            actions: [PushAction(label: "Ouvrir Waze", url: url)]
         )
     }
 
-    static func test(sentAt date: Date, format: FrenchFormat) -> NtfyMessage {
-        NtfyMessage(
+    static func test(sentAt date: Date, format: FrenchFormat) -> PushMessage {
+        PushMessage(
             title: "Test de Totem",
-            body: "Notification d'essai envoyée à \(format.clock(date)). Si elle s'affiche, ntfy est prêt.",
-            tags: ["white_check_mark"]
+            body: "Notification d'essai envoyée à \(format.clock(date)). Si elle s'affiche, les notifications sont prêtes.",
+            tags: ["white_check_mark"],
+            tag: "test"
         )
     }
 }

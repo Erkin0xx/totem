@@ -120,7 +120,7 @@ struct ShoppingListCard: View {
     private func sendToPhone() async {
         guard let body = ShoppingListBuilder.notificationBody(services.supabase.recipes.shoppingItems) else { return }
         do {
-            try await services.notifier.send(NtfyMessage(title: "Liste de courses", body: body, tags: ["shopping_cart"]))
+            try await services.notifier.send(PushMessage(title: "Liste de courses", body: body, tags: ["shopping_cart"]))
             show("Liste envoyée vers l'iPhone.")
         } catch {
             show(error.localizedDescription)
