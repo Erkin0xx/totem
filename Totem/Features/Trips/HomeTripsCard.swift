@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Carte d'accueil « Métro » : prochains passages de l'arrêt principal, perturbation en évidence.
-/// Ouvre la page Trajets. Cachée tant que Tisséo n'est pas configuré (clé et arrêt).
+/// Toute la carte ouvre la page Trajets, sans chevron. Cachée tant que Tisséo n'est pas configuré (clé et arrêt).
 struct HomeTripsCard: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -34,24 +34,22 @@ struct HomeTripsCard: View {
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        CardLabel(stop.stop.name)
+                        CardSymbol("tram.fill", label: "Métro, arrêt \(stop.stop.name)")
                         Spacer(minLength: 8)
                         DemoBadgeIfNeeded(mode: transit.mode)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(theme.colors.textMuted)
                     }
-                    if let disruption, disruption.importance == .important {
-                        TransitDisruptionRow(disruption: disruption, showsContent: false)
+                    if let disruption {
+                        HomeDisruptionLine(disruption: disruption)
                     }
                     if !groups.isEmpty {
                         ForEach(groups.prefix(Self.maxRows)) { group in
-                            TransitGroupRow(group: group, now: now, format: format, compact: true)
+                            HomeDepartureRow(group: group, now: now, format: format)
                         }
                     } else if transit.board != nil {
-                        Text("Aucun passage dans les prochaines heures")
-                            .font(TotemFont.caption)
+                        Text("--")
+                            .font(TotemFont.value)
                             .foregroundStyle(theme.colors.textMuted)
+                            .accessibilityLabel("Aucun passage dans les prochaines heures")
                     } else if case .failed(let message) = transit.status {
                         Text(message)
                             .font(TotemFont.caption)
@@ -60,16 +58,99 @@ struct HomeTripsCard: View {
                     } else {
                         Skeleton(height: 30)
                     }
-                    if let disruption, disruption.importance == .normal {
-                        Label(disruption.title, systemImage: "exclamationmark.triangle.fill")
-                            .font(TotemFont.caption)
-                            .foregroundStyle(theme.colors.warning)
-                            .lineLimit(1)
-                    }
                 }
             }
         }
         .buttonStyle(.plain)
         .accessibilityHint("Ouvre la page Trajets")
+    }
+}
+
+/// Un passage : pastille de ligne, destination sur une ligne (abrégée ou coupée après un mot entier si elle ne
+/// tient pas, `TransitHomeRules`), minutes en valeur. Les passages suivants restent sur la page Trajets.
+private struct HomeDepartureRow: View {
+    @Environment(\.theme) private var theme
+    let group: TransitGroup
+    let now: Date
+    let format: FrenchFormat
+
+    var body: some View {
+        let name = group.destinationName.isEmpty ? group.line.name : group.destinationName
+        HStack(alignment: .center, spacing: 10) {
+            TransitLineBadge(line: group.line, size: 30)
+            ViewThatFits(in: .horizontal) {
+                ForEach(TransitHomeRules.nameCandidates(name), id: \.self) { candidate in
+                    Text(candidate)
+                        .lineLimit(1)
+                }
+            }
+            .font(TotemFont.body)
+            .foregroundStyle(theme.colors.text)
+            Spacer(minLength: 8)
+            if let first = group.departures.first {
+                countdown(TransitHomeRules.countdown(first.date, now: now))
+                    .fixedSize()
+            }
+        }
+        .frame(minHeight: 40)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken(name))
+    }
+
+    @ViewBuilder
+    private func countdown(_ value: TransitHomeRules.Countdown) -> some View {
+        switch value {
+        case .imminent:
+            Text("imminent")
+                .font(TotemFont.body)
+                .foregroundStyle(theme.colors.text)
+        case .minutes(let minutes):
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("\(minutes)")
+                    .font(TotemFont.value)
+                    .tracking(theme.typography.valueTracking)
+                    .foregroundStyle(theme.colors.text)
+                Text("min")
+                    .font(TotemFont.body)
+                    .foregroundStyle(theme.colors.textMuted)
+            }
+        case .at(let date):
+            Text(format.clock(date))
+                .font(TotemFont.value)
+                .tracking(theme.typography.valueTracking)
+                .foregroundStyle(theme.colors.text)
+        }
+    }
+
+    private func spoken(_ name: String) -> String {
+        let times = group.departures.map { TransitRules.countdown($0.date, now: now, format: format) }
+        return "Ligne \(group.line.shortName) vers \(name) : \(times.joined(separator: ", "))"
+    }
+}
+
+/// Perturbation des lignes suivies, sur une ligne : picto en `danger` si elle est importante, sinon en `alerte`.
+/// Le titre est en légende neutre (pas de couleur sémantique sous 17 pt) pour en montrer assez dans une colonne
+/// de 284 pt, coupé après un mot entier s'il ne tient pas ; le message entier est sur la page Trajets.
+private struct HomeDisruptionLine: View {
+    @Environment(\.theme) private var theme
+    let disruption: TransitDisruption
+
+    var body: some View {
+        let tint = disruption.importance == .important ? theme.colors.danger : theme.colors.warning
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(tint)
+            ViewThatFits(in: .horizontal) {
+                ForEach(TransitHomeRules.disruptionCandidates(disruption.title), id: \.self) { candidate in
+                    Text(candidate)
+                        .lineLimit(1)
+                }
+            }
+            .font(TotemFont.caption)
+            .foregroundStyle(theme.colors.text)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Perturbation : \(disruption.title)")
     }
 }
