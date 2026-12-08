@@ -2,7 +2,8 @@ import SwiftUI
 
 extension View {
     /// En Debug, ouvre une page ou un écran passé en argument de lancement, pour les captures du simulateur :
-    /// `-TotemPage weather`, `-TotemScreen settings`, `-TotemSettingsSection style`. Sans effet en Release.
+    /// `-TotemPage weather`, `-TotemScreen settings` (ou `energy`, `shopping`, `goodNight`),
+    /// `-TotemSettingsSection style`, `-TotemPlanPlacing YES`. Sans effet en Release.
     /// L'heure murale se change avec `-TotemTimeZone` (voir `ServiceEnvironment.live()`).
     func debugLaunchRoute() -> some View {
         #if DEBUG
@@ -44,8 +45,12 @@ private struct DebugLaunchRoute: ViewModifier {
             if let page = defaults.string(forKey: "TotemPage").flatMap(Page.init(rawValue:)) {
                 services.router.page = page
             }
-            if defaults.string(forKey: "TotemScreen") == "settings" {
-                services.router.present(.settings)
+            switch defaults.string(forKey: "TotemScreen") {
+            case "settings": services.router.present(.settings)
+            case "energy": services.router.present(.energy)
+            case "shopping": services.router.present(.shopping)
+            case "goodNight": try? await services.house.activateMode(.goodNight)
+            default: break
             }
         }
     }

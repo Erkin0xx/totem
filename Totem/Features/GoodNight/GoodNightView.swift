@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Bonne nuit : étapes de la routine et résumé du lendemain, puis écran sombre.
+/// Bonne nuit (maquette U3) : titre et heure à gauche, étapes de la routine et lendemain dans un panneau
+/// à droite, puis écran sombre. Le retour à l'accueil automatique ne le ferme pas (décision 020) ;
+/// le bouton retour arrête le mode.
 struct GoodNightView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -9,8 +11,11 @@ struct GoodNightView: View {
         if let handler = GoodNightModeHandler.current(services) {
             content(handler)
         } else {
-            Button("Fermer") { services.router.dismiss(.goodNight) }
-                .buttonStyle(SurfaceButtonStyle(minHeight: theme.space.minTouch))
+            FullScreenScaffold {
+                BackPill { services.router.dismiss(.goodNight) }
+            } content: {
+                EmptyView()
+            }
         }
     }
 
@@ -25,43 +30,54 @@ struct GoodNightView: View {
                 .accessibilityLabel("Bonne nuit. Toucher pour afficher l'heure.")
                 .accessibilityAddTraits(.isButton)
         } else {
-            HStack(alignment: .top, spacing: 40) {
-                VStack(alignment: .leading, spacing: 28) {
-                    GoodNightClock(isAwake: routine.phase == .awake)
-                    if routine.phase != .awake {
-                        GoodNightSteps(routine: routine)
+            let isAwake = routine.phase == .awake
+            FullScreenScaffold {
+                BackPill(accessibilityLabel: isAwake ? "Terminer la nuit et revenir à l'accueil"
+                                                     : "Arrêter Bonne nuit et revenir à l'accueil") {
+                    Task {
+                        try? await services.modes.deactivate(.goodNight)
+                        // La page seule : `show(.home)` fermerait aussi l'écran Invité que la désactivation vient de remettre.
+                        services.router.page = .home
                     }
-                    Spacer(minLength: 0)
-                    actions(handler, routine: routine)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } content: {
+                HStack(alignment: .top, spacing: 40) {
+                    VStack(alignment: .leading, spacing: theme.space.section) {
+                        GoodNightTitle(isAwake: isAwake)
+                        Spacer(minLength: 0)
+                        Button {
+                            handler.goDark()
+                        } label: {
+                            Label("Écran sombre", systemImage: "moon.fill")
+                                .frame(width: 228)
+                        }
+                        .buttonStyle(PrimaryButtonStyle(minHeight: theme.space.minTouch))
+                    }
+                    .padding(.leading, 32)
+                    .padding(.top, 40)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
-                NightSummaryCard(summary: routine.summary)
-                    .frame(width: 420)
-                    .frame(maxHeight: .infinity, alignment: .top)
+                    Card {
+                        VStack(alignment: .leading, spacing: theme.space.gutter) {
+                            if !isAwake {
+                                GoodNightSteps(routine: routine)
+                            }
+                            NightSummaryInset(summary: routine.summary)
+                        }
+                    }
+                    .frame(width: 460)
+                }
             }
-            .padding(.horizontal, 48)
-            .padding(.vertical, 40)
             .contentShape(Rectangle())
             .onTapGesture {
-                if routine.phase == .awake { handler.wakeBriefly() }
+                if isAwake { handler.wakeBriefly() }
             }
-        }
-    }
-
-    private func actions(_ handler: GoodNightModeHandler, routine: GoodNightRoutine) -> some View {
-        HStack(spacing: 14) {
-            Button("Écran sombre") { handler.goDark() }
-                .buttonStyle(PrimaryButtonStyle(minHeight: theme.space.minTouch))
-            Button(routine.phase == .awake ? "Terminer la nuit" : "Annuler") {
-                Task { try? await services.modes.deactivate(.goodNight) }
-            }
-            .buttonStyle(SurfaceButtonStyle(minHeight: theme.space.minTouch))
         }
     }
 }
 
-private struct GoodNightClock: View {
+/// « Bonne nuit » en grand et l'heure ; au réveil bref, la date et l'heure seules.
+private struct GoodNightTitle: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     let isAwake: Bool
@@ -69,78 +85,110 @@ private struct GoodNightClock: View {
     var body: some View {
         TimelineView(.everyMinute) { context in
             let format = FrenchFormat(time: services.environment.time)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(isAwake ? format.longDate(context.date) : "Bonne nuit")
-                    .font(.system(size: isAwake ? 22 : 48, weight: .bold))
-                    .foregroundStyle(isAwake ? theme.colors.textMuted : theme.colors.text)
-                    .accessibilityAddTraits(.isHeader)
-                Text(format.clock(context.date))
-                    .font(.system(size: isAwake ? 150 : 64, weight: .bold).monospacedDigit())
-                    .tracking(-2)
-                    .foregroundStyle(isAwake ? theme.colors.textMuted : theme.colors.text)
-                    .accessibilityLabel("Il est \(format.clock(context.date))")
+            VStack(alignment: .leading, spacing: theme.space.iconGap) {
+                if isAwake {
+                    Text(format.longDate(context.date))
+                        .font(TotemFont.body)
+                        .foregroundStyle(theme.colors.textMuted)
+                    Text(format.clock(context.date))
+                        .font(TotemFont.display)
+                        .tracking(theme.typography.displayTracking)
+                        .foregroundStyle(theme.colors.text)
+                        .accessibilityLabel("Il est \(format.clock(context.date))")
+                } else {
+                    Text("Bonne nuit")
+                        .font(TotemFont.displayLight)
+                        .tracking(theme.typography.displayTracking)
+                        .foregroundStyle(theme.colors.text)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(format.clock(context.date))
+                        .font(TotemFont.value)
+                        .tracking(theme.typography.valueTracking)
+                        .foregroundStyle(theme.colors.textMuted)
+                        .accessibilityLabel("Il est \(format.clock(context.date))")
+                }
             }
         }
     }
 }
 
+/// Étapes de la routine, numérotées : rond gris à faire, rond blanc fait.
 private struct GoodNightSteps: View {
     @Environment(\.theme) private var theme
     let routine: GoodNightRoutine
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ForEach(GoodNightRoutine.Step.allCases) { step in
+        VStack(spacing: 0) {
+            let steps = GoodNightRoutine.Step.allCases
+            ForEach(Array(steps.enumerated()), id: \.element) { index, step in
                 let state = routine.state(of: step)
-                HStack(spacing: 14) {
-                    Image(systemName: symbol(state))
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(tint(state))
-                        .frame(width: 34)
-                    VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: theme.space.gutter) {
+                    StepBadge(number: index + 1, state: state)
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(step.label)
-                            .font(TotemFont.tileName)
+                            .font(TotemFont.body)
                             .foregroundStyle(theme.colors.text)
-                        if let detail = detail(state) {
+                        if let detail = GoodNightStepText.detail(state) {
                             Text(detail)
-                                .font(TotemFont.status)
+                                .font(TotemFont.caption)
                                 .foregroundStyle(theme.colors.textMuted)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    Spacer(minLength: 0)
                 }
-                .frame(minHeight: 44, alignment: .leading)
-                .accessibilityElement(children: .combine)
+                .padding(.vertical, theme.space.iconGap)
+                .frame(minHeight: 56)
+                .overlay(alignment: .bottom) {
+                    if index < steps.count - 1 {
+                        Rectangle().fill(theme.colors.separator).frame(height: 0.5)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(GoodNightStepText.spoken(step, number: index + 1, state: state))
             }
-        }
-    }
-
-    private func symbol(_ state: GoodNightRoutine.StepState) -> String {
-        switch state {
-        case .pending: "circle"
-        case .done: "checkmark.circle.fill"
-        case .skipped: "minus.circle"
-        case .failed: "exclamationmark.circle.fill"
-        }
-    }
-
-    private func tint(_ state: GoodNightRoutine.StepState) -> Color {
-        switch state {
-        case .pending, .skipped: theme.colors.textMuted
-        case .done: theme.colors.positive
-        case .failed: theme.colors.warning
-        }
-    }
-
-    private func detail(_ state: GoodNightRoutine.StepState) -> String? {
-        switch state {
-        case .pending: nil
-        case .done(let text), .skipped(let text), .failed(let text): text
         }
     }
 }
 
-/// Résumé du lendemain : météo, agenda, bac à sortir.
-struct NightSummaryCard: View {
+/// Pastille d'étape : rond de 32 à 10 % et chiffre blanc ; faite : rond blanc et chiffre noir ;
+/// passée : rond pointillé et tiret gris ; en échec : point d'exclamation en alerte.
+private struct StepBadge: View {
+    @Environment(\.theme) private var theme
+    let number: Int
+    let state: GoodNightRoutine.StepState
+
+    var body: some View {
+        let isDone = if case .done = state { true } else { false }
+        let isFailed = if case .failed = state { true } else { false }
+        let isSkipped = if case .skipped = state { true } else { false }
+        ZStack {
+            if isSkipped {
+                Circle().strokeBorder(theme.colors.textMuted, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+            } else {
+                Circle().fill(isDone ? theme.colors.primary : theme.materials.control)
+            }
+            if isFailed {
+                Image(systemName: "exclamationmark")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(theme.colors.warning)
+            } else if isSkipped {
+                Image(systemName: "minus")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(theme.colors.textMuted)
+            } else {
+                Text("\(number)")
+                    .font(TotemFont.caption.monospacedDigit())
+                    .foregroundStyle(isDone ? theme.colors.primaryText : theme.colors.text)
+            }
+        }
+        .frame(width: 32, height: 32)
+    }
+}
+
+/// Lendemain, dans un encart du panneau : météo, bacs à sortir, agenda.
+struct NightSummaryInset: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     let summary: NightSummary?
@@ -148,18 +196,25 @@ struct NightSummaryCard: View {
     var body: some View {
         let format = FrenchFormat(time: services.environment.time)
         let now = services.environment.clock.now
-        Card {
-            VStack(alignment: .leading, spacing: 18) {
+        PanelInset {
+            VStack(alignment: .leading, spacing: theme.space.grid) {
+                HStack(spacing: theme.space.iconGap) {
+                    Text(summary.map { "\(format.relativeDay($0.day, now: now)), \(format.dayMonth($0.day))" } ?? "Demain")
+                        .font(TotemFont.bodyStrong)
+                        .foregroundStyle(theme.colors.text)
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    DemoBadgeIfNeeded(mode: services.calendar.mode)
+                }
                 if let summary {
-                    SectionTitle(title: "\(format.relativeDay(summary.day, now: now)), \(format.dayMonth(summary.day))") {
-                        DemoBadgeIfNeeded(mode: services.calendar.mode)
+                    HStack(spacing: theme.space.section) {
+                        forecast(summary.forecast, format: format)
+                        bins(summary.bins)
                     }
-                    forecast(summary.forecast, format: format)
-                    bins(summary.bins)
                     events(summary.events, format: format)
                 } else {
-                    SectionTitle("Demain")
-                    Skeleton(height: 120)
+                    Skeleton(height: 96)
                 }
             }
         }
@@ -168,71 +223,74 @@ struct NightSummaryCard: View {
     @ViewBuilder
     private func forecast(_ day: DayForecast?, format: FrenchFormat) -> some View {
         if let day {
-            HStack(spacing: 14) {
+            HStack(spacing: theme.space.iconGap) {
                 Image(systemName: WeatherCode.symbol(day.weatherCode, isDay: true))
                     .symbolRenderingMode(.multicolor)
-                    .font(.system(size: 34))
+                    .font(.system(size: 28))
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(format.temperature(day.minC)) à \(format.temperature(day.maxC))")
-                        .font(TotemFont.pillValue)
+                Text(format.temperature(day.maxC))
+                    .font(TotemFont.value)
+                    .tracking(theme.typography.valueTracking)
+                    .foregroundStyle(theme.colors.text)
+                Text(format.temperature(day.minC))
+                    .font(TotemFont.body.monospacedDigit())
+                    .foregroundStyle(theme.colors.textMuted)
+                if let rain = day.precipitationProbabilityMax, rain >= GoodNightStepText.rainThreshold {
+                    Image(systemName: "umbrella.fill")
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(theme.colors.text)
-                    Text(weatherDetail(day))
-                        .font(TotemFont.status)
-                        .foregroundStyle(theme.colors.textMuted)
+                        .padding(.leading, 4)
                 }
             }
-            .accessibilityElement(children: .combine)
+            .lineLimit(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(GoodNightStepText.spokenForecast(day, format: format))
         } else {
-            Text("Météo indisponible.")
-                .font(TotemFont.body)
-                .foregroundStyle(theme.colors.textMuted)
+            Image(systemName: "cloud")
+                .font(.system(size: 28))
+                .foregroundStyle(theme.colors.textTertiary)
+                .accessibilityLabel("Météo indisponible")
         }
-    }
-
-    private func weatherDetail(_ day: DayForecast) -> String {
-        guard let rain = day.precipitationProbabilityMax, rain >= 30 else { return WeatherCode.label(day.weatherCode) }
-        return "\(WeatherCode.label(day.weatherCode)), pluie \(rain)\u{00A0}%"
     }
 
     @ViewBuilder
     private func bins(_ bins: [BinRule]) -> some View {
-        ForEach(bins) { bin in
-            HStack(spacing: 12) {
-                Image(systemName: "trash.fill")
-                    .font(.system(size: 20))
-                    .foregroundStyle(Color(hexString: bin.colorHex) ?? theme.colors.warning)
-                    .accessibilityHidden(true)
-                Text("À sortir ce soir : \(bin.label)")
-                    .font(TotemFont.bodyBold)
-                    .foregroundStyle(theme.colors.text)
+        if !bins.isEmpty {
+            HStack(spacing: -8) {
+                ForEach(bins.prefix(3)) { bin in
+                    IconCircle(systemImage: "trash.fill", fill: Color(hexString: bin.colorHex) ?? theme.colors.surface3,
+                               foreground: theme.ink(for: bin.colorHex), diameter: 44)
+                }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(bins.map { "\($0.label) à sortir ce soir" }.joined(separator: ", "))
         }
     }
 
     @ViewBuilder
     private func events(_ events: [CalendarEvent], format: FrenchFormat) -> some View {
         if events.isEmpty {
-            Text("Rien à l'agenda.")
+            Text("Rien à l'agenda")
                 .font(TotemFont.body)
                 .foregroundStyle(theme.colors.textMuted)
-        }
-        ForEach(events) { event in
-            HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(Color(hexString: event.colorHex) ?? theme.colors.accent)
-                    .frame(width: 4, height: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(event.title)
-                        .font(TotemFont.eventTitle)
-                        .foregroundStyle(theme.colors.text)
-                        .lineLimit(1)
-                    Text(format.eventTime(start: event.start, isAllDay: event.isAllDay))
-                        .font(TotemFont.status.monospacedDigit())
-                        .foregroundStyle(theme.colors.textMuted)
+        } else {
+            VStack(alignment: .leading, spacing: theme.space.iconGap) {
+                ForEach(events) { event in
+                    HStack(spacing: theme.space.grid) {
+                        Capsule()
+                            .fill(Color(hexString: event.colorHex) ?? theme.colors.textMuted)
+                            .frame(width: 4, height: 22)
+                        Text(format.eventTime(start: event.start, isAllDay: event.isAllDay))
+                            .font(TotemFont.body.monospacedDigit())
+                            .foregroundStyle(theme.colors.textMuted)
+                            .fixedSize()
+                        WordClippedText(text: event.title, font: TotemFont.body, size: 17, weight: .medium, lines: 1)
+                            .foregroundStyle(theme.colors.text)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(format.eventTime(start: event.start, isAllDay: event.isAllDay)), \(event.title)")
                 }
             }
-            .accessibilityElement(children: .combine)
         }
     }
 }
