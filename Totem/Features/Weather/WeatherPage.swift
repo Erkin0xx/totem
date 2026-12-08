@@ -171,7 +171,7 @@ private struct RainCard: View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
                 CardLabel("Pluie dans l'heure")
-                Text(outlook?.text ?? "Pas de pluie prévue dans l'heure")
+                Text(outlook?.text(format: format) ?? "Pas de pluie prévue dans l'heure")
                     .font(TotemFont.sectionTitle)
                     .foregroundStyle(outlook == nil ? theme.colors.text : theme.colors.accent)
                     .fixedSize(horizontal: false, vertical: true)

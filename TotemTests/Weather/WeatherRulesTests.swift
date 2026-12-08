@@ -210,22 +210,25 @@ struct RainOutlookTests {
         return RainNowcast(slots: slots, fetchedAt: fetchedAt ?? now)
     }
 
-    @Test func rainInTwentyMinutes() {
+    @Test func rainStartsAtTheFirstWetQuarter() {
         let outlook = RainOutlook.evaluate(nowcast([0, 0, 0.3, 1.2]), now: now)
-        #expect(outlook == .startsIn(minutes: 20))
-        #expect(outlook?.text == "Pluie dans 20 min")
-        #expect(outlook?.shortText == "20 min")
+        #expect(outlook == .startsAt(iso("2026-12-07T14:30:00+01:00")))
+        #expect(outlook?.start(now: now) == iso("2026-12-07T14:30:00+01:00"))
+        #expect(outlook?.text(format: FrenchFormat(time: .paris)) == "Pluie à 14:30")
     }
 
-    @Test func minutesAreRoundedToFiveAndNeverBelowFive() {
-        #expect(RainOutlook.evaluate(nowcast([0, 0.2]), now: iso("2026-12-07T14:13:00+01:00")) == .startsIn(minutes: 5))
-        #expect(RainOutlook.evaluate(nowcast([0, 0, 0.2]), now: iso("2026-12-07T14:07:00+01:00")) == .startsIn(minutes: 25))
+    @Test func theStartIsTheQuarterNotARoundedDelay() {
+        #expect(RainOutlook.evaluate(nowcast([0, 0.2]), now: iso("2026-12-07T14:13:00+01:00"))
+                == .startsAt(iso("2026-12-07T14:15:00+01:00")))
+        #expect(RainOutlook.evaluate(nowcast([0, 0, 0.2]), now: iso("2026-12-07T14:07:00+01:00"))
+                == .startsAt(iso("2026-12-07T14:30:00+01:00")))
     }
 
     @Test func rainOngoing() {
         let outlook = RainOutlook.evaluate(nowcast([0.4, 0]), now: now)
         #expect(outlook == .ongoing)
-        #expect(outlook?.text == "Pluie en cours")
+        #expect(outlook?.start(now: now) == now)
+        #expect(outlook?.text(format: FrenchFormat(time: .paris)) == "Pluie en cours")
     }
 
     @Test func nothingBelowTheThresholdOrBeyondTheHour() {

@@ -215,7 +215,7 @@ struct LiveWeatherServiceTests {
         #expect(transport.requests.last?.url?.absoluteString.contains("hourly=") == false)
         #expect(service.nowcast?.fetchedAt == clock.now)
         // 13:25:01Z, pluie à partir de 13:45Z.
-        #expect(RainOutlook.evaluate(service.nowcast, now: clock.now) == .startsIn(minutes: 20))
+        #expect(RainOutlook.evaluate(service.nowcast, now: clock.now) == .startsAt(iso("2026-12-07T13:45:00Z")))
     }
 
     @Test func forecastCarriesTheRainQuarters() async {
@@ -227,7 +227,7 @@ struct LiveWeatherServiceTests {
         }
         let service = makeService(transport)
         await service.refresh(force: false)
-        #expect(RainOutlook.evaluate(service.nowcast, now: clock.now) == .startsIn(minutes: 10))
+        #expect(RainOutlook.evaluate(service.nowcast, now: clock.now) == .startsAt(iso("2026-12-07T13:30:00Z")))
         clock.advance(by: 15 * 60)
         #expect(RainOutlook.evaluate(service.nowcast, now: clock.now) == .ongoing)
     }
@@ -261,7 +261,7 @@ struct DemoWeatherServiceTests {
         #expect(snapshot?.current.weatherCode == 2)
         #expect(service.airQuality?.level == .fair)
         #expect(service.airQuality?.notablePollens.isEmpty == false)
-        #expect(RainOutlook.evaluate(service.nowcast, now: WeatherFixtures.now) == .startsIn(minutes: 20))
+        #expect(RainOutlook.evaluate(service.nowcast, now: WeatherFixtures.now) == .startsAt(iso("2026-12-07T13:40:00Z")))
         #expect(snapshot?.daily.allSatisfy { $0.sunrise != nil && $0.sunset != nil } == true)
     }
 }
