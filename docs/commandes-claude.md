@@ -128,7 +128,15 @@ Claude propose, Totem répond. Insérer seulement le contenu : `status` vaut tou
 | `rejection_reason` | texte, posé par Totem, facultatif | raison du refus choisie sur Totem |
 | `recipe_id` | posé par Totem | recette créée à l'acceptation |
 
-Sur Totem (page Recettes, filtre « Idées repas ») : accepter ajoute les ingrédients à la liste de courses, sans doublon avec ce qui reste à acheter, et crée la recette si les étapes sont là. Refuser demande une raison facultative : « Pas envie en ce moment », « Déjà mangé récemment », « Trop long à préparer », « Trop calorique », « Je n'aime pas ce plat », « Je n'aime pas : <ingrédient> ».
+Claude peut compléter une idée encore `proposed` par un `update` de `steps`, par exemple quand il ne les avait pas données : Totem pourra alors créer la recette à l'acceptation. Il ne touche jamais `status` (ni `rejection_reason` ou `recipe_id`), réservés à la réponse de Totem.
+
+```sql
+update public.meal_ideas
+set steps = '[{"text": "Faire revenir l''oignon avec la pâte de curry.", "durationSec": 300}]'
+where id = '<id de l''idée>' and status = 'proposed';
+```
+
+Sur Totem (page Recettes, filtre « Idées repas ») : accepter ajoute les ingrédients à la liste de courses, sans doublon avec ce qui reste à acheter, et crée la recette si les étapes sont là. Refuser demande une raison facultative : « Pas envie en ce moment », « Déjà mangé récemment », « Trop long à préparer », « Trop calorique », « Je n'aime pas ce plat », « Un ingrédient ne me plaît pas » (on choisit alors l'ingrédient, enregistré comme « Je n'aime pas un ingrédient (Coriandre) »).
 
 ```sql
 insert into public.meal_ideas (title, description, servings, ingredients, steps, kcal_per_serving)
@@ -155,11 +163,13 @@ Trois ou quatre idées en attente suffisent : ne pas en ajouter tant que les pr�
 | `value` | texte, 1 à 200 caractères | « Coriandre », « Moins de viande rouge en semaine » |
 | `source` | `claude` (défaut) ou `totem` | Totem ajoute les préférences tirées des refus |
 | `meal_idea_id` | posé par Totem | idée dont vient la préférence |
+| `value_key` | posé par la base (`lower(btrim(value))`) | ne pas l'écrire |
 
-Une préférence n'existe qu'une fois par `kind` (casse et espaces ignorés) : insérer avec `on conflict do nothing`.
+Une préférence n'existe qu'une fois par `kind` (casse et espaces ignorés, contrainte unique sur `kind` et `value_key`) : insérer avec `on conflict (kind, value_key) do nothing`.
 
 ```sql
-insert into public.food_preferences (kind, value) values ('dislike', 'Coriandre') on conflict do nothing;
+insert into public.food_preferences (kind, value) values ('dislike', 'Coriandre')
+on conflict (kind, value_key) do nothing;
 
 select kind, value, source from public.food_preferences order by kind, created_at;
 ```
