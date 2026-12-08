@@ -227,11 +227,11 @@ Soixante-six usages vont au-delà de la liste de départ. Les plus rentables ré
 | Nourrir le chat | Un bouton qui déclenche une portion sur le distributeur Xiaoyo Feeder Wi-Fi (app Elspet), et l'heure du dernier repas | Elspet est une app Tuya en marque blanche (confirmé) : distributeur réappairé dans Smart Life, lié à un projet cloud Tuya, portion déclenchée par l'API cloud ; contrôle local sans cloud possible plus tard | Compte développeur Tuya gratuit, essai à renouveler |
 | QR code Wi-Fi en un toucher | Un bouton simple dans ton profil (coin de l'accueil) affiche le QR code du Wi-Fi en plein écran, sans passer par le mode invité | QR généré dans l'app, mot de passe dans le trousseau | Aucun |
 | Annonces Jinka | Les nouvelles annonces de tes alertes Jinka (prix, surface, quartier, lien) sur Totem | Pas d'API Jinka : tâche planifiée de Claude qui lit les mails d'alerte Jinka dans Gmail et les range dans Supabase ; aucun scraping | Alertes Jinka par mail à activer |
-| Choix du style | Un bouton Réglages (engrenage) sur chaque page ouvre la liste des styles réalisés, avec un aperçu ; le changement est immédiat. Maison claire en noir pour commencer, les autres directions retenues ensuite | Thèmes de l'app, choix gardé sur l'iPad | Aucun |
+| Choix du style | Un bouton Réglages (engrenage) sur chaque page ouvre la liste des styles réalisés, avec un aperçu ; le changement est immédiat. liquid glass noir pour commencer (décisions du 8 décembre), les autres directions retenues ensuite | Thèmes de l'app, choix gardé sur l'iPad | Aucun |
 
 Commande vocale : faisable en natif avec le framework Speech, à garder pour plus tard. Passer par Claude sur le téléphone, qui écrit dans Supabase, reste le plus simple.
 
-Notifications : les notifications locales suffisent pour un bus imminent ou la fin d'un minuteur quand l'écran affiche autre chose. Les notifications à distance (push) demandent le compte payant.
+Notifications : les notifications locales suffisent pour un bus imminent ou la fin d'un minuteur quand l'écran affiche autre chose. Les notifications à distance passent par la PWA Totem et Web Push (décision 008), sans compte payant : une app native ne peut pas les recevoir avec le compte gratuit.
 
 ## Navigation
 
