@@ -1,4 +1,4 @@
-// Page de la PWA Totem : appairage pas à pas, messages reçus, bouton « Éteindre ».
+// Page de la PWA Totem : appairage pas à pas, raccourcis à ajouter, messages reçus, bouton « Éteindre ».
 (function () {
   'use strict';
 
@@ -192,6 +192,65 @@
     render();
   }
 
+  // MARK: Raccourcis
+
+  // Relit la liste au rendu : seul un lien de partage iCloud devient un bouton, même depuis le stockage.
+  function fillShortcuts(list, items, statusId) {
+    var shortcuts = L.normalizeShortcuts(items) || [];
+    list.replaceChildren();
+    shortcuts.forEach(function (shortcut) {
+      var item = document.createElement('li');
+      var label = document.createElement('div');
+      var name = document.createElement('strong');
+      name.textContent = shortcut.name;
+      label.append(name);
+      if (shortcut.description) {
+        var description = document.createElement('span');
+        description.textContent = shortcut.description;
+        label.append(description);
+      }
+      var buttons = document.createElement('div');
+      buttons.className = 'row';
+      var add = link('Ajouter le raccourci', shortcut.url, '');
+      // Une PWA installée ouvre un lien externe dans une vue Safari intégrée, pas dans Safari
+      // (https://firt.dev/ios-12.2/) : _blank garde seulement l'état de la page derrière elle.
+      add.target = '_blank';
+      add.setAttribute('aria-label', 'Ajouter le raccourci ' + shortcut.name);
+      // Secours si la vue intégrée ne passe pas la main à Raccourcis : coller le lien dans Safari.
+      var copyButton = document.createElement('button');
+      copyButton.type = 'button';
+      copyButton.className = 'secondary';
+      copyButton.textContent = 'Copier le lien';
+      copyButton.setAttribute('aria-label', 'Copier le lien du raccourci ' + shortcut.name);
+      copyButton.addEventListener('click', function () {
+        copy(shortcut.url).then(
+          function () {
+            setText(statusId, 'Lien copié : colle-le dans Safari pour ouvrir « ' + shortcut.name + ' ».', 'ok');
+          },
+          function () {
+            setText(statusId, 'Copie impossible : ' + shortcut.url, 'error');
+          }
+        );
+      });
+      buttons.append(add, copyButton);
+      item.append(label, buttons);
+      list.append(item);
+    });
+    return shortcuts.length;
+  }
+
+  async function renderShortcuts() {
+    var saved = null;
+    try {
+      saved = await S.shortcuts();
+    } catch (error) {
+      saved = null;
+    }
+    var count = fillShortcuts($('shortcuts'), saved && saved.items, 'shortcuts-status');
+    $('shortcuts-empty').hidden = count > 0;
+    $('shortcuts-help').hidden = count === 0;
+  }
+
   // MARK: Messages
 
   async function renderHistory() {
@@ -243,6 +302,7 @@
     var actions = $('message-actions');
     actions.replaceChildren();
     if (message.url) actions.append(link('Ouvrir', message.url, 'secondary'));
+    $('message-shortcuts').hidden = fillShortcuts($('message-shortcuts'), message.shortcuts, 'message-status') === 0;
     (message.actions || []).forEach(function (action) {
       var config = supabaseConfig();
       if (action.kind === 'all-off' && config) {
@@ -439,7 +499,10 @@
     $('supabase-clear').addEventListener('click', clearSupabase);
     window.addEventListener('hashchange', route);
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible') renderHistory();
+      if (document.visibilityState === 'visible') {
+        renderHistory();
+        renderShortcuts();
+      }
     });
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', function (event) {
@@ -449,6 +512,7 @@
           renderHistory();
         } else if (data.type === 'message-received') {
           renderHistory();
+          renderShortcuts();
         }
       });
     }
@@ -458,5 +522,6 @@
   loadSupabaseForm();
   route();
   renderHistory();
+  renderShortcuts();
   startServiceWorker();
 })();

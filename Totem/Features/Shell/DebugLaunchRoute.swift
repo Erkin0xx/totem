@@ -38,6 +38,24 @@ enum DebugLaunch {
         #endif
     }
 
+    /// `-TotemDemoShortcuts YES` : Réglages, Raccourcis iPhone montre des liens factices, sans les enregistrer.
+    static var demoShortcuts: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "TotemDemoShortcuts")
+        #else
+        false
+        #endif
+    }
+
+    /// `-TotemShortcutQR mot` : Réglages, Raccourcis iPhone s'ouvre sur le QR de ce raccourci en grand, s'il a un lien.
+    static var shortcutQR: String? {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "TotemShortcutQR")
+        #else
+        nil
+        #endif
+    }
+
     static var opensFoldedSheet: Bool {
         #if DEBUG
         UserDefaults.standard.bool(forKey: "TotemFoldedSheet")
@@ -69,6 +87,18 @@ extension WeatherTab {
 }
 
 #if DEBUG
+extension ShortcutSettings {
+    /// Liens factices (identifiants en zéros) sur les cinq premiers raccourcis, jamais de vrais liens.
+    static var debugDemo: ShortcutSettings {
+        var settings = ShortcutSettings()
+        for (index, shortcut) in ShortcutCatalog.all.prefix(5).enumerated() {
+            settings.setLink("https://www.icloud.com/shortcuts/" + String(repeating: "0", count: 31) + String(index + 1),
+                             for: shortcut.id)
+        }
+        return settings
+    }
+}
+
 private struct DebugLaunchRoute: ViewModifier {
     @Environment(AppServices.self) private var services
 

@@ -77,6 +77,10 @@ iOS n'affiche pas de bouton dans une notification Web Push. Touche la notificati
 
 Pour ces réglages, utilise le même jeton « Éteindre » que le raccourci, ou mieux un jeton dédié (`iphone-pwa`, scope `all_off`) inséré comme au paragraphe 2 de `docs/raccourcis.md` : il se révoque seul. La PWA n'accepte que la clé publishable (`sb_publishable_...`) ou l'ancienne clé `anon`, et une adresse de la forme `https://<projet>.supabase.co` : elle refuse la clé secrète, `service_role` et les domaines personnalisés.
 
+### Raccourcis à ajouter
+
+La carte « Raccourcis iPhone » de la PWA liste les raccourcis envoyés par l'iPad (Réglages, Raccourcis iPhone, « Envoyer la liste à l'iPhone »), avec un bouton « Ajouter le raccourci » chacun. La PWA garde la dernière liste reçue ; elle n'accepte que des liens `https://www.icloud.com/shortcuts/...`. Voir `docs/raccourcis.md`, paragraphe 11, et la décision 025.
+
 ## 6. Réappairer
 
 À faire après un « Abonnement expiré », un changement d'iPhone, une PWA supprimée de l'écran d'accueil, ou si tu as touché **Régénérer les clés** sur l'iPad.

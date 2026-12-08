@@ -115,6 +115,76 @@ test('une charge utile douteuse reste affichable sans lien dangereux', () => {
   assert.equal(L.normalizePayload({ url: 'https://waze.com/ul?ll=1,2' }).url, 'https://waze.com/ul?ll=1,2');
 });
 
+// Même JSON que ShortcutPushRulesTests.payloadMatchesTheFixtureReadByThePWA côté Swift.
+const shortcutsFixture =
+  '{"actions":[],"body":"1 raccourci à ajouter.","shortcuts":[{"description":"Affiche un mot.","name":"Mot pour Totem","url":"https://www.icloud.com/shortcuts/00000000000000000000000000000004"}],"tag":"raccourcis","title":"Raccourcis Totem"}';
+
+test('la liste de raccourcis envoyée par l’iPad est relue', () => {
+  const message = L.normalizePayload(shortcutsFixture);
+  assert.equal(message.title, 'Raccourcis Totem');
+  assert.equal(message.tag, 'raccourcis');
+  assert.equal(message.shortcuts.length, 1);
+  assert.equal(message.shortcuts[0].name, 'Mot pour Totem');
+  assert.equal(message.shortcuts[0].description, 'Affiche un mot.');
+  assert.equal(message.shortcuts[0].url, 'https://www.icloud.com/shortcuts/00000000000000000000000000000004');
+});
+
+test('un message ordinaire ne touche pas à la liste de raccourcis', () => {
+  assert.equal(L.normalizePayload({ title: 'T', body: 'B' }).shortcuts, null);
+  assert.equal(L.normalizePayload('pas du JSON').shortcuts, null);
+  assert.equal(L.normalizePayload({ shortcuts: 'non' }).shortcuts, null);
+  assert.equal(L.normalizePayload({ shortcuts: [] }).shortcuts.length, 0);
+});
+
+test('une liste dont aucun lien n’est valable n’efface pas la liste enregistrée', () => {
+  assert.equal(L.normalizePayload({ shortcuts: [{ name: 'Piège', url: 'javascript:alert(1)' }, null] }).shortcuts, null);
+  const kept = L.normalizePayload({
+    shortcuts: [{ name: 'Piège', url: 'javascript:alert(1)' }, { name: 'Bon', url: 'https://www.icloud.com/shortcuts/00000000000000000000000000000001' }],
+  });
+  assert.equal(kept.shortcuts.length, 1);
+});
+
+test('seuls les liens de partage iCloud de Raccourcis passent', () => {
+  const id = '1a2b3c4d5e6f708192a3b4c5d6e7f809';
+  const canonical = 'https://www.icloud.com/shortcuts/' + id;
+  assert.equal(L.shortcutLink(canonical), canonical);
+  assert.equal(L.shortcutLink('https://icloud.com/shortcuts/' + id + '/'), canonical);
+  assert.equal(L.shortcutLink('https://www.icloud.com/shortcuts/' + id + '?x=1#y'), canonical);
+  for (const bad of [
+    'http://www.icloud.com/shortcuts/' + id,
+    'https://www.icloud.com.evil.example/shortcuts/' + id,
+    'https://evil.example/shortcuts/' + id,
+    'https://u@www.icloud.com/shortcuts/' + id,
+    'https://www.icloud.com:8443/shortcuts/' + id,
+    'https://www.icloud.com/photos/' + id,
+    'https://www.icloud.com/shortcuts/abc',
+    'https://www.icloud.com/shortcuts/' + id + '/plus',
+    'javascript:alert(1)',
+    'shortcuts://run-shortcut?name=Totem',
+    42,
+    null,
+  ]) {
+    assert.equal(L.shortcutLink(bad), null, String(bad));
+  }
+});
+
+test('une liste de raccourcis douteuse est filtrée et bornée', () => {
+  const good = { name: '  Totem Arrivée ', url: 'https://www.icloud.com/shortcuts/00000000000000000000000000000001' };
+  const list = L.normalizeShortcuts([
+    good,
+    { name: '', url: good.url },
+    { name: 'Piège', url: 'javascript:alert(1)' },
+    { name: 'Ailleurs', url: 'https://example.com/shortcuts/00000000000000000000000000000001' },
+    null,
+    'texte',
+  ]);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].name, 'Totem Arrivée');
+  assert.equal(list[0].description, '');
+  assert.equal(L.normalizeShortcuts(Array.from({ length: 30 }, () => good)).length, 12);
+  assert.equal(L.normalizeShortcuts([{ name: 'x'.repeat(500), url: good.url, description: 'y'.repeat(500) }])[0].name.length, 80);
+});
+
 test('réglages Supabase : trois valeurs ou aucune, https, jamais la clé secrète', () => {
   assert.deepEqual(L.validateSupabase({}).config, null);
   assert.equal(L.validateSupabase({}).error, null);
