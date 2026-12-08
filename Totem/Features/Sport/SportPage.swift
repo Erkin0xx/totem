@@ -1,19 +1,399 @@
 import SwiftUI
 
-/// Page réservée pour la V2 (F1 et rugby).
+/// Page Sport : prochain événement en grand, puis F1 et rugby côte à côte.
 struct SportPage: View {
+    @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
 
     var body: some View {
-        PageScaffold(title: "Sport") {
-            Card {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Bientôt")
-                        .font(TotemFont.sectionTitle)
+        let sport = services.sport
+        TimelineView(.everyMinute) { context in
+            let now = context.date
+            let format = SportFormat(time: services.environment.time)
+            PageScaffold(title: "Sport", mode: sport.mode) {
+                VStack(alignment: .leading, spacing: theme.space.section) {
+                    SportHeadlineCard(headline: SportAgenda.headline(now: now, calendar: sport.data.calendar,
+                                                                     games: sport.data.rugbyGames),
+                                      now: now, format: format)
+                    HStack(alignment: .top, spacing: theme.space.column) {
+                        ScrollView(.vertical) {
+                            F1Column(sport: sport, now: now, format: format)
+                                .padding(.bottom, 8)
+                        }
+                        .scrollIndicators(.hidden)
+                        ScrollView(.vertical) {
+                            RugbyColumn(sport: sport, now: now, format: format)
+                                .padding(.bottom, 8)
+                        }
+                        .scrollIndicators(.hidden)
+                    }
+                }
+            }
+        }
+        .onAppear { Task { await services.sport.wake() } }
+    }
+}
+
+// MARK: Prochain événement
+
+private struct SportHeadlineCard: View {
+    @Environment(\.theme) private var theme
+    let headline: SportHeadline?
+    let now: Date
+    let format: SportFormat
+
+    var body: some View {
+        Card(padding: 22) {
+            HStack(alignment: .center, spacing: 24) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        if isLive { LiveDot() }
+                        CardLabel(label)
+                    }
+                    Text(title)
+                        .font(.system(size: 30, weight: .bold))
+                        .tracking(-0.5)
                         .foregroundStyle(theme.colors.text)
-                    Text("F1 et rugby arriveront dans une prochaine version.")
-                        .font(TotemFont.body)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text(subtitle)
+                        .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(theme.colors.textMuted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 12)
+                trailing
+            }
+            .frame(minHeight: 96)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var isLive: Bool {
+        switch headline {
+        case .rugbyLive, .f1Live: true
+        default: false
+        }
+    }
+
+    private var label: String {
+        switch headline {
+        case .rugbyLive: "Rugby · en direct"
+        case .f1Live(_, let session): "Formule 1 · \(session.kind.label.lowercased()) en cours"
+        case .upcoming(.f1(_, let session)): "Prochain : F1 · \(session.kind.label.lowercased())"
+        case .upcoming(.rugby(let game)): "Prochain match · \(game.league.displayName)"
+        case nil: "Sport"
+        }
+    }
+
+    private var title: String {
+        switch headline {
+        case .rugbyLive(let game), .upcoming(.rugby(let game)): "\(game.home.displayName) – \(game.away.displayName)"
+        case .f1Live(let race, _), .upcoming(.f1(let race, _)): race.frenchName
+        case nil: "Rien de prévu"
+        }
+    }
+
+    private var subtitle: String {
+        switch headline {
+        case .rugbyLive(let game):
+            let status = game.status.phase == .live ? game.status.label : "Coup d'envoi \(format.format.clock(game.kickoff))"
+            return "\(status) · \(game.league.displayName)"
+        case .f1Live(let race, _):
+            return [race.circuit, race.locality].filter { !$0.isEmpty }.joined(separator: " · ")
+        case .upcoming(let event):
+            let when = format.when(event.start, now: now)
+            if case .f1(let race, _) = event { return "\(when) · \(race.locality)" }
+            return when
+        case nil:
+            return "Aucune séance ni aucun match connu pour l'instant."
+        }
+    }
+
+    @ViewBuilder
+    private var trailing: some View {
+        switch headline {
+        case .rugbyLive(let game):
+            Text(format.score(game))
+                .font(.system(size: 56, weight: .bold).monospacedDigit())
+                .foregroundStyle(theme.colors.text)
+        case .f1Live:
+            Text("En cours")
+                .font(.system(size: 34, weight: .bold))
+                .foregroundStyle(theme.colors.danger)
+        case .upcoming(let event):
+            Text(format.countdown(to: event.start, now: now))
+                .font(.system(size: 40, weight: .bold).monospacedDigit())
+                .foregroundStyle(theme.colors.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        case nil:
+            EmptyView()
+        }
+    }
+}
+
+// MARK: Formule 1
+
+private struct F1Column: View {
+    @Environment(\.theme) private var theme
+    let sport: any SportService
+    let now: Date
+    let format: SportFormat
+
+    var body: some View {
+        let data = sport.data
+        VStack(alignment: .leading, spacing: theme.space.grid) {
+            SectionTitle(title: "Formule 1") {
+                if case .stale(let message) = sport.f1Status { StatusNote(text: message) }
+            }
+            if let race = SportAgenda.nextRace(data.calendar, now: now) {
+                WeekendCard(race: race, now: now, format: format)
+            }
+            if let result = data.raceResult {
+                SportListCard(title: "Course · \(F1Names.grandPrix(result.raceName))") {
+                    ForEach(result.entries.prefix(10), id: \.position) { entry in
+                        RankRow(position: entry.positionText, name: entry.driver.familyName,
+                                detail: F1Names.team(entry.team), value: entry.time ?? entry.status)
+                    }
+                }
+            }
+            if let qualifying = data.qualifying {
+                SportListCard(title: "Qualifications · \(F1Names.grandPrix(qualifying.raceName))") {
+                    ForEach(qualifying.entries.prefix(6), id: \.position) { entry in
+                        RankRow(position: String(entry.position), name: entry.driver.familyName,
+                                detail: F1Names.team(entry.team), value: entry.best ?? "")
+                    }
+                }
+            }
+            if let drivers = data.drivers {
+                SportListCard(title: "Pilotes · \(drivers.season)") {
+                    ForEach(drivers.entries.prefix(10), id: \.position) { entry in
+                        RankRow(position: String(entry.position), name: entry.driver.familyName,
+                                detail: F1Names.team(entry.team), value: "\(format.points(entry.points)) pts")
+                    }
+                }
+            }
+            if let constructors = data.constructors {
+                SportListCard(title: "Constructeurs · \(constructors.season)") {
+                    ForEach(constructors.entries.prefix(10), id: \.position) { entry in
+                        RankRow(position: String(entry.position), name: F1Names.team(entry.name), detail: nil,
+                                value: "\(format.points(entry.points)) pts")
+                    }
+                }
+            }
+            if let calendar = data.calendar {
+                let upcoming = calendar.races.filter { ($0.race?.end ?? .distantPast) > now }
+                if !upcoming.isEmpty {
+                    SportListCard(title: "Calendrier \(calendar.season)") {
+                        ForEach(upcoming) { race in
+                            RankRow(position: String(race.round), name: race.frenchName,
+                                    detail: race.isSprintWeekend ? "Sprint" : nil,
+                                    value: format.format.dayMonth(race.raceStart))
+                        }
+                    }
+                }
+            }
+            if data.calendar == nil {
+                Card {
+                    switch sport.f1Status {
+                    case .failed(let message): ErrorNote(message: "F1 indisponible. \(message)")
+                    default: Skeleton(height: 120)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Séances du prochain Grand Prix, à l'heure de Paris.
+private struct WeekendCard: View {
+    @Environment(\.theme) private var theme
+    let race: F1Race
+    let now: Date
+    let format: SportFormat
+
+    var body: some View {
+        Card(padding: 18) {
+            VStack(alignment: .leading, spacing: 8) {
+                CardLabel("Manche \(race.round) · \(race.frenchName)")
+                ForEach(race.sessions, id: \.kind) { session in
+                    let done = session.end <= now
+                    let live = SportAgenda.isOngoing(session, now: now)
+                    HStack(spacing: 10) {
+                        Text(session.kind.label)
+                            .font(session.kind == .race ? TotemFont.tileName : .system(size: 17))
+                            .foregroundStyle(done ? theme.colors.textMuted : theme.colors.text)
+                        if live { LiveDot() }
+                        Spacer(minLength: 8)
+                        Text(format.when(session.start, now: now, hasTime: session.hasTime))
+                            .font(.system(size: 17).monospacedDigit())
+                            .foregroundStyle(done ? theme.colors.textMuted : theme.colors.text)
+                    }
+                    .frame(minHeight: 28)
+                }
+            }
+        }
+    }
+}
+
+// MARK: Rugby
+
+private struct RugbyColumn: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
+    let sport: any SportService
+    let now: Date
+    let format: SportFormat
+
+    var body: some View {
+        let data = sport.data
+        VStack(alignment: .leading, spacing: theme.space.grid) {
+            SectionTitle(title: "Rugby") {
+                switch sport.rugbyStatus {
+                case .stale(let message), .failed(let message): StatusNote(text: message)
+                default: EmptyView()
+                }
+            }
+            if !sport.isRugbyConfigured {
+                Card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Clé API-Sports à saisir")
+                            .font(TotemFont.tileName)
+                            .foregroundStyle(theme.colors.text)
+                        Text("Matchs du Stade toulousain et de l'UBB : clé gratuite à saisir dans Réglages, Sport.")
+                            .font(TotemFont.body)
+                            .foregroundStyle(theme.colors.textMuted)
+                    }
+                }
+            } else {
+                let upcoming = SportAgenda.upcomingGames(data.rugbyGames, now: now, limit: 4)
+                if !upcoming.isEmpty {
+                    SportListCard(title: "Prochains matchs") {
+                        ForEach(upcoming) { game in
+                            GameRow(game: game, now: now, format: format)
+                        }
+                    }
+                }
+                let results = SportAgenda.recentResults(data.rugbyGames, limit: 4)
+                if !results.isEmpty {
+                    SportListCard(title: "Derniers résultats") {
+                        ForEach(results) { game in
+                            GameRow(game: game, now: now, format: format)
+                        }
+                    }
+                }
+                if let table = data.table {
+                    Top14Card(table: table)
+                }
+                if data.rugbyGames.isEmpty && data.table == nil {
+                    Card {
+                        switch sport.rugbyStatus {
+                        case .failed(let message): ErrorNote(message: message)
+                        case .loaded: Text("Aucun match connu pour l'instant.")
+                            .font(TotemFont.body).foregroundStyle(theme.colors.textMuted)
+                        default: Skeleton(height: 120)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct GameRow: View {
+    @Environment(\.theme) private var theme
+    let game: RugbyGame
+    let now: Date
+    let format: SportFormat
+
+    var body: some View {
+        let live = SportAgenda.isLive(game, now: now)
+        HStack(spacing: 12) {
+            Group {
+                if let outcome = format.outcome(game) {
+                    OutcomeBadge(outcome: outcome)
+                } else if live {
+                    LiveDot()
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(game.home.shortName) – \(game.away.shortName)")
+                    .font(TotemFont.tileName)
+                    .foregroundStyle(theme.colors.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(detail(live: live))
+                    .font(TotemFont.status)
+                    .foregroundStyle(theme.colors.textMuted)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if game.status.phase == .finished || live {
+                Text(format.score(game))
+                    .font(.system(size: 20, weight: .bold).monospacedDigit())
+                    .foregroundStyle(theme.colors.text)
+            } else if game.status.phase == .postponed || game.status.phase == .cancelled {
+                Text(game.status.label)
+                    .font(TotemFont.bodyBold)
+                    .foregroundStyle(theme.colors.warning)
+            }
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func detail(live: Bool) -> String {
+        let competition = game.league.displayName
+        if live { return "\(game.status.phase == .live ? game.status.label : "Coup d'envoi passé") · \(competition)" }
+        if game.status.phase == .finished { return "\(format.format.relativeDay(game.kickoff, now: now, short: true)) · \(competition)" }
+        return "\(format.when(game.kickoff, now: now)) · \(competition)"
+    }
+}
+
+private struct Top14Card: View {
+    @Environment(\.theme) private var theme
+    let table: RugbyTable
+
+    var body: some View {
+        Card(padding: 18) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    CardLabel("Top 14")
+                    Spacer()
+                    Text("J").frame(width: 30, alignment: .trailing)
+                    Text("Diff.").frame(width: 52, alignment: .trailing)
+                    Text("Pts").frame(width: 40, alignment: .trailing)
+                }
+                .font(TotemFont.captionBold)
+                .foregroundStyle(theme.colors.textMuted)
+                ForEach(table.rows, id: \.team.id) { row in
+                    let followed = RugbyFollow.teamIds.contains(row.team.id)
+                    HStack(spacing: 8) {
+                        Text("\(row.position)")
+                            .frame(width: 26, alignment: .trailing)
+                            .foregroundStyle(theme.colors.textMuted)
+                        Text(row.team.shortName)
+                            .fontWeight(followed ? .bold : .regular)
+                            .foregroundStyle(followed ? theme.colors.accent : theme.colors.text)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text("\(row.played)").frame(width: 30, alignment: .trailing)
+                            .foregroundStyle(theme.colors.textMuted)
+                        Text(row.difference > 0 ? "+\(row.difference)" : "\(row.difference)")
+                            .frame(width: 52, alignment: .trailing)
+                            .foregroundStyle(theme.colors.textMuted)
+                        Text("\(row.points)").frame(width: 40, alignment: .trailing)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(theme.colors.text)
+                    }
+                    .font(.system(size: 17).monospacedDigit())
+                    .frame(minHeight: 30)
+                    .accessibilityElement(children: .combine)
                 }
             }
         }

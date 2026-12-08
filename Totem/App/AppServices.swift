@@ -22,6 +22,7 @@ final class AppServices {
     private(set) var localNotifications: any LocalNotificationService
     private(set) var device: any DeviceService
     private(set) var signing: any SigningService
+    private(set) var sport: any SportService
 
     @ObservationIgnored private(set) var house: HouseController!
     @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
@@ -54,6 +55,7 @@ final class AppServices {
         localNotifications = NotificationServicesFactory.makeLocal(mode: mode(.notifications), environment: environment, settings: settings)
         device = DeviceServiceFactory.make(mode: mode(.device), environment: environment, settings: settings)
         signing = SigningServiceFactory.make(mode: mode(.signing), environment: environment, settings: settings)
+        sport = SportServiceFactory.make(mode: mode(.sport), environment: environment, settings: settings)
 
         house = HouseController(services: self)
         kitchenTimers = KitchenTimerCenter(services: self)
@@ -78,6 +80,7 @@ final class AppServices {
         case .notifications: NotificationServicesFactory.isLiveAvailable
         case .device: DeviceServiceFactory.isLiveAvailable
         case .signing: SigningServiceFactory.isLiveAvailable
+        case .sport: SportServiceFactory.isLiveAvailable
         }
     }
 
@@ -149,6 +152,10 @@ final class AppServices {
             if isStarted { device.start() }
         case .signing:
             signing = SigningServiceFactory.make(mode: mode, environment: environment, settings: settings)
+        case .sport:
+            sport.stop()
+            sport = SportServiceFactory.make(mode: mode, environment: environment, settings: settings)
+            if isStarted { startSport() }
         }
     }
 
@@ -174,6 +181,7 @@ final class AppServices {
         await calendar.start()
         await contacts.refresh()
         energy.start()
+        startSport()
         await startSupabase()
         kitchenTimers.start()
         let automations = AutomationEngine(services: self)
@@ -195,6 +203,10 @@ final class AppServices {
         await weather.refresh(force: false)
         await calendar.refresh()
         // Les services Supabase relisent eux-mêmes leurs tables au retour au premier plan.
+    }
+
+    private func startSport() {
+        sport.start { [weak self] in self?.sportAttention ?? .none }
     }
 
     private func startSupabase() async {

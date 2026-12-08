@@ -152,6 +152,7 @@ struct ServiceStatusView: View {
         case .notifications: services.notifier
         case .device: services.device
         case .signing: services.signing
+        case .sport: services.sport
         }
         var detail = service.health.message
         if !AppServices.isLiveAvailable(domain) {
