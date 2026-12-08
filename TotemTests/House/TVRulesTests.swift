@@ -25,10 +25,10 @@ struct TVRulesTests {
         #expect(TVRules.content(TVInputs(isGoodNight: true, isGuest: true, screen: .fireplace, liveGames: [liveGame])) == .black)
     }
 
-    @Test func emptyHouseIsBlackUnlessGuestsAreThere() {
-        #expect(TVRules.content(TVInputs(isAbsent: true)) == .black)
+    @Test func blackoutVeilIsBlackUnlessGuestsAreThere() {
+        #expect(TVRules.content(TVInputs(isBlackout: true)) == .black)
         #expect(TVRules.content(TVInputs(isBlackout: true, liveGames: [liveGame])) == .black)
-        #expect(TVRules.content(TVInputs(isGuest: true, isAbsent: true)) == .ambient(isGuest: true))
+        #expect(TVRules.content(TVInputs(isGuest: true, isBlackout: true)) == .ambient(isGuest: true))
     }
 
     @Test func fireplaceTakesTheWholeScreen() {
@@ -66,10 +66,6 @@ struct TVRulesTests {
             #expect(TVRules.content(TVInputs(screen: screen)) == .ambient(isGuest: false))
         }
         #expect(TVRules.content(TVInputs(isGuest: true, screen: .guest)) == .ambient(isGuest: true))
-    }
-
-    @MainActor @Test func tvNeverAsksForMoreThanThirtyFramesPerSecond() {
-        #expect(FireAnimation.frameInterval >= TVRules.minimumFrameInterval)
     }
 
     @Test func settingsDecodeTolerantly() throws {
@@ -111,6 +107,22 @@ struct TVContentServicesTests {
         case .liveMatch, .fireplace: true
         case .disabled, .black, .cooking: false
         }
+    }
+
+    @Test func absenceAloneKeepsTheTVOnOnceTheVeilIsLifted() {
+        let services = makeServices()
+        services.router.isBlackout = false
+        #expect(services.tvContent(at: clock.now) != .black)
+        services.router.isBlackout = true
+        #expect(services.tvContent(at: clock.now) == .black)
+    }
+
+    @Test func iPadFireplaceFreezesOnlyWhileTheTVShowsIt() {
+        let display = ExternalDisplayController()
+        display.hasWindow = true
+        display.isShowingFireplace = true
+        display.hasWindow = false
+        #expect(!display.isShowingFireplace)
     }
 
     @Test func settingOffReleasesTheTV() {

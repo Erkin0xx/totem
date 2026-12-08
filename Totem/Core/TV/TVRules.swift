@@ -22,7 +22,7 @@ struct CookingStep: Equatable, Sendable {
 enum TVContent: Equatable, Sendable {
     /// Réglage coupé : Totem laisse l'écran externe à iOS.
     case disabled
-    /// Bonne nuit, maison vide : rien n'éclaire le salon.
+    /// Bonne nuit, voile noir d'absence : rien n'éclaire le salon.
     case black
     case fireplace
     case cooking(CookingStep)
@@ -47,7 +47,8 @@ struct TVInputs: Equatable, Sendable {
     var isEnabled = true
     var isGoodNight = false
     var isGuest = false
-    var isAbsent = false
+    /// Voile noir d'absence encore baissé. La seule présence ne suffit pas : quelqu'un peut être là
+    /// et avoir levé le voile d'un toucher.
     var isBlackout = false
     var screen: Screen?
     var cookingStep: CookingStep?
@@ -56,14 +57,11 @@ struct TVInputs: Equatable, Sendable {
 }
 
 enum TVRules {
-    /// L'iPad 6 dessine aussi son propre écran : la télé ne demande jamais plus de 30 images par seconde.
-    static let minimumFrameInterval = 1.0 / 30
-
     static func content(_ inputs: TVInputs) -> TVContent {
         guard inputs.isEnabled else { return .disabled }
         if inputs.isGoodNight { return .black }
-        // En mode Invité, des gens sont là même si la présence dit la maison vide.
-        if !inputs.isGuest, inputs.isAbsent || inputs.isBlackout { return .black }
+        // Le voile est dessiné sous l'écran Invité : en mode Invité, la télé reste allumée.
+        if !inputs.isGuest, inputs.isBlackout { return .black }
         switch inputs.screen {
         case .fireplace:
             return .fireplace
