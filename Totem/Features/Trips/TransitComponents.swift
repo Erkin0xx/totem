@@ -85,12 +85,13 @@ struct TransitGroupRow: View {
                     .foregroundStyle(theme.colors.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                if !compact {
+                if !compact, !secondLine.isEmpty {
+                    // Deux lignes plutôt qu'une coupée : les minutes ne se réduisent pas.
                     Text(secondLine)
                         .font(TotemFont.caption)
                         .foregroundStyle(theme.colors.textMuted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 8)
@@ -115,17 +116,19 @@ struct TransitGroupRow: View {
         .accessibilityLabel(spoken)
     }
 
-    /// « Puis 7 min, 11 min · temps réel ».
+    /// « puis 7 min, 11 min », suivi de « théorique » ou « en partie théorique » ; le temps réel est l'état normal
+    /// et ne s'annonce pas (spécification, principe 5), VoiceOver le dit toujours.
     private var secondLine: String {
         var parts: [String] = []
         let following = followingText
         if !following.isEmpty { parts.append(following) }
         switch group.realTimeKind {
-        case .realTime: parts.append("temps réel")
+        case .realTime: break
         case .theoretical: parts.append("théorique")
         case .mixed: parts.append("en partie théorique")
         }
-        return parts.joined(separator: " · ")
+        // Coupure possible seulement après une virgule ou un point médian, jamais dans « 9 min ».
+        return parts.map { $0.replacingOccurrences(of: " min", with: "\u{00A0}min") }.joined(separator: "\u{00A0}· ")
     }
 
     /// Carte d'accueil : passages suivants, et « théorique » si aucun n'est en temps réel.

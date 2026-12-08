@@ -169,18 +169,19 @@ enum KitchenFormat {
         FrenchFormat.paris.trackTime(remaining.rounded(.up))
     }
 
-    /// « 1 personne », « 4 personnes ». Le pluriel français commence à 2.
+    /// « 1 personne », « 4 personnes ». Le pluriel français commence à 2. Espace insécable : le nombre ne se
+    /// sépare jamais de son nom en fin de ligne.
     static func count(_ value: Int, _ singular: String, _ plural: String? = nil) -> String {
-        "\(value) \(abs(value) >= 2 ? (plural ?? singular + "s") : singular)"
+        "\(value)\u{00A0}\(abs(value) >= 2 ? (plural ?? singular + "s") : singular)"
     }
 
-    /// « 45 s », « 11 min », « 1 h », « 1 h 30 ».
+    /// « 45 s », « 11 min », « 1 h », « 1 h 30 », en espaces insécables : « 1 » et « h » ne se séparent pas.
     static func duration(_ seconds: TimeInterval) -> String {
         let total = Int(exactly: seconds.rounded()) ?? 0
-        if total < 60 { return "\(total) s" }
+        if total < 60 { return "\(total)\u{00A0}s" }
         let hours = total / 3600
         let minutes = (total % 3600) / 60
-        if hours == 0 { return "\(minutes) min" }
-        return minutes == 0 ? "\(hours) h" : "\(hours) h \(String(format: "%02d", minutes))"
+        if hours == 0 { return "\(minutes)\u{00A0}min" }
+        return minutes == 0 ? "\(hours)\u{00A0}h" : "\(hours)\u{00A0}h\u{00A0}\(String(format: "%02d", minutes))"
     }
 }

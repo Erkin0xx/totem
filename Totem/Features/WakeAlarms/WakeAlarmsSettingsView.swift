@@ -6,6 +6,7 @@ struct WakeAlarmsSettingsView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     @State private var newTime = Date()
+    @State private var hasSuggestedTime = false
 
     private var settings: WakeAlarmSettings { services.settings.value.wakeAlarms }
     private var time: TimeContext { services.environment.time }
@@ -78,6 +79,11 @@ struct WakeAlarmsSettingsView: View {
                 Text("Aussi dans le menu lune de la barre de navigation. Le lien iCloud du raccourci se colle dans Réglages, Raccourcis iPhone.")
             }
         }
+        .onAppear {
+            guard !hasSuggestedTime else { return }
+            hasSuggestedTime = true
+            suggestNewTime()
+        }
     }
 
     private func canAdd(_ alarms: [WallClock]) -> Bool {
@@ -86,6 +92,12 @@ struct WakeAlarmsSettingsView: View {
 
     private func add() {
         services.settings.value.wakeAlarms.add(time.wallClock(of: newTime))
+        suggestNewTime()
+    }
+
+    private func suggestNewTime() {
+        let suggested = WakeAlarmRules.suggestedNewAlarm(existing: settings.alarms)
+        newTime = time.date(on: services.environment.clock.now, at: suggested)
     }
 
     private func usualBinding(_ weekday: Weekday) -> Binding<WallClock?> {

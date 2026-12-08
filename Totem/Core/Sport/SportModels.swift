@@ -423,7 +423,7 @@ enum SportAttention: Equatable, Sendable {
         switch page ?? .home {
         case .home: return .home
         case .sport: return .sportPage
-        default: return .none
+        case .plan, .music, .recipes, .weather, .trips, .life: return .none
         }
     }
 }

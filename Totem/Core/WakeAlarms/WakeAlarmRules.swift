@@ -117,6 +117,19 @@ enum WakeAlarmRules {
         (0...23).contains(time.hour) && (0...59).contains(time.minute)
     }
 
+    /// Heure proposée pour une nouvelle alarme : 7:00, ou le premier quart d'heure libre après, plutôt que l'heure
+    /// à laquelle Erki ouvre les Réglages (souvent le soir).
+    static func suggestedNewAlarm(existing: [WallClock]) -> WallClock {
+        let taken = Set(existing)
+        let start = WallClock(hour: 7, minute: 0)
+        for step in 0..<(17 * 4) {
+            let minutes = start.minutesSinceMidnight + step * 15
+            let candidate = WallClock(hour: minutes / 60, minute: minutes % 60)
+            if !taken.contains(candidate) { return candidate }
+        }
+        return start
+    }
+
     static func normalized(_ alarms: [WallClock]) -> [WallClock] {
         Array(Set(alarms.filter(isValid))).sorted { $0.minutesSinceMidnight < $1.minutesSinceMidnight }
             .prefix(maxAlarms).map { $0 }

@@ -24,8 +24,14 @@ struct RecipeCalories: Equatable, Sendable {
 
     /// « 520 kcal par portion · 2 080 kcal au total ».
     var text: String {
-        "\(NutritionFormat.kcal(perServing)) par portion · \(NutritionFormat.kcal(total)) au total"
+        "\(perServingText) · \(totalText)"
     }
+
+    /// « 520 kcal par portion », pour une colonne étroite où les deux moitiés vont chacune sur sa ligne.
+    var perServingText: String { "\(NutritionFormat.kcal(perServing)) par portion" }
+
+    /// « 2 080 kcal au total ».
+    var totalText: String { "\(NutritionFormat.kcal(total)) au total" }
 }
 
 extension Recipe {
