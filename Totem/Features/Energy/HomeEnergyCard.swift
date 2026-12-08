@@ -16,7 +16,7 @@ struct HomeEnergyCard: View {
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        CardSymbol("bolt.fill", label: title(energy.summary, now: now, format: format))
+                        CardSymbol("bolt.fill", label: title(energy.summary, now: now, format: format), isHeader: false)
                         Spacer(minLength: 8)
                         DemoBadgeIfNeeded(mode: energy.mode)
                     }

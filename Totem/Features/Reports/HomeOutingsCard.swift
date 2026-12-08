@@ -22,7 +22,7 @@ struct HomeOutingsCard: View {
                         Card(padding: 16) {
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack(spacing: 8) {
-                                    CardSymbol("ticket.fill", label: "Sorties ce week-end")
+                                    CardSymbol("ticket.fill", label: "Sorties ce week-end", isHeader: false)
                                     Spacer(minLength: 8)
                                     DemoBadgeIfNeeded(mode: service.mode)
                                 }

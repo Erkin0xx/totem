@@ -38,7 +38,7 @@ private struct HomeSportCardBody: View {
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        CardSymbol("sportscourt.fill", label: title)
+                        CardSymbol("sportscourt.fill", label: title, isHeader: false)
                         if case .live = content {
                             // Blanc et non rouge : un match en direct n'a rien de grave, et le rouge `danger`
                             // reste aux pannes et perturbations (deux couleurs sémantiques par écran au plus).

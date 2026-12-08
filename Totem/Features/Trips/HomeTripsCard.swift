@@ -35,7 +35,7 @@ struct HomeTripsCard: View {
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        CardSymbol("tram.fill", label: "Métro, arrêt \(stop.stop.name)")
+                        CardSymbol("tram.fill", label: "Métro, arrêt \(stop.stop.name)", isHeader: false)
                         Spacer(minLength: 8)
                         DemoBadgeIfNeeded(mode: transit.mode)
                     }
