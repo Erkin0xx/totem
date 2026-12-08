@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// Mode Invité : écran dédié qui masque agenda, messages et énergie, sortie par code à 4 chiffres.
 /// Sans code réglé, le mode refuse de s'ouvrir : n'importe quel invité pourrait en sortir.
@@ -20,6 +20,8 @@ final class GuestModeHandler: HouseModeHandler {
         let environment = services.environment
         exitGuard = (environment.store.load(GuestExitGuard.self, key: Self.exitGuardKey) ?? GuestExitGuard())
             .capped(at: environment.clock.now)
+        // Lu tout de suite, à la construction des services : la réouverture attend le démarrage, les pages non.
+        services.router.isRestoringGuest = Self.wasActive(in: environment.store)
     }
 
     /// Vrai si le mode Invité était ouvert quand l'app s'est arrêtée.
@@ -30,6 +32,7 @@ final class GuestModeHandler: HouseModeHandler {
     /// À appeler une fois au démarrage, après l'enregistrement des modes : rouvre le mode Invité
     /// s'il était ouvert, pour qu'un redémarrage de l'app ne serve pas de sortie.
     static func restoreIfNeeded(_ services: AppServices) async {
+        defer { services.router.isRestoringGuest = false }
         guard wasActive(in: services.environment.store) else { return }
         do {
             try await services.modes.activate(.guest)
@@ -60,7 +63,14 @@ final class GuestModeHandler: HouseModeHandler {
     }
 
     var requiresCode: Bool {
-        services.environment.secrets.string(for: .guestExitCode)?.nonEmptyTrimmed != nil
+        GuestRules.validExitCode(services.environment.secrets.string(for: .guestExitCode)) != nil
+    }
+
+    /// Présente l'écran Invité sans animation : une transition laisserait voir les pages d'Erki derrière.
+    static func presentWithoutAnimation(_ services: AppServices, _ change: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
     }
 
     func activate() async throws {
@@ -68,7 +78,7 @@ final class GuestModeHandler: HouseModeHandler {
             Log.app.notice("Mode Invité refusé : aucun code de sortie")
             throw GuestModeError.noExitCode
         }
-        services.router.present(.guest)
+        Self.presentWithoutAnimation(services) { services.router.present(.guest) }
         persist(true, key: Self.activeKey)
         Log.app.info("Mode Invité ouvert")
     }
@@ -80,7 +90,7 @@ final class GuestModeHandler: HouseModeHandler {
 
     /// Vérifie le code ; juste, quitte le mode.
     func attemptExit(code: String) async -> GuestExitGuard.Outcome {
-        let expected = services.environment.secrets.string(for: .guestExitCode)?.nonEmptyTrimmed
+        let expected = GuestRules.validExitCode(services.environment.secrets.string(for: .guestExitCode))
         let outcome = exitGuard.attempt(code, expected: expected, at: services.environment.clock.now)
         persist(exitGuard, key: Self.exitGuardKey)
         switch outcome {

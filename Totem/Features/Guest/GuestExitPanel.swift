@@ -38,11 +38,7 @@ struct GuestExitPanel: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 if let handler, handler.requiresCode {
-                    VStack(spacing: theme.space.grid) {
-                        dots
-                        status(handler)
-                    }
-                    keypad(handler)
+                    codeEntry(handler)
                 } else {
                     HStack(spacing: theme.space.grid) {
                         Button("Annuler", action: close)
@@ -76,32 +72,39 @@ struct GuestExitPanel: View {
         .accessibilityLabel("\(code.count) chiffres saisis sur \(GuestRules.exitCodeLength)")
     }
 
+    /// Pendant l'attente après trop d'erreurs, les touches sont grisées et le décompte se met à jour chaque
+    /// seconde ; hors attente, rien ne se redessine tout seul.
     @ViewBuilder
-    private func status(_ handler: GuestModeHandler) -> some View {
-        let lockedFor = handler.exitGuard.lockRemaining(at: services.environment.clock.now)
-        Group {
-            if lockedFor > 0 {
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    let remaining = Int(handler.exitGuard.lockRemaining(at: services.environment.clock.now).rounded(.up))
-                    Text(remaining > 0 ? "Trop d'essais. Réessaie dans \(remaining) s." : "Tu peux réessayer.")
-                        .monospacedDigit()
-                }
-            } else {
-                Text(message ?? "Code à 4 chiffres")
-            }
+    private func codeEntry(_ handler: GuestModeHandler) -> some View {
+        if handler.exitGuard.lockRemaining(at: services.environment.clock.now) > 0 {
+            TimelineView(.periodic(from: .now, by: 1)) { _ in codeEntryContent(handler) }
+        } else {
+            codeEntryContent(handler)
         }
-        .font(TotemFont.body)
-        .foregroundStyle(message != nil || lockedFor > 0 ? theme.colors.warning : theme.colors.textMuted)
-        .frame(height: 22)
     }
 
-    private func keypad(_ handler: GuestModeHandler) -> some View {
+    private func codeEntryContent(_ handler: GuestModeHandler) -> some View {
+        let remaining = Int(handler.exitGuard.lockRemaining(at: services.environment.clock.now).rounded(.up))
+        let isLocked = remaining > 0
+        return VStack(spacing: theme.space.section) {
+            VStack(spacing: theme.space.grid) {
+                dots
+                Text(isLocked ? "Trop d'essais. Réessaie dans \(remaining) s." : (message ?? "Code à 4 chiffres"))
+                    .font(TotemFont.body.monospacedDigit())
+                    .foregroundStyle(isLocked || message != nil ? theme.colors.warning : theme.colors.textMuted)
+                    .frame(height: 22)
+            }
+            keypad(isLocked: isLocked, handler: handler)
+        }
+    }
+
+    private func keypad(isLocked: Bool, handler: GuestModeHandler) -> some View {
         let rows = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]]
         return Grid(horizontalSpacing: 24, verticalSpacing: theme.space.grid) {
             ForEach(rows, id: \.self) { row in
                 GridRow {
                     ForEach(row, id: \.self) { digit in
-                        digitKey(digit, handler: handler)
+                        digitKey(digit, isLocked: isLocked, handler: handler)
                     }
                 }
             }
@@ -112,7 +115,7 @@ struct GuestExitPanel: View {
                     .frame(width: Self.keySide, height: Self.keySide)
                     .contentShape(Rectangle())
                     .buttonStyle(.plain)
-                digitKey("0", handler: handler)
+                digitKey("0", isLocked: isLocked, handler: handler)
                 Button {
                     if !code.isEmpty { code.removeLast() }
                 } label: {
@@ -123,15 +126,16 @@ struct GuestExitPanel: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(isLocked)
                 .accessibilityLabel("Effacer le dernier chiffre")
             }
         }
     }
 
-    private func digitKey(_ digit: String, handler: GuestModeHandler) -> some View {
+    private func digitKey(_ digit: String, isLocked: Bool, handler: GuestModeHandler) -> some View {
         Button(digit) { type(digit, handler: handler) }
             .buttonStyle(KeypadKeyStyle(side: Self.keySide))
-            .disabled(isChecking)
+            .disabled(isChecking || isLocked)
     }
 
     private func type(_ digit: String, handler: GuestModeHandler) {

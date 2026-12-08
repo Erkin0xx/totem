@@ -18,6 +18,7 @@ struct GuestWifiFields: View {
     @State private var password = ""
     @State private var feedback: String?
     @State private var showsQR = false
+    @State private var isLoaded = false
 
     var body: some View {
         Section {
@@ -56,7 +57,10 @@ struct GuestWifiFields: View {
         }
     }
 
+    /// Une seule fois : une ligne qui réapparaît au défilement ne doit pas écraser une saisie en cours.
     private func load() {
+        guard !isLoaded else { return }
+        isLoaded = true
         ssid = services.settings.value.screens.guestWifiSSID
         password = services.environment.secrets.string(for: .guestWifiPassword) ?? ""
     }

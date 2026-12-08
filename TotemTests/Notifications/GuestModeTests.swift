@@ -24,6 +24,65 @@ struct GuestModeTests {
         #expect(GuestRules.activation(exitCode: "1234") == .activate)
     }
 
+    @Test func aCodeThatIsNotFourDigitsCountsAsMissing() async {
+        #expect(GuestRules.activation(exitCode: "123") == .askForCode)
+        #expect(GuestRules.activation(exitCode: "12a4") == .askForCode)
+        #expect(GuestRules.validExitCode(" 1234 ") == "1234")
+        let services = makeServices(exitCode: "12")
+        await #expect(throws: GuestModeError.noExitCode) { try await services.house.activateMode(.guest) }
+        await GuestModeHandler.activateOrAskForCode(services)
+        #expect(services.router.screen == .settings)
+        #expect(services.router.requestedSettingsSection == .guestMode)
+    }
+
+    // MARK: Pages d'Erki cachées
+
+    @Test func pagesAreHiddenWheneverTheGuestModeIsOnOrComingBack() {
+        #expect(!GuestRules.hidesPages(screen: nil, isGuestActive: false, isRestoring: false))
+        #expect(!GuestRules.hidesPages(screen: .settings, isGuestActive: false, isRestoring: false))
+        #expect(GuestRules.hidesPages(screen: .guest, isGuestActive: false, isRestoring: false))
+        #expect(GuestRules.hidesPages(screen: .goodNight, isGuestActive: true, isRestoring: false))
+        #expect(GuestRules.hidesPages(screen: .settings, isGuestActive: true, isRestoring: false))
+        #expect(GuestRules.hidesPages(screen: nil, isGuestActive: false, isRestoring: true))
+    }
+
+    @Test func pagesStayHiddenFromTheFirstFrameOfARestart() async throws {
+        let store = InMemoryLocalStore()
+        let first = makeServices(store: store)
+        #expect(!first.router.isRestoringGuest)
+        try await first.house.activateMode(.guest)
+        let restarted = makeServices(store: store)
+        #expect(restarted.router.isRestoringGuest)
+        await GuestModeHandler.restoreIfNeeded(restarted)
+        #expect(!restarted.router.isRestoringGuest)
+        #expect(GuestRules.hidesPages(screen: restarted.router.screen, isGuestActive: restarted.modes.isActive(.guest),
+                                      isRestoring: restarted.router.isRestoringGuest))
+        withExtendedLifetime(first) {}
+    }
+
+    @Test func pagesComeBackWhenTheRestoreFails() async throws {
+        let store = InMemoryLocalStore()
+        let first = makeServices(store: store)
+        try await first.house.activateMode(.guest)
+        let restarted = makeServices(exitCode: "", store: store)
+        #expect(restarted.router.isRestoringGuest)
+        await GuestModeHandler.restoreIfNeeded(restarted)
+        #expect(!restarted.router.isRestoringGuest)
+        #expect(!GuestRules.hidesPages(screen: restarted.router.screen, isGuestActive: restarted.modes.isActive(.guest),
+                                       isRestoring: restarted.router.isRestoringGuest))
+        withExtendedLifetime(first) {}
+    }
+
+    @Test func goodNightHandsBackToTheGuestScreenWithoutShowingThePages() async throws {
+        let services = makeServices()
+        try await services.house.activateMode(.guest)
+        try await services.house.activateMode(.goodNight)
+        #expect(GuestRules.hidesPages(screen: services.router.screen, isGuestActive: services.modes.isActive(.guest),
+                                      isRestoring: false))
+        try await services.house.deactivateMode(.goodNight)
+        #expect(services.router.screen == .guest)
+    }
+
     // MARK: Activation depuis l'interface
 
     @Test func activatingWithoutACodeOpensTheGuestModeSettings() async {

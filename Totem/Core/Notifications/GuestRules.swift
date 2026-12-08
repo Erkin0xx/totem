@@ -12,10 +12,20 @@ enum GuestRules {
     /// Ce que fait une demande d'activation venue de l'interface (Réglages, menu lune) : sans code de sortie,
     /// on envoie Erki le saisir plutôt que d'échouer en silence.
     static func activation(exitCode: String?) -> GuestActivation {
-        guard let exitCode = exitCode?.trimmingCharacters(in: .whitespacesAndNewlines), !exitCode.isEmpty else {
-            return .askForCode
-        }
-        return .activate
+        validExitCode(exitCode) == nil ? .askForCode : .activate
+    }
+
+    /// Code de sortie utilisable : quatre chiffres, espaces autour ignorés. Tout autre code compte comme absent.
+    static func validExitCode(_ code: String?) -> String? {
+        guard let code = code?.trimmingCharacters(in: .whitespacesAndNewlines), isValidExitCode(code) else { return nil }
+        return code
+    }
+
+    /// Les pages d'Erki (accueil, agenda, messages) sont cachées dès que le mode Invité est actif, rouvert ou
+    /// affiché : elles ne doivent jamais apparaître entre deux écrans (Réglages ou Bonne nuit puis Invité),
+    /// ni pendant les premières images d'une relance.
+    static func hidesPages(screen: Screen?, isGuestActive: Bool, isRestoring: Bool) -> Bool {
+        screen == .guest || isGuestActive || isRestoring
     }
 
     /// Scènes proposées aux invités : celles choisies dans les Réglages, dans leur ordre ; sans

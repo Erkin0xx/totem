@@ -129,7 +129,6 @@ private struct GuestWifiPanel: View {
                 .foregroundStyle(theme.colors.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .textSelection(.enabled)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)

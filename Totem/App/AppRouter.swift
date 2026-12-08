@@ -94,6 +94,10 @@ final class AppRouter {
         return true
     }
 
+    /// Vrai du lancement à la réouverture du mode Invité resté actif : les pages d'Erki restent cachées
+    /// pendant les premières images, avant que l'écran Invité ne soit présenté.
+    var isRestoringGuest = false
+
     /// Section à montrer à la prochaine ouverture des Réglages, lue une seule fois par `SettingsView`.
     private(set) var requestedSettingsSection: SettingsSection?
 
