@@ -68,10 +68,10 @@ struct PageChrome: View {
                 }
             } label: {
                 Image(systemName: "moon.fill")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(theme.colors.textMuted)
-                    .frame(width: 44, height: 44)
-                    .glass(Circle(), role: .control)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(theme.colors.text)
+                    .frame(width: 52, height: 52)
+                    .glass(Circle())
                     .frame(minWidth: theme.space.minTouch, minHeight: theme.space.minTouch)
                     .contentShape(Rectangle())
             }
