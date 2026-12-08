@@ -76,4 +76,46 @@ struct HomeReturnRulesTests {
     @Test func settingsOverRecipesStillGoHome() {
         #expect(!HomeReturnRules.isExempt(HomeReturnState(page: .recipes, screen: .settings)))
     }
+
+    // MARK: Feuilles et QR ouverts par-dessus
+
+    @Test func overlayOnAPageClosesWhenAnyScreenCoversIt() {
+        #expect(!HomeReturnRules.closesOverlay(origin: nil, screen: nil, isBlackout: false))
+        for screen: Screen in [.settings, .goodNight, .guest, .energy, .shopping, .fireplace, .wakeAlarms, .cooking(UUID())] {
+            #expect(HomeReturnRules.closesOverlay(origin: nil, screen: screen, isBlackout: false))
+        }
+    }
+
+    @Test func qrOpenedFromSettingsClosesWhenGoodNightOrGuestReplacesThem() {
+        // Depuis les Réglages, l'écran ne repasse jamais par nil : Bonne nuit ou Invité le remplacent directement.
+        #expect(!HomeReturnRules.closesOverlay(origin: .settings, screen: .settings, isBlackout: false))
+        #expect(HomeReturnRules.closesOverlay(origin: .settings, screen: .goodNight, isBlackout: false))
+        #expect(HomeReturnRules.closesOverlay(origin: .settings, screen: .guest, isBlackout: false))
+        #expect(HomeReturnRules.closesOverlay(origin: .settings, screen: .fireplace, isBlackout: false))
+        #expect(HomeReturnRules.closesOverlay(origin: .settings, screen: nil, isBlackout: false))
+    }
+
+    @Test func overlayClosesWhenTheAbsenceVeilComesOn() {
+        #expect(HomeReturnRules.closesOverlay(origin: nil, screen: nil, isBlackout: true))
+        #expect(HomeReturnRules.closesOverlay(origin: .settings, screen: .settings, isBlackout: true))
+    }
+
+    @Test func cookingStepsAreDistinctScreens() {
+        let recipe = UUID()
+        #expect(!HomeReturnRules.closesOverlay(origin: .cooking(recipe), screen: .cooking(recipe), isBlackout: false))
+        #expect(HomeReturnRules.closesOverlay(origin: .cooking(recipe), screen: .cooking(UUID()), isBlackout: false))
+    }
+
+    @MainActor
+    @Test func guestReplacingSettingsNeverLeavesSettingsBehind() {
+        // Réglages ouverts, QR par-dessus, puis Invité activé à distance : les Réglages sont remplacés, et la fin
+        // d'Invité rend la page, jamais les Réglages d'Erki.
+        let router = AppRouter(now: iso("2026-12-07T21:00:00+01:00"))
+        #expect(router.present(.settings))
+        #expect(router.present(.guest))
+        #expect(HomeReturnRules.closesOverlay(origin: .settings, screen: router.screen, isBlackout: router.isBlackout))
+        #expect(!router.present(.settings))
+        router.dismiss(.guest)
+        #expect(router.screen == nil)
+    }
 }

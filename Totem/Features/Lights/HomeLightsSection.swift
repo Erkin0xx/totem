@@ -129,7 +129,7 @@ struct HomeLightsSection: View {
                 Button(sceneLabel(scene, showRooms: showRooms)) { activate(scene) }
             }
         }
-        .onHomeReturn { showsAllScenes = false }
+        .onHomeReturnOrCover { showsAllScenes = false }
     }
 
     private func activate(_ scene: HueScene) {

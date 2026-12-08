@@ -72,37 +72,43 @@ final class HomeReturnMonitor {
 }
 
 extension View {
-    /// Ferme une feuille ou une bulle ouverte depuis une page lors du retour automatique à l'accueil :
-    /// elle resterait sinon affichée par-dessus l'accueil.
+    /// Lors du retour automatique à l'accueil seulement. Les feuilles et bulles prennent `onHomeReturnOrCover` ;
+    /// celui-ci reste pour un état de page qui doit survivre à un écran ouvert par-dessus (mode placement du Plan).
     func onHomeReturn(perform action: @escaping () -> Void) -> some View {
         modifier(HomeReturnObserver(action: action))
     }
 }
 
 extension View {
-    /// Comme `onHomeReturn`, et aussi quand un écran dédié s'ouvre par-dessus (Invité ou Bonne nuit déclenchés à
-    /// distance) ou quand le voile d'absence s'allume. Pour les feuilles et fenêtres qui montrent des données
-    /// privées (messages, agenda, cartes repliées, QR) : elles ne doivent pas rester sous Invité ni réapparaître
-    /// à son départ, et une feuille ouverte empêcherait l'écran dédié de se présenter.
+    /// Comme `onHomeReturn`, et aussi dès que l'écran affiché n'est plus celui où la vue a été ouverte (Invité ou
+    /// Bonne nuit déclenchés à distance par-dessus une page ou les Réglages, écran ouvert à la main par-dessus une
+    /// page) ou quand le voile d'absence s'allume. Pour toutes les feuilles, bulles, confirmations et QR : une
+    /// présentation restée ouverte empêcherait l'écran dédié de se présenter, et celles qui montrent des données
+    /// privées réapparaîtraient au départ d'Invité.
     func onHomeReturnOrCover(perform action: @escaping () -> Void) -> some View {
         modifier(HomeReturnObserver(action: action, includesCover: true))
     }
 }
 
+extension EnvironmentValues {
+    /// Écran dédié qui contient la vue, nil sur les pages. Posé par l'hôte des écrans (`RootView`).
+    @Entry var hostScreen: Screen?
+}
+
 private struct HomeReturnObserver: ViewModifier {
     @Environment(AppServices.self) private var services
+    @Environment(\.hostScreen) private var hostScreen
     let action: () -> Void
     var includesCover = false
 
     func body(content: Content) -> some View {
         let router = services.router
+        let closes = includesCover
+            && HomeReturnRules.closesOverlay(origin: hostScreen, screen: router.screen, isBlackout: router.isBlackout)
         content
             .onChange(of: router.homeReturns) { action() }
-            .onChange(of: includesCover && router.screen != nil) { _, covered in
-                if covered { action() }
-            }
-            .onChange(of: includesCover && router.isBlackout) { _, blackout in
-                if blackout { action() }
+            .onChange(of: closes) { _, closes in
+                if closes { action() }
             }
     }
 }

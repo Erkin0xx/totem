@@ -101,6 +101,7 @@ struct PushSettingsView: View {
         } message: {
             Text("L'iPhone appairé ne recevra plus rien : il faudra rescanner le QR code, réactiver les notifications dans la PWA et recoller le texte d'appairage.")
         }
+        .onHomeReturnOrCover { isConfirmingRegeneration = false }
     }
 
     // MARK: PWA

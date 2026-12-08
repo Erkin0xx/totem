@@ -25,7 +25,7 @@ struct LifeAdminCards: View {
         .onChange(of: services.router.screen) { _, screen in
             if screen != nil { editing = nil }
         }
-        .onHomeReturn { editing = nil }
+        .onHomeReturnOrCover { editing = nil }
     }
 
     private var columns: [GridItem] {

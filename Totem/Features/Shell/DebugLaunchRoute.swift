@@ -2,7 +2,8 @@ import SwiftUI
 
 extension View {
     /// En Debug, ouvre une page ou un écran passé en argument de lancement, pour les captures du simulateur :
-    /// `-TotemPage weather`, `-TotemScreen settings` (ou `energy`, `shopping`, `goodNight`, `guest`, `wakeAlarms`),
+    /// `-TotemPage weather`, `-TotemScreen settings` (ou `energy`, `shopping`, `goodNight`, `guest`, `wakeAlarms`,
+    /// `fireplace`, `cooking` sur la recette la plus récente),
     /// `-TotemSettingsSection style`, `-TotemPlanPlacing YES`. Sans effet en Release.
     /// Voir aussi `DebugLaunch`.
     /// L'heure murale se change avec `-TotemTimeZone` (voir `ServiceEnvironment.live()`).
@@ -66,6 +67,15 @@ enum DebugLaunch {
         #endif
     }
 
+    /// `-TotemSettingsWifiQR YES` : Réglages, Wi-Fi invités ouvre le QR en grand, si un réseau est réglé.
+    static var opensSettingsWifiQR: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "TotemSettingsWifiQR")
+        #else
+        false
+        #endif
+    }
+
     static var opensFoldedSheet: Bool {
         #if DEBUG
         UserDefaults.standard.bool(forKey: "TotemFoldedSheet")
@@ -121,6 +131,11 @@ private struct DebugLaunchRoute: ViewModifier {
                services.settings.value.wakeAlarms.isEmpty {
                 services.settings.value.wakeAlarms = .demo
             }
+            // `-TotemGuestWifiSSID Maison-Invites` : réseau des invités de démo, posé seulement s'il n'y en a pas.
+            if let ssid = defaults.string(forKey: "TotemGuestWifiSSID"), !ssid.isEmpty,
+               services.settings.value.screens.guestWifiSSID.isEmpty {
+                services.settings.value.screens.guestWifiSSID = ssid
+            }
             if let page = defaults.string(forKey: "TotemPage").flatMap(Page.init(rawValue:)) {
                 services.router.page = page
             }
@@ -129,6 +144,13 @@ private struct DebugLaunchRoute: ViewModifier {
             case "energy": services.router.present(.energy)
             case "shopping": services.router.present(.shopping)
             case "wakeAlarms": services.router.present(.wakeAlarms)
+            case "fireplace": services.router.present(.fireplace)
+            case "cooking":
+                // Les recettes de démo arrivent au démarrage du service : quelques secondes au plus.
+                for _ in 0..<20 where services.supabase.recipes.recipes.isEmpty {
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
+                if let recipe = services.supabase.recipes.recipes.first { services.router.present(.cooking(recipe.id)) }
             case "goodNight": try? await services.house.activateMode(.goodNight)
             // Avec `-TotemGuestCode 1234` : sans code, ouvre les Réglages sur la section Mode invité.
             case "guest": await GuestModeHandler.activateOrAskForCode(services)

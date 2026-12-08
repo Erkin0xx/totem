@@ -34,4 +34,34 @@ enum HomeReturnRules {
         guard afterMinutes > 0, !isExempt(state), returnedFor != activityCount else { return false }
         return now.timeIntervalSince(lastActivity) >= TimeInterval(afterMinutes) * 60
     }
+
+    /// Une feuille, une bulle ou un QR ouvert sur l'écran `origin` (nil : sur une page) se ferme dès que l'écran
+    /// affiché n'est plus celui-là, ou quand le voile d'absence s'allume. Comparer à l'écran d'origine, et pas
+    /// seulement au passage de « aucun écran » à « un écran », couvre les Réglages : Bonne nuit ou Invité les
+    /// remplacent sans que l'écran passe jamais par nil.
+    static func closesOverlay(origin: Screen?, screen: Screen?, isBlackout: Bool) -> Bool {
+        isBlackout || screen != origin
+    }
+}
+
+/// Passage d'un écran dédié à un autre (`RootView`). Les Réglages présentent eux-mêmes des QR en plein écran et des
+/// confirmations : si Bonne nuit ou Invité les remplacent d'un coup, SwiftUI retire la vue des Réglages sans fermer
+/// ce qu'elle présente, et le QR reste par-dessus tout, Bonne nuit ou Invité jamais affiché. L'écran qui présente
+/// d'autres vues est donc d'abord fermé, avec tout ce qu'il présente, puis le suivant est présenté à la fin de la
+/// fermeture. Les autres passages (Bonne nuit vers Invité, sans image intermédiaire) restent directs.
+enum ScreenSwap {
+    /// Écran à présenter tout de suite ; nil le temps de fermer l'écran affiché.
+    static func next(presented: Screen?, requested: Screen?) -> Screen? {
+        guard let presented, let requested, presented != requested, hostsPresentations(presented) else {
+            return requested
+        }
+        return nil
+    }
+
+    static func hostsPresentations(_ screen: Screen) -> Bool {
+        switch screen {
+        case .settings: true
+        case .goodNight, .guest, .cooking, .energy, .shopping, .fireplace, .wakeAlarms: false
+        }
+    }
 }

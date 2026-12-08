@@ -141,7 +141,7 @@ struct KitchenTimersCard: View {
                 .environment(services)
                 .environment(\.theme, theme)
         }
-        .onHomeReturn { isEditingPresets = false }
+        .onHomeReturnOrCover { isEditingPresets = false }
     }
 }
 
