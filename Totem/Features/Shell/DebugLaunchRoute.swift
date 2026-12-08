@@ -38,6 +38,15 @@ enum DebugLaunch {
         #endif
     }
 
+    /// `-TotemShortcutQR mot` : Réglages, Raccourcis iPhone s'ouvre sur le QR de ce raccourci en grand, s'il a un lien.
+    static var shortcutQR: String? {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "TotemShortcutQR")
+        #else
+        nil
+        #endif
+    }
+
     static var opensFoldedSheet: Bool {
         #if DEBUG
         UserDefaults.standard.bool(forKey: "TotemFoldedSheet")
@@ -75,6 +84,13 @@ private struct DebugLaunchRoute: ViewModifier {
     func body(content: Content) -> some View {
         content.task {
             let defaults = UserDefaults.standard
+            // `-TotemDemoShortcuts YES` : liens factices (identifiants en zéros) pour les captures, jamais de vrais liens.
+            if defaults.bool(forKey: "TotemDemoShortcuts") {
+                for (index, shortcut) in ShortcutCatalog.all.enumerated() where index < 5 {
+                    let id = String(repeating: "0", count: 31) + String(index + 1)
+                    services.settings.value.shortcuts.setLink("https://www.icloud.com/shortcuts/\(id)", for: shortcut.id)
+                }
+            }
             if let page = defaults.string(forKey: "TotemPage").flatMap(Page.init(rawValue:)) {
                 services.router.page = page
             }
