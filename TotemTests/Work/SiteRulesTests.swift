@@ -110,13 +110,19 @@ struct SiteRulesTests {
         #expect(!record.isDown)
     }
 
-    @Test func localOutageNeedsAllSitesFailingOnTheNetwork() {
+    @Test func referenceDecidesWhetherNetworkFailuresCount() {
         let timeout = SiteProbeResult(failure: .timeout)
-        let unreachable = SiteProbeResult(failure: .unreachable)
-        #expect(SiteRules.isLikelyLocalOutage([timeout, unreachable]))
-        #expect(!SiteRules.isLikelyLocalOutage([timeout]))
-        #expect(!SiteRules.isLikelyLocalOutage([timeout, SiteProbeResult(statusCode: 500, failure: .http(500))]))
-        #expect(!SiteRules.isLikelyLocalOutage([timeout, SiteProbeResult(statusCode: 200)]))
+        let error500 = SiteProbeResult(statusCode: 500, failure: .http(500))
+        #expect(SiteRules.needsReference([timeout]))
+        #expect(!SiteRules.needsReference([error500, SiteProbeResult(statusCode: 200)]))
+        #expect(!SiteRules.needsReference([SiteProbeResult(failure: .deviceOffline)]))
+        // Référence injoignable aussi : la maison n'a plus internet, l'échec ne compte pas.
+        #expect(SiteRules.counted(timeout, referenceUp: false).failure == .deviceOffline)
+        // Référence joignable : l'échec compte, même seul.
+        #expect(SiteRules.counted(timeout, referenceUp: true).failure == .timeout)
+        // Une erreur HTTP vient toujours du site.
+        #expect(SiteRules.counted(error500, referenceUp: false).failure == .http(500))
+        #expect(SiteRules.counted(timeout, referenceUp: nil).failure == .timeout)
     }
 
     @Test func certificateExpiryIsKeptFromEachCheck() {
@@ -148,40 +154,6 @@ struct SiteRulesTests {
         #expect(SiteRules.domainAlert(&record, domain: "client.fr", now: at(60), time: time) == nil)
     }
 
-    // MARK: Lampe
-
-    private var lights: [Light] {
-        DemoHueService().lights
-    }
-
-    @Test func lampTurnsRedOnlyWhenAllowed() {
-        #expect(SiteRules.lampAction(anyDown: true, memory: nil, alertLightId: "demo-buffet", chargerId: "demo-prise-chargeur",
-                                     lights: lights, isAbsent: false) == .turnRed("demo-buffet"))
-        #expect(SiteRules.lampAction(anyDown: true, memory: nil, alertLightId: "demo-prise-chargeur",
-                                     chargerId: "demo-prise-chargeur", lights: lights, isAbsent: false) == .none)
-        #expect(SiteRules.lampAction(anyDown: true, memory: nil, alertLightId: "demo-buffet", chargerId: nil,
-                                     lights: lights, isAbsent: true) == .none)
-        #expect(SiteRules.lampAction(anyDown: true, memory: nil, alertLightId: nil, chargerId: nil,
-                                     lights: lights, isAbsent: false) == .none)
-        #expect(SiteRules.lampAction(anyDown: true, memory: nil, alertLightId: "inconnue", chargerId: nil,
-                                     lights: lights, isAbsent: false) == .none)
-        let memory = LightSnapshot(takenAt: now, states: [LightState(lightId: "demo-buffet", isOn: true, brightness: 55)])
-        #expect(SiteRules.lampAction(anyDown: true, memory: memory, alertLightId: "demo-buffet", chargerId: nil,
-                                     lights: lights, isAbsent: false) == .none)
-    }
-
-    @Test func lampRestoredOnlyIfStillOn() {
-        let memory = LightSnapshot(takenAt: now, states: [LightState(lightId: "demo-buffet", isOn: true, brightness: 55)])
-        var current = lights
-        #expect(SiteRules.lampAction(anyDown: false, memory: memory, alertLightId: "demo-buffet", chargerId: nil,
-                                     lights: current, isAbsent: false) == .restore(memory))
-        if let index = current.firstIndex(where: { $0.id == "demo-buffet" }) { current[index].isOn = false }
-        #expect(SiteRules.lampAction(anyDown: false, memory: memory, alertLightId: "demo-buffet", chargerId: nil,
-                                     lights: current, isAbsent: false) == .forget)
-        #expect(SiteRules.lampAction(anyDown: false, memory: nil, alertLightId: "demo-buffet", chargerId: nil,
-                                     lights: current, isAbsent: false) == .none)
-    }
-
     // MARK: Messages
 
     @Test func downAndRecoveredMessages() {
@@ -189,7 +161,7 @@ struct SiteRulesTests {
         #expect(down.title == "Site tombé : client.fr")
         #expect(down.body == "Erreur 503 depuis 9:40. Deux vérifications de suite ont échoué.")
         #expect(down.priority == .high)
-        #expect(down.tag == "site-client.fr")
+        #expect(down.tag == "site-\(testSite.id.uuidString)")
         #expect(down.click == testSite.url)
         let back = SiteRules.message(for: .recovered(site: testSite, downSince: now), format: format, now: at(25))
         #expect(back.title == "Site rétabli : client.fr")

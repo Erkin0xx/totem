@@ -14,7 +14,6 @@ struct LifeWorkCards: View {
         var calendarMode: ServiceMode
         var authorization: CalendarAuthorization
         var partnerCalendarId: String?
-        var periods: [LeavePeriodKind]
     }
 
     var body: some View {
@@ -36,8 +35,7 @@ struct LifeWorkCards: View {
             version: version,
             calendarMode: services.calendar.mode,
             authorization: services.calendar.authorization,
-            partnerCalendarId: settings.calendar.partnerCalendarId,
-            periods: LeaveKind.allCases.map { settings.work.allowance($0).period }
+            partnerCalendarId: settings.calendar.partnerCalendarId
         )
     }
 
@@ -46,7 +44,7 @@ struct LifeWorkCards: View {
         let time = services.environment.time
         let now = services.environment.clock.now
         let settings = services.settings.value
-        let window = WorkOverviewRules.window(now: now, settings: settings.work, time: time)
+        let window = WorkOverviewRules.window(now: now, time: time)
         let readable = calendar.authorization == .fullAccess
         let events = readable ? await calendar.events(in: window) : []
         var holidays: [Holiday] = []
@@ -64,7 +62,7 @@ struct LifeWorkCards: View {
     }
 }
 
-// MARK: Congés
+// MARK: Compteurs
 
 private struct LeaveBalanceCard: View {
     @Environment(AppServices.self) private var services
@@ -72,76 +70,67 @@ private struct LeaveBalanceCard: View {
     let overview: WorkOverview?
 
     var body: some View {
+        let time = services.environment.time
+        let now = services.environment.clock.now
         Card {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    CardLabel("Congés")
+                    CardLabel("Jours")
                     Spacer()
+                    Text(LeaveRules.yearText(LeaveRules.trackedYear(now: now, time: time), time: time))
+                        .font(TotemFont.caption)
+                        .foregroundStyle(theme.colors.textMuted)
                     DemoBadgeIfNeeded(mode: services.calendar.mode)
                 }
                 if let overview {
                     if !overview.calendarReadable {
-                        Text("Agenda non relié : les RTT et CP posés ne se voient pas.")
+                        Text("Agenda non relié : les statuts posés ne se voient pas.")
                             .font(TotemFont.caption)
                             .foregroundStyle(theme.colors.warning)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    ForEach(LeaveKind.allCases) { kind in
-                        if kind != LeaveKind.allCases.first { Divider().overlay(theme.colors.border) }
-                        row(kind, overview: overview)
+                    ForEach(DayStatusKind.allCases, id: \.self) { kind in
+                        if kind != DayStatusKind.allCases.first { Divider().overlay(theme.colors.border) }
+                        row(WorkOverviewRules.counter(kind, overview: overview, settings: services.settings.value.work,
+                                                      isDemo: services.calendar.mode == .demo, now: now, time: time))
                     }
                 } else {
-                    Skeleton(height: 70)
-                    Skeleton(height: 70)
+                    ForEach(0..<4, id: \.self) { _ in Skeleton(height: 44) }
                 }
             }
         }
     }
 
-    @ViewBuilder
-    private func row(_ kind: LeaveKind, overview: WorkOverview) -> some View {
-        let time = services.environment.time
-        let now = services.environment.clock.now
-        if let balance = WorkOverviewRules.balance(kind, overview: overview, settings: services.settings.value.work,
-                                                   isDemo: services.calendar.mode == .demo, now: now, time: time) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(kind.title)
-                        .font(TotemFont.tileName)
-                        .foregroundStyle(theme.colors.text)
-                    Spacer()
-                    Text(LeaveRules.periodText(balance, time: time))
-                        .font(TotemFont.caption)
-                        .foregroundStyle(theme.colors.textMuted)
-                }
-                let parts = LeaveRules.remainingParts(balance)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(parts.value)
-                        .font(TotemFont.pillValue)
-                        .foregroundStyle(balance.remaining < 0 ? theme.colors.danger : theme.colors.text)
-                    Text(parts.rest)
-                        .font(TotemFont.body)
-                        .foregroundStyle(theme.colors.textMuted)
-                }
-                ProgressCapsule(fraction: balance.total > 0 ? balance.remaining / balance.total : 0)
-                Text(LeaveRules.upcomingText(balance) ?? "Aucun posé à venir")
-                    .font(TotemFont.caption)
-                    .foregroundStyle(theme.colors.textMuted)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel([LeaveRules.summary(balance), LeaveRules.upcomingText(balance)]
-                .compactMap { $0 }.joined(separator: ", "))
-        } else {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(kind.title)
+    private func row(_ counter: StatusCounter) -> some View {
+        let parts = LeaveRules.valueParts(counter)
+        let isOver = (counter.remaining ?? 0) < 0 || (!counter.kind.isLeave && counter.total.map { counter.taken > $0 } == true)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(counter.kind.title)
                     .font(TotemFont.tileName)
                     .foregroundStyle(theme.colors.text)
-                Text("Droits à saisir dans Réglages, Travail.")
+                    .frame(width: 76, alignment: .leading)
+                Text(parts.value)
+                    .font(TotemFont.pillValue)
+                    .monospacedDigit()
+                    .foregroundStyle(isOver ? theme.colors.danger : theme.colors.text)
+                Text(parts.rest)
                     .font(TotemFont.caption)
                     .foregroundStyle(theme.colors.textMuted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
             }
-            .frame(minHeight: theme.space.minTouch, alignment: .leading)
+            if let total = counter.total, total > 0 {
+                let used = counter.kind.isLeave ? (counter.remaining ?? 0) : counter.taken
+                ProgressCapsule(fraction: min(1, max(0, used / total)))
+            }
+            Text(LeaveRules.upcomingText(counter))
+                .font(TotemFont.caption)
+                .foregroundStyle(theme.colors.textMuted)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(LeaveRules.summary(counter)), \(LeaveRules.upcomingText(counter))")
     }
 }
 
@@ -168,12 +157,13 @@ private struct BridgesCard: View {
                     DemoBadgeIfNeeded(mode: services.calendar.mode)
                 }
                 if let overview {
-                    let rtt = WorkOverviewRules.balance(.rtt, overview: overview, settings: services.settings.value.work,
-                                                        isDemo: services.calendar.mode == .demo, now: now, time: time)
-                    let bridges = WorkOverviewRules.bridges(overview: overview, rtt: rtt, now: now, time: time)
+                    let budgets = WorkOverviewRules.budgets(overview: overview, settings: services.settings.value.work,
+                                                            isDemo: services.calendar.mode == .demo, now: now, time: time)
+                    let bridges = WorkOverviewRules.bridges(overview: overview, settings: services.settings.value.work,
+                                                            isDemo: services.calendar.mode == .demo, now: now, time: time)
                     if bridges.isEmpty {
-                        Text(rtt.map { $0.freeToPlan < 1 } == true
-                             ? "Plus de RTT à poser sur la période."
+                        Text(!budgets.isEmpty && budgets.allSatisfy { $0.days < 1 }
+                             ? "Plus de RTT à poser cette année ni la suivante."
                              : "Aucun pont rentable dans les 12 prochains mois.")
                             .font(TotemFont.body)
                             .foregroundStyle(theme.colors.textMuted)
@@ -300,7 +290,7 @@ private struct SitesStatusCard: View {
                         .accessibilityLabel("Vérifier les sites maintenant")
                     }
                 }
-                .frame(height: 28)
+                .frame(minHeight: theme.space.minTouch)
                 if sites.statuses.isEmpty {
                     Text("Ajouter des sites dans Réglages, Travail.")
                         .font(TotemFont.body)

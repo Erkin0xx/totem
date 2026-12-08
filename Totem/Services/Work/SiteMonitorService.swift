@@ -4,11 +4,8 @@ import Foundation
 /// Réel et Démo) est pris en compte sans redémarrer la surveillance.
 @MainActor
 protocol SiteMonitorHost: AnyObject {
-    var hue: any HueService { get }
     var notifier: any NotifierService { get }
-    var settings: SettingsStore { get }
     var isGoodNight: Bool { get }
-    var isAbsent: Bool { get }
 }
 
 @MainActor
@@ -19,11 +16,8 @@ final class ServicesSiteMonitorHost: SiteMonitorHost {
         self.services = services
     }
 
-    var hue: any HueService { services.hue }
     var notifier: any NotifierService { services.notifier }
-    var settings: SettingsStore { services.settings }
     var isGoodNight: Bool { services.modes.isActive(.goodNight) }
-    var isAbsent: Bool { services.supabase.presence.state == .absent }
 }
 
 /// État des sites : vérification HTTPS, certificats et domaines. Le service tourne seul tant que l'app
@@ -42,7 +36,7 @@ protocol SiteMonitorService: TotemService {
     func reconfigure()
 }
 
-/// Démo : des sites factices au voyant figé, sans réseau, sans alerte ni lampe.
+/// Démo : des sites factices au voyant figé, sans réseau ni alerte.
 @MainActor
 @Observable
 final class DemoSiteMonitorService: SiteMonitorService {

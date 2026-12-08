@@ -38,10 +38,10 @@ struct Bridge: Identifiable, Hashable, Sendable {
 /// Le congé l'emporte sur le travail. Les mots se comparent sans casse ni accents, mot à mot.
 enum PartnerAvailability {
     static let leaveWords: Set<String> = [
-        "conge", "conges", "cp", "rtt", "jtt", "vacances", "vacs", "repos", "off", "pont", "ferie", "libre", "recup",
+        "conge", "conges", "cp", "rtt", "vacances", "vacs", "repos", "off", "pont", "ferie", "libre", "recup",
     ]
     static let workWords: Set<String> = [
-        "travail", "teletravail", "boulot", "bureau", "taf", "garde", "astreinte", "permanence", "work",
+        "travail", "teletravail", "jtt", "boulot", "bureau", "taf", "garde", "astreinte", "permanence", "work",
     ]
 
     static func words(_ title: String) -> Set<String> {
@@ -66,12 +66,22 @@ struct BridgeInput: Sendable {
     var days: Int = BridgeRules.horizonDays
     /// Jours fériés, clé : minuit du jour.
     var holidays: [Date: String]
-    /// Jours déjà libres hors week-end et fériés : RTT, CP et JTT déjà posés.
+    /// Jours déjà libres hors week-end et fériés : RTT et CP déjà posés (JTT, le télétravail, est travaillé).
     var daysOff: Set<Date> = []
     /// Événements du calendrier de sa copine ; nil s'il n'est pas choisi.
     var partnerEvents: [CalendarEvent]?
-    /// Jours qu'on peut encore poser ; nil si le compteur n'est pas réglé.
-    var budget: Int?
+    /// RTT qu'on peut encore poser, par période de référence ; vide si le compteur n'est pas réglé.
+    var budgets: [BridgeBudget] = []
+}
+
+/// RTT disponibles sur une période : les jours d'un pont tombés dans cette période doivent y tenir.
+struct BridgeBudget: Hashable, Sendable {
+    var period: DateInterval
+    var days: Int
+
+    func allows(_ bridge: Bridge) -> Bool {
+        bridge.daysToTake.filter { $0 >= period.start && $0 < period.end }.count <= days
+    }
 }
 
 /// Ponts rentables sur les 12 prochains mois.
@@ -79,8 +89,8 @@ struct BridgeInput: Sendable {
 /// Le calendrier est découpé en périodes de repos (week-ends, fériés, congés déjà posés). Un candidat comble
 /// tous les jours ouvrés entre deux de ces périodes, éventuellement en enjambant les périodes intermédiaires
 /// (enchaînements : lundi, mercredi et vendredi d'une semaine à deux fériés). Il est retenu s'il coûte au plus
-/// 4 jours, si le repos obtenu contient un férié en semaine, et s'il rapporte au moins 2,5 jours de repos par
-/// jour posé. Parmi des candidats qui se chevauchent, on garde le plus rentable et, s'il est différent, le plus
+/// 4 jours, si le repos obtenu contient un férié en semaine, s'il rapporte au moins 2,5 jours de repos par
+/// jour posé et si ses jours tiennent dans les RTT disponibles de leur période de référence. Parmi des candidats qui se chevauchent, on garde le plus rentable et, s'il est différent, le plus
 /// long. Les ponts où sa copine est libre passent en tête, puis l'ordre chronologique.
 enum BridgeRules {
     static let horizonDays = 365
@@ -90,7 +100,7 @@ enum BridgeRules {
 
     static func bridges(_ input: BridgeInput, time: TimeContext) -> [Bridge] {
         let all = candidates(input, time: time).filter { bridge in
-            input.budget.map { bridge.cost <= $0 } ?? true
+            input.budgets.allSatisfy { $0.allows(bridge) }
         }
         var kept: [Bridge] = []
         for cluster in clusters(all) {

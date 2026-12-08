@@ -1,51 +1,57 @@
 import Foundation
 
-/// Un jour de congé décompté : 1 pour une journée, 0,5 pour une demi-journée.
+/// Un jour de statut décompté : 1 pour une journée, 0,5 pour une demi-journée de RTT ou de CP.
 struct LeaveDay: Hashable, Sendable {
     /// Minuit du jour à Paris.
     var day: Date
-    var kind: LeaveKind
+    var kind: DayStatusKind
     var amount: Double
 }
 
-/// Solde d'un compteur sur sa période de référence.
-struct LeaveBalance: Hashable, Sendable {
-    var kind: LeaveKind
-    var period: DateInterval
-    /// Droits plus report.
-    var total: Double
+/// Compteur d'un statut sur l'année civile suivie.
+struct StatusCounter: Hashable, Sendable {
+    var kind: DayStatusKind
+    var year: DateInterval
+    /// Droits plus report (RTT, CP) ou quota (JTT, Limoges) ; nil sans réglage.
+    var total: Double?
     /// Pris jusqu'à aujourd'hui inclus, hors agenda compris.
     var taken: Double
-    /// Posés dans l'agenda après aujourd'hui, sur la période.
+    /// Posés dans l'agenda après aujourd'hui, dans l'année.
     var upcoming: Double
 
     /// Restants : le total moins ce qui est déjà pris. Les jours posés à venir en font partie.
-    var remaining: Double { total - taken }
+    var remaining: Double? { total.map { $0 - taken } }
     /// Ce qu'il reste à poser.
-    var freeToPlan: Double { remaining - upcoming }
+    var freeToPlan: Double? { remaining.map { $0 - upcoming } }
 }
 
-/// Décompte des RTT et des CP à partir des statuts posés dans l'agenda.
+/// Compteurs des statuts du jour par année civile, à partir des événements de l'agenda.
 ///
-/// - Seuls les jours ouvrés comptent (lundi au vendredi, hors fériés) : un CP posé sur une semaine
-///   entière dans l'agenda décompte 5 jours, pas 7.
-/// - Journée : événement « toute la journée » au titre exact `RTT` ou `CP`.
-/// - Demi-journée : événement « toute la journée » titré `RTT matin`, `CP après-midi`, `1/2 RTT`,
-///   `demi CP`..., ou événement à heure fixe titré comme un congé. JTT et Limoges ne se décomptent pas.
-/// - Deux demi-journées le même jour font une journée, jamais plus.
-/// - Le calendrier de sa copine est ignoré.
+/// - Suivi à partir du 1er janvier 2027, remis à zéro chaque 1er janvier : un statut posé avant n'est jamais compté.
+/// - Seuls les jours ouvrés comptent (lundi au vendredi, hors fériés) : un CP posé sur une semaine entière
+///   décompte 5 jours, pas 7.
+/// - Journée : événement « toute la journée » au titre exact `RTT`, `CP`, `JTT` ou `Limoges`, sans tenir compte
+///   de la casse.
+/// - Demi-journée, RTT et CP seulement : événement titré `RTT matin`, `CP après-midi`, `1/2 RTT`, `demi CP`...,
+///   « toute la journée » ou à heure fixe. Un événement à heure fixe sans marqueur (une réunion « CP ») ne compte pas.
+/// - Deux demi-journées le même jour font une journée, jamais plus. Le calendrier de sa copine est ignoré.
 enum LeaveRules {
     static let halfDayMarkers = [
         "matin", "apres-midi", "apres midi", "aprem", "am", "pm", "1/2", "½", "demi", "demi-journee",
         "demi journee", "1/2 journee",
     ]
 
-    /// Type et durée d'un titre d'événement ; nil si ce n'est pas un congé décompté.
-    static func parse(title: String?) -> (kind: LeaveKind, isHalfDay: Bool)? {
+    /// Premier jour suivi : 1er janvier 2027 à Paris.
+    static func trackingStart(time: TimeContext) -> Date {
+        time.startOfDay(time.calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 12)) ?? .distantPast)
+    }
+
+    /// Statut et durée d'un titre d'événement ; nil si ce n'est pas un statut.
+    static func parse(title: String?) -> (kind: DayStatusKind, isHalfDay: Bool)? {
+        if let kind = DayStatusRules.kind(ofTitle: title) { return (kind, false) }
         guard let key = title?.matchKey, !key.isEmpty else { return nil }
-        for kind in LeaveKind.allCases {
+        for kind in DayStatusKind.allCases where kind.isLeave {
             let code = kind.title.matchKey
-            if key == code { return (kind, false) }
             for marker in halfDayMarkers where key == "\(code) \(marker)" || key == "\(marker) \(code)" {
                 return (kind, true)
             }
@@ -53,15 +59,18 @@ enum LeaveRules {
         return nil
     }
 
-    /// Période de référence qui contient `date`.
-    static func period(_ kind: LeavePeriodKind, containing date: Date, time: TimeContext) -> DateInterval {
-        let parts = time.calendar.dateComponents([.year, .month], from: date)
-        let year = parts.year ?? 2026
-        let firstYear = kind == .juneToMay && (parts.month ?? 1) < 6 ? year - 1 : year
-        let startMonth = kind == .juneToMay ? 6 : 1
-        let start = time.calendar.date(from: DateComponents(year: firstYear, month: startMonth, day: 1)) ?? date
-        let end = time.calendar.date(from: DateComponents(year: firstYear + 1, month: startMonth, day: 1)) ?? date
-        return DateInterval(start: time.startOfDay(start), end: time.startOfDay(end))
+    /// Année civile qui contient `date`.
+    static func year(containing date: Date, time: TimeContext) -> DateInterval {
+        let year = time.calendar.component(.year, from: date)
+        func start(_ value: Int) -> Date {
+            time.startOfDay(time.calendar.date(from: DateComponents(year: value, month: 1, day: 1, hour: 12)) ?? date)
+        }
+        return DateInterval(start: start(year), end: start(year + 1))
+    }
+
+    /// Année affichée par les compteurs : l'année en cours, ou 2027 tant que le suivi n'a pas commencé.
+    static func trackedYear(now: Date, time: TimeContext) -> DateInterval {
+        year(containing: max(now, trackingStart(time: time)), time: time)
     }
 
     /// Années civiles touchées par un intervalle, pour demander les jours fériés.
@@ -75,14 +84,17 @@ enum LeaveRules {
         !time.weekday(of: day).isWeekend && !holidays.contains(time.startOfDay(day))
     }
 
-    /// Jours de congé trouvés dans les événements, jours ouvrés seulement, plafonnés à 1 par jour et par type.
+    /// Jours de statut trouvés dans les événements, jours ouvrés et suivis seulement, plafonnés à 1 par jour et
+    /// par statut.
     static func leaveDays(from events: [CalendarEvent], in interval: DateInterval, holidays: Set<Date>,
                           time: TimeContext) -> [LeaveDay] {
+        let start = max(interval.start, trackingStart(time: time))
+        guard start < interval.end else { return [] }
         var amounts: [LeaveKey: Double] = [:]
         for event in events where !event.isPartner {
             guard let parsed = parse(title: event.title) else { continue }
             if event.isAllDay {
-                var day = time.startOfDay(max(event.start, interval.start))
+                var day = time.startOfDay(max(event.start, start))
                 let end = min(event.end, interval.end)
                 while day < end {
                     if isWorkingDay(day, holidays: holidays, time: time) {
@@ -90,9 +102,9 @@ enum LeaveRules {
                     }
                     day = time.startOfDay(day, offsetDays: 1)
                 }
-            } else {
+            } else if parsed.isHalfDay {
                 let day = time.startOfDay(event.start)
-                guard day >= interval.start, day < interval.end,
+                guard day >= start, day < interval.end,
                       isWorkingDay(day, holidays: holidays, time: time) else { continue }
                 amounts[LeaveKey(day: day, kind: parsed.kind), default: 0] += 0.5
             }
@@ -104,31 +116,32 @@ enum LeaveRules {
 
     private struct LeaveKey: Hashable {
         var day: Date
-        var kind: LeaveKind
+        var kind: DayStatusKind
     }
 
-    /// Solde d'un compteur. Aujourd'hui compte comme pris ; les jours après aujourd'hui sont « à venir ».
-    static func balance(_ kind: LeaveKind, allowance: LeaveAllowance, days: [LeaveDay], now: Date,
-                        time: TimeContext) -> LeaveBalance {
-        let period = period(allowance.period, containing: now, time: time)
+    /// Compteur d'un statut sur une année. Aujourd'hui compte comme pris ; les jours après aujourd'hui sont
+    /// « à venir ». `takenOutsideAgenda` ne vaut que pour RTT et CP.
+    static func counter(_ kind: DayStatusKind, year: DateInterval, total: Double?, takenOutsideAgenda: Double = 0,
+                        days: [LeaveDay], now: Date, time: TimeContext) -> StatusCounter {
         let tomorrow = time.startOfDay(now, offsetDays: 1)
-        var taken = allowance.takenOutsideAgenda
+        var taken = takenOutsideAgenda
         var upcoming = 0.0
-        for day in days where day.kind == kind && day.day >= period.start && day.day < period.end {
+        for day in days where day.kind == kind && day.day >= year.start && day.day < year.end {
             if day.day < tomorrow {
                 taken += day.amount
             } else {
                 upcoming += day.amount
             }
         }
-        return LeaveBalance(kind: kind, period: period, total: allowance.total, taken: taken, upcoming: upcoming)
+        return StatusCounter(kind: kind, year: year, total: total, taken: taken, upcoming: upcoming)
     }
 
     /// Démo : des droits plausibles quand rien n'est saisi.
-    static func demoAllowance(_ kind: LeaveKind) -> LeaveAllowance {
+    static func demoAllowance(_ kind: DayStatusKind) -> LeaveAllowance? {
         switch kind {
-        case .rtt: LeaveAllowance(entitlement: 20, carryOver: 0, takenOutsideAgenda: 5, period: .calendarYear)
-        case .cp: LeaveAllowance(entitlement: 25, carryOver: 2, takenOutsideAgenda: 9, period: .juneToMay)
+        case .rtt: LeaveAllowance(entitlement: 20)
+        case .cp: LeaveAllowance(entitlement: 25, carryOver: 3)
+        case .jtt, .limoges: nil
         }
     }
 
@@ -141,37 +154,39 @@ enum LeaveRules {
         return FrenchFormat.paris.decimal(rounded)
     }
 
-    /// « RTT : 14 sur 20 restants ».
-    static func summary(_ balance: LeaveBalance) -> String {
-        "\(balance.kind.title) : \(remainingText(balance))"
+    /// « RTT : 14 sur 20 restants », « JTT : 12 pris sur 40 ».
+    static func summary(_ counter: StatusCounter) -> String {
+        let parts = valueParts(counter)
+        return "\(counter.kind.title) : \(parts.value) \(parts.rest)"
     }
 
-    /// « 14 sur 20 restants », « 1 sur 20 restant », « 2 de dépassement ».
-    static func remainingText(_ balance: LeaveBalance) -> String {
-        let parts = remainingParts(balance)
-        return "\(parts.value) \(parts.rest)"
-    }
-
-    /// Le nombre en grand, le reste à côté : (« 14 », « sur 20 restants »).
-    static func remainingParts(_ balance: LeaveBalance) -> (value: String, rest: String) {
-        let remaining = balance.remaining
-        if remaining < 0 {
-            return (amountText(-remaining), "de dépassement sur \(amountText(balance.total))")
+    /// Le nombre en grand, le reste à côté : (« 14 », « sur 20 restants »), (« 12 », « pris sur 40 »), (« 3 », « pris »).
+    static func valueParts(_ counter: StatusCounter) -> (value: String, rest: String) {
+        guard let total = counter.total else { return (amountText(counter.taken), "pris") }
+        guard counter.kind.isLeave, let remaining = counter.remaining else {
+            return (amountText(counter.taken), "pris sur \(amountText(total))")
         }
-        return (amountText(remaining), "sur \(amountText(balance.total)) \(plural(remaining, "restant", "restants"))")
+        if remaining < 0 {
+            return (amountText(-remaining), "de dépassement sur \(amountText(total))")
+        }
+        return (amountText(remaining), "sur \(amountText(total)) \(plural(remaining, "restant", "restants"))")
     }
 
-    /// « dont 3 posés à venir », nil s'il n'y en a pas.
-    static func upcomingText(_ balance: LeaveBalance) -> String? {
-        guard balance.upcoming > 0 else { return nil }
-        return "dont \(amountText(balance.upcoming)) \(plural(balance.upcoming, "posé", "posés")) à venir"
+    /// « dont 3 posés à venir » pour un congé avec droits, « 3 à venir » sinon ; « Aucun à venir » à défaut.
+    static func upcomingText(_ counter: StatusCounter) -> String {
+        guard counter.upcoming > 0 else {
+            return counter.kind.isLeave && counter.total != nil ? "Aucun posé à venir" : "Aucun à venir"
+        }
+        let amount = amountText(counter.upcoming)
+        if counter.kind.isLeave, counter.total != nil {
+            return "dont \(amount) \(plural(counter.upcoming, "posé", "posés")) à venir"
+        }
+        return "\(amount) à venir"
     }
 
-    /// « Année 2026 », « Juin 2026 à mai 2027 ».
-    static func periodText(_ balance: LeaveBalance, time: TimeContext) -> String {
-        let startYear = time.calendar.component(.year, from: balance.period.start)
-        let endYear = time.calendar.component(.year, from: balance.period.end.addingTimeInterval(-1))
-        return startYear == endYear ? "Année \(startYear)" : "Juin \(startYear) à mai \(endYear)"
+    /// « Année 2027 ».
+    static func yearText(_ year: DateInterval, time: TimeContext) -> String {
+        "Année \(time.calendar.component(.year, from: year.start))"
     }
 
     /// Le français met le singulier en dessous de 2.

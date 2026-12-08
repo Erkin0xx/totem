@@ -21,6 +21,9 @@ enum SitePolicy {
     static let expiryWarning: TimeInterval = 14 * 24 * 3600
     /// Le moteur se réveille chaque minute ; la cadence décide de ce qui part vraiment.
     static let tick: TimeInterval = 60
+    /// Adresse neutre sondée une fois par tour après un échec réseau, pour distinguer un site en panne
+    /// de la box de la maison sans internet. Page de détection de portail captif d'Apple, minuscule.
+    static let referenceURL = URL(string: "https://captive.apple.com/hotspot-detect.html")!
 
     static func clampedMinutes(_ minutes: Int) -> Int {
         min(checkRange.upperBound, max(checkRange.lowerBound, minutes))
@@ -120,10 +123,18 @@ enum SiteRules {
         return .wentDown(site: site, failure: failure, since: record.failingSince ?? now)
     }
 
-    /// Tous les sites vérifiés ensemble ont échoué au niveau du réseau : c'est sans doute la box de la
-    /// maison, pas les sites. Il en faut au moins deux pour le dire.
-    static func isLikelyLocalOutage(_ results: [SiteProbeResult]) -> Bool {
-        results.count >= 2 && results.allSatisfy { $0.failure?.isNetworkLevel == true }
+    /// La référence n'est sondée que si un site a échoué au niveau du réseau.
+    static func needsReference(_ results: [SiteProbeResult]) -> Bool {
+        results.contains { $0.failure?.isNetworkLevel == true && $0.failure != .deviceOffline }
+    }
+
+    /// Résultat tel qu'il compte : un échec réseau ne compte pas si la référence a échoué aussi (la maison
+    /// n'a plus internet). Référence joignable : il compte, même si tous les sites ont échoué.
+    static func counted(_ result: SiteProbeResult, referenceUp: Bool?) -> SiteProbeResult {
+        guard referenceUp == false, result.failure?.isNetworkLevel == true else { return result }
+        var counted = result
+        counted.failure = .deviceOffline
+        return counted
     }
 
     /// Certificat qui expire dans moins de 14 jours (ou déjà expiré) : une alerte par jour au plus.
@@ -146,26 +157,6 @@ enum SiteRules {
         return .domainExpiring(domain: domain, expiry: expiry)
     }
 
-    // MARK: Lampe
-
-    /// Une lampe choisie passe au rouge tant qu'un site est tombé, sauf la prise du chargeur, et pas pendant
-    /// une absence (personne pour la voir). Au retour de tous les sites, elle retrouve son état d'avant si elle
-    /// est encore allumée ; éteinte entre-temps, elle reste éteinte.
-    static func lampAction(anyDown: Bool, memory: LightSnapshot?, alertLightId: Light.ID?, chargerId: Light.ID?,
-                           lights: [Light], isAbsent: Bool) -> SiteLampAction {
-        if anyDown {
-            guard memory == nil, let id = alertLightId, id != chargerId, !isAbsent,
-                  let light = lights.first(where: { $0.id == id }), light.isReachable else { return .none }
-            return .turnRed(light.id)
-        }
-        guard let memory else { return .none }
-        let ids = Set(memory.states.map(\.lightId))
-        let stillOn = lights.contains { ids.contains($0.id) && $0.isOn }
-        return stillOn ? .restore(memory) : .forget
-    }
-
-    static let alertPatch = LightPatch(on: true, brightness: 100, colorHex: "#FF0000", transitionMs: 400)
-
     // MARK: Messages
 
     static func message(for event: SiteEvent, format: FrenchFormat, now: Date) -> PushMessage {
@@ -177,7 +168,7 @@ enum SiteRules {
                 priority: .high,
                 tags: ["rotating_light"],
                 click: site.url,
-                tag: "site-\(site.label)"
+                tag: "site-\(site.id.uuidString)"
             )
         case .recovered(let site, let downSince):
             let duration = downSince.map { " après \(durationText(now.timeIntervalSince($0)))" } ?? ""
@@ -186,7 +177,7 @@ enum SiteRules {
                 body: "De nouveau en ligne\(duration).",
                 tags: ["white_check_mark"],
                 click: site.url,
-                tag: "site-\(site.label)"
+                tag: "site-\(site.id.uuidString)"
             )
         case .certificateExpiring(let site, let expiry):
             return PushMessage(
@@ -194,7 +185,7 @@ enum SiteRules {
                 body: expiryText(expiry, now: now, format: format, subject: "Le certificat"),
                 tags: ["lock"],
                 click: site.url,
-                tag: "certificat-\(site.label)"
+                tag: "certificat-\(site.id.uuidString)"
             )
         case .domainExpiring(let domain, let expiry):
             return PushMessage(

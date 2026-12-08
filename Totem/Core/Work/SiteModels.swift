@@ -24,7 +24,8 @@ enum SiteFailure: Codable, Hashable, Sendable {
         }
     }
 
-    /// Échec au niveau du réseau, qui peut venir de la box de la maison plutôt que du site.
+    /// Échec au niveau du réseau, qui peut venir de la box de la maison plutôt que du site : à confronter
+    /// à une adresse de référence.
     var isNetworkLevel: Bool {
         switch self {
         case .timeout, .unreachable, .deviceOffline: true
@@ -101,8 +102,6 @@ struct SiteMonitorMemory: Codable, Hashable, Sendable {
     var sites: [String: SiteRecord] = [:]
     /// Clé : domaine enregistré (« client.fr »).
     var domains: [String: DomainRecord] = [:]
-    /// État de la lampe d'alerte avant le rouge, à rendre au retour du site.
-    var alertLamp: LightSnapshot?
 
     init() {}
 
@@ -110,7 +109,6 @@ struct SiteMonitorMemory: Codable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sites = c.value(.sites, default: [:])
         domains = c.value(.domains, default: [:])
-        alertLamp = c.value(.alertLamp, default: nil)
     }
 }
 
@@ -145,13 +143,4 @@ enum SiteEvent: Hashable, Sendable {
     case recovered(site: MonitoredSite, downSince: Date?)
     case certificateExpiring(site: MonitoredSite, expiry: Date)
     case domainExpiring(domain: String, expiry: Date)
-}
-
-/// Action sur la lampe d'alerte.
-enum SiteLampAction: Hashable, Sendable {
-    case none
-    case turnRed(Light.ID)
-    case restore(LightSnapshot)
-    /// La lampe a été éteinte entre-temps (Bonne nuit, à la main) : on ne la rallume pas.
-    case forget
 }

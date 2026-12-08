@@ -1,54 +1,23 @@
 import Foundation
 
-/// Congés décomptés : les RTT et les CP. JTT et Limoges ne se décomptent pas.
-enum LeaveKind: String, Codable, CaseIterable, Sendable, Identifiable {
-    case rtt, cp
-
-    var id: String { rawValue }
-
-    var status: DayStatusKind {
-        switch self {
-        case .rtt: .rtt
-        case .cp: .cp
-        }
-    }
-
-    var title: String { status.title }
+extension DayStatusKind {
+    /// RTT et CP : des droits, des demi-journées possibles. JTT et Limoges : un simple compte, quota facultatif.
+    var isLeave: Bool { self == .rtt || self == .cp }
 }
 
-/// Période de référence d'un compteur.
-enum LeavePeriodKind: String, Codable, CaseIterable, Sendable, Identifiable {
-    /// Du 1er janvier au 31 décembre.
-    case calendarYear
-    /// Du 1er juin au 31 mai, la période légale des CP.
-    case juneToMay
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .calendarYear: "Année civile"
-        case .juneToMay: "1er juin au 31 mai"
-        }
-    }
-}
-
-/// Droits d'un compteur, saisis une fois dans les Réglages. En jours, demi-journées possibles.
+/// Droits d'un compteur RTT ou CP pour l'année civile, saisis dans les Réglages. Demi-journées possibles.
 struct LeaveAllowance: Codable, Equatable, Sendable {
-    /// Droits acquis sur la période (par exemple 20 RTT, 25 CP).
+    /// Droits de l'année (par exemple 20 RTT, 25 CP).
     var entitlement: Double = 0
-    /// Solde initial : report de la période précédente, ajouté aux droits.
+    /// Report de l'année précédente, saisi à la main, ajouté aux droits.
     var carryOver: Double = 0
-    /// Jours déjà pris sur la période sans trace dans l'agenda (avant le suivi par Totem).
+    /// Jours déjà pris dans l'année sans trace dans l'agenda.
     var takenOutsideAgenda: Double = 0
-    var period: LeavePeriodKind = .calendarYear
 
-    init(entitlement: Double = 0, carryOver: Double = 0, takenOutsideAgenda: Double = 0,
-         period: LeavePeriodKind = .calendarYear) {
+    init(entitlement: Double = 0, carryOver: Double = 0, takenOutsideAgenda: Double = 0) {
         self.entitlement = entitlement
         self.carryOver = carryOver
         self.takenOutsideAgenda = takenOutsideAgenda
-        self.period = period
     }
 
     init(from decoder: any Decoder) throws {
@@ -56,7 +25,6 @@ struct LeaveAllowance: Codable, Equatable, Sendable {
         entitlement = c.value(.entitlement, default: 0)
         carryOver = c.value(.carryOver, default: 0)
         takenOutsideAgenda = c.value(.takenOutsideAgenda, default: 0)
-        period = c.value(.period, default: .calendarYear)
     }
 
     var total: Double { entitlement + carryOver }
@@ -86,30 +54,52 @@ struct MonitoredSite: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-/// Réglages du lot Travail : compteurs de congés, sites surveillés et lampe d'alerte.
+/// Réglages du lot Travail : compteurs des statuts et sites surveillés.
 struct WorkSettings: Codable, Equatable, Sendable {
-    var rtt = LeaveAllowance(period: .calendarYear)
-    var cp = LeaveAllowance(period: .juneToMay)
+    var rtt = LeaveAllowance()
+    var cp = LeaveAllowance()
+    /// Quota annuel facultatif de jours de télétravail.
+    var jttQuota: Double?
+    /// Quota annuel facultatif de jours à Limoges.
+    var limogesQuota: Double?
     var sites: [MonitoredSite] = []
-    /// Lampe qui passe au rouge quand un site tombe. Jamais la prise du chargeur.
-    var alertLightId: String?
     var checkMinutes: Int = SitePolicy.defaultCheckMinutes
 
     init() {}
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        rtt = c.value(.rtt, default: LeaveAllowance(period: .calendarYear))
-        cp = c.value(.cp, default: LeaveAllowance(period: .juneToMay))
-        sites = c.value(.sites, default: [])
-        alertLightId = c.value(.alertLightId, default: nil)
+        rtt = c.value(.rtt, default: LeaveAllowance())
+        cp = c.value(.cp, default: LeaveAllowance())
+        jttQuota = c.value(.jttQuota, default: nil)
+        limogesQuota = c.value(.limogesQuota, default: nil)
+        sites = c.value(.sites, default: [LossyElement<MonitoredSite>]()).compactMap(\.value)
         checkMinutes = c.value(.checkMinutes, default: SitePolicy.defaultCheckMinutes)
     }
 
-    func allowance(_ kind: LeaveKind) -> LeaveAllowance {
+    /// Droits d'un congé ; nil pour JTT et Limoges.
+    func allowance(_ kind: DayStatusKind) -> LeaveAllowance? {
         switch kind {
         case .rtt: rtt
         case .cp: cp
+        case .jtt, .limoges: nil
         }
+    }
+
+    func quota(_ kind: DayStatusKind) -> Double? {
+        switch kind {
+        case .jtt: jttQuota
+        case .limoges: limogesQuota
+        case .rtt, .cp: nil
+        }
+    }
+}
+
+/// Élément d'un tableau décodé seul : illisible, il est ignoré sans perdre le reste du tableau.
+struct LossyElement<Value: Decodable>: Decodable {
+    var value: Value?
+
+    init(from decoder: any Decoder) throws {
+        value = try? Value(from: decoder)
     }
 }

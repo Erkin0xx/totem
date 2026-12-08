@@ -5,7 +5,8 @@ import Foundation
 /// - Une boucle à la minute ; `SitePolicy` décide ce qui est dû : chaque site toutes les 15 min par défaut,
 ///   2 min après un premier échec pour confirmer, chaque domaine une fois par jour au plus (RDAP).
 /// - Rien pendant Bonne nuit ; en arrière-plan l'app est suspendue et la boucle avec elle.
-/// - Un tour à la fois : un Vérifier touché pendant un tour attend la fin du tour en cours.
+/// - Un tour à la fois : un Vérifier touché pendant un tour attend la fin du tour en cours ; `stop()` annule le
+///   tour en cours, qui n'enregistre ni ne notifie plus rien.
 /// - La mémoire (`SiteMonitorMemory`) est persistée : un redémarrage ne renvoie ni chute ni alerte d'échéance.
 @MainActor
 @Observable
@@ -60,19 +61,28 @@ final class LiveSiteMonitorService: SiteMonitorService {
     func stop() {
         loop?.cancel()
         loop = nil
+        running?.cancel()
     }
 
     func checkNow() async {
         await run(force: true)
     }
 
+    /// Appelé à chaque tour : n'affecte les valeurs observées que si elles changent, pour ne pas redessiner
+    /// la carte chaque minute.
     func reconfigure() {
         SiteRules.prune(&memory, sites: sites)
-        statuses = sites.map { SiteRules.status(for: $0, memory: memory) }
-        health = sites.isEmpty ? .notConfigured("Ajouter des sites dans Réglages, Travail.") : .ok
+        publishStatuses()
+        let newHealth: ServiceHealth = sites.isEmpty ? .notConfigured("Ajouter des sites dans Réglages, Travail.") : .ok
+        if health != newHealth { health = newHealth }
     }
 
-    /// Un tour : les vérifications dues, puis les alertes, la lampe et l'enregistrement.
+    private func publishStatuses() {
+        let newStatuses = sites.map { SiteRules.status(for: $0, memory: memory) }
+        if statuses != newStatuses { statuses = newStatuses }
+    }
+
+    /// Un tour : les vérifications dues, puis les alertes et l'enregistrement.
     func run(force: Bool) async {
         if running != nil {
             guard force else { return }
@@ -97,10 +107,7 @@ final class LiveSiteMonitorService: SiteMonitorService {
             .sorted()
             .filter { SitePolicy.isDomainDue(memory.domains[$0], now: now) }
         domainsDue = Array(domainsDue.prefix(SitePolicy.maxDomainsPerRun))
-        guard !due.isEmpty || !domainsDue.isEmpty else {
-            await applyLamp(host: host)
-            return
-        }
+        guard !due.isEmpty || !domainsDue.isEmpty else { return }
 
         isChecking = true
         defer { isChecking = false }
@@ -112,15 +119,19 @@ final class LiveSiteMonitorService: SiteMonitorService {
             guard !Task.isCancelled else { return }
             results.append((site, result))
         }
-        let localOutage = SiteRules.isLikelyLocalOutage(results.map(\.1))
-        if localOutage {
-            Log.work.notice("Sites : tous injoignables en même temps, réseau de la maison suspecté, échecs non comptés")
+        var referenceUp: Bool?
+        if SiteRules.needsReference(results.map(\.1)) {
+            let reference = await prober.probe(SitePolicy.referenceURL, timeout: SitePolicy.requestTimeout)
+            guard !Task.isCancelled else { return }
+            referenceUp = reference.isUp
+            if !reference.isUp {
+                Log.work.notice("Sites : référence injoignable aussi, internet de la maison suspecté, échecs non comptés")
+            }
         }
         let checkedAt = clock.now
         for (site, result) in results {
             var record = memory.sites[site.id.uuidString] ?? SiteRecord()
-            var counted = result
-            if localOutage { counted.failure = .deviceOffline }
+            let counted = SiteRules.counted(result, referenceUp: referenceUp)
             if let event = SiteRules.apply(counted, to: &record, site: site, now: checkedAt) {
                 events.append(event)
             }
@@ -131,6 +142,7 @@ final class LiveSiteMonitorService: SiteMonitorService {
         for domain in domainsDue {
             await checkDomain(domain)
         }
+        guard !Task.isCancelled else { return }
 
         for site in sites {
             guard var record = memory.sites[site.id.uuidString] else { continue }
@@ -147,10 +159,10 @@ final class LiveSiteMonitorService: SiteMonitorService {
             memory.domains[domain] = record
         }
 
+        guard !Task.isCancelled else { return }
         lastRun = checkedAt
         save()
-        statuses = sites.map { SiteRules.status(for: $0, memory: memory) }
-        await applyLamp(host: host)
+        publishStatuses()
         await notify(events, host: host, now: checkedAt)
     }
 
@@ -179,47 +191,12 @@ final class LiveSiteMonitorService: SiteMonitorService {
         memory.domains[domain] = record
     }
 
-    // MARK: Lampe
-
-    private func applyLamp(host: any SiteMonitorHost) async {
-        let hue = host.hue
-        let anyDown = memory.sites.values.contains(where: \.isDown)
-        let action = SiteRules.lampAction(anyDown: anyDown, memory: memory.alertLamp,
-                                          alertLightId: settings.value.work.alertLightId, chargerId: hue.chargerPlugId,
-                                          lights: hue.lights, isAbsent: host.isAbsent)
-        switch action {
-        case .none:
-            return
-        case .turnRed(let id):
-            guard let light = hue.light(id) else { return }
-            let snapshot = hue.snapshot([id])
-            do {
-                try await hue.setLight(id, HueMapping.restricted(SiteRules.alertPatch, to: light))
-                memory.alertLamp = snapshot
-                Log.work.notice("Sites : lampe d'alerte au rouge")
-            } catch {
-                Log.work.error("Sites : lampe d'alerte injoignable : \(error.localizedDescription, privacy: .public)")
-            }
-        case .restore(let snapshot):
-            do {
-                try await hue.restore(snapshot)
-                Log.work.info("Sites : lampe d'alerte rendue")
-            } catch {
-                Log.work.error("Sites : lampe d'alerte non rendue : \(error.localizedDescription, privacy: .public)")
-            }
-            memory.alertLamp = nil
-        case .forget:
-            memory.alertLamp = nil
-            Log.work.info("Sites : lampe d'alerte éteinte entre-temps, laissée telle quelle")
-        }
-        save()
-    }
-
     // MARK: Notifications
 
     private func notify(_ events: [SiteEvent], host: any SiteMonitorHost, now: Date) async {
         let format = FrenchFormat(time: time)
         for event in events {
+            guard !Task.isCancelled else { return }
             let message = SiteRules.message(for: event, format: format, now: now)
             do {
                 try await host.notifier.send(message)

@@ -14,8 +14,9 @@ struct BridgeRulesTests {
 
     private func input(from start: String, days: Int = BridgeRules.horizonDays, holidays: [Date: String]? = nil,
                        daysOff: Set<Date> = [], partner: [CalendarEvent]? = nil, budget: Int? = nil) -> BridgeInput {
-        BridgeInput(start: parisDay(start), days: days, holidays: holidays ?? self.holidays(), daysOff: daysOff,
-                    partnerEvents: partner, budget: budget)
+        let everything = DateInterval(start: .distantPast, end: .distantFuture)
+        return BridgeInput(start: parisDay(start), days: days, holidays: holidays ?? self.holidays(), daysOff: daysOff,
+                           partnerEvents: partner, budgets: budget.map { [BridgeBudget(period: everything, days: $0)] } ?? [])
     }
 
     private func taken(_ bridge: Bridge) -> [Date] { bridge.daysToTake }
@@ -105,6 +106,51 @@ struct BridgeRulesTests {
         #expect(!BridgeRules.bridges(christmas, time: time).contains { $0.holidayNames.contains("1er janvier") })
         let empty = input(from: "2026-05-11", days: 10, budget: 0)
         #expect(BridgeRules.bridges(empty, time: time).isEmpty)
+    }
+
+    @Test func eachYearHasItsOwnBudget() {
+        let now = iso("2027-09-15T10:00:00+02:00")
+        var settings = WorkSettings()
+        settings.rtt = LeaveAllowance(entitlement: 20, takenOutsideAgenda: 20)
+        // 2027 épuisée, mais 2028 a ses 20 droits moins le RTT déjà posé le 4 février.
+        let posted = LeaveDay(day: parisDay("2028-02-04"), kind: .rtt, amount: 1)
+        var overview = WorkOverview(leaveDays: [posted], holidays: holidays([2027, 2028]), loadedAt: now)
+        let budgets = WorkOverviewRules.budgets(overview: overview, settings: settings, isDemo: false, now: now, time: time)
+        #expect(budgets.map(\.days) == [0, 19])
+        #expect(budgets.first?.period.start == parisDay("2027-01-01"))
+        #expect(budgets.last?.period.start == parisDay("2028-01-01"))
+        overview.daysOff = [parisDay("2028-02-04")]
+        let bridges = WorkOverviewRules.bridges(overview: overview, settings: settings, isDemo: false, now: now, time: time)
+        #expect(bridges.contains { $0.holidayNames.contains("Ascension") })
+        #expect(bridges.allSatisfy { $0.daysToTake.allSatisfy { $0 >= parisDay("2028-01-01") } })
+        // Le pont du 11 novembre 2027 tombe sur l'année épuisée.
+        #expect(!bridges.contains { $0.holidayNames.contains("11 novembre") })
+
+        settings.rtt.entitlement = 3
+        settings.rtt.takenOutsideAgenda = 3
+        let tight = WorkOverviewRules.bridges(overview: overview, settings: settings, isDemo: false, now: now, time: time)
+        #expect(!tight.isEmpty)
+        #expect(tight.allSatisfy { $0.cost <= 2 })
+    }
+
+    @Test func beforeTrackingStartsOnlyTheTrackedYearsAreBudgeted() {
+        let now = iso("2026-12-08T10:00:00+01:00")
+        var settings = WorkSettings()
+        settings.rtt = LeaveAllowance(entitlement: 1)
+        let overview = WorkOverview(holidays: holidays(), loadedAt: now)
+        let budgets = WorkOverviewRules.budgets(overview: overview, settings: settings, isDemo: false, now: now, time: time)
+        #expect(budgets.map(\.period.start) == [parisDay("2027-01-01"), parisDay("2028-01-01")])
+        #expect(WorkOverviewRules.budgets(overview: overview, settings: WorkSettings(), isDemo: false, now: now,
+                                          time: time).isEmpty)
+    }
+
+    @Test func budgetCountsOnlyTheDaysInItsPeriod() {
+        let period = DateInterval(start: parisDay("2026-01-01"), end: parisDay("2027-01-01"))
+        let straddling = Bridge(daysToTake: [parisDay("2026-12-31"), parisDay("2027-01-04")],
+                                span: DateInterval(start: parisDay("2026-12-31"), end: parisDay("2027-01-05")),
+                                restDays: 5, holidayNames: [], partnerFree: nil)
+        #expect(BridgeBudget(period: period, days: 1).allows(straddling))
+        #expect(!BridgeBudget(period: period, days: 0).allows(straddling))
     }
 
     @Test func alreadyPostedDaysAreNotProposedAgain() {

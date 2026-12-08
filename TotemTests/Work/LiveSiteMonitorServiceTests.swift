@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import Totem
 
@@ -9,13 +10,16 @@ final class ScriptedProbe: SiteProbing, @unchecked Sendable {
     private var recorded: [URL] = []
 
     var calls: [URL] { lock.withLock { recorded } }
+    /// Attente avant de répondre, pour annuler un tour en cours.
+    nonisolated(unsafe) var delay: Duration?
 
     func set(_ url: URL, _ result: SiteProbeResult) {
         lock.withLock { results[url] = result }
     }
 
     func probe(_ url: URL, timeout: TimeInterval) async -> SiteProbeResult {
-        lock.withLock {
+        if let delay { try? await Task.sleep(for: delay) }
+        return lock.withLock {
             recorded.append(url)
             return results[url] ?? SiteProbeResult(statusCode: 200, responseTime: 0.1)
         }
@@ -24,19 +28,15 @@ final class ScriptedProbe: SiteProbing, @unchecked Sendable {
 
 @MainActor
 final class TestSiteHost: SiteMonitorHost {
-    let demoHue: DemoHueService
     let demoNotifier = DemoNotifierService()
     let settings: SettingsStore
     var isGoodNight = false
-    var isAbsent = false
 
-    var hue: any HueService { demoHue }
     var notifier: any NotifierService { demoNotifier }
     var titles: [String] { demoNotifier.recentMessages.map(\.title).reversed() }
 
     init(settings: SettingsStore) {
         self.settings = settings
-        demoHue = DemoHueService(settings: settings)
     }
 }
 
@@ -54,11 +54,10 @@ struct LiveSiteMonitorServiceTests {
         }
     }
 
-    private func make(sites: [MonitoredSite] = [testSite], light: String? = "demo-buffet",
+    private func make(sites: [MonitoredSite] = [testSite],
                       http: StubTransport = rdap()) -> (LiveSiteMonitorService, TestSiteHost) {
         let settings = SettingsStore(store: store)
         settings.value.work.sites = sites
-        settings.value.work.alertLightId = light
         let service = LiveSiteMonitorService(prober: probe, http: http, clock: clock, time: .paris, store: store,
                                              settings: settings)
         let host = TestSiteHost(settings: settings)
@@ -72,10 +71,9 @@ struct LiveSiteMonitorServiceTests {
 
     private func advance(minutes: Double) { clock.advance(by: minutes * 60) }
 
-    @Test func downThenBackWithNotificationsAndRedLamp() async throws {
+    @Test func downThenBackWithNotificationsOnly() async {
         let (service, host) = make()
         attach(service, host)
-        let before = try #require(host.demoHue.light("demo-buffet"))
         probe.set(testSite.url, SiteProbeResult(statusCode: 503, responseTime: 0.8, failure: .http(503)))
 
         await service.run(force: false)
@@ -90,66 +88,17 @@ struct LiveSiteMonitorServiceTests {
         await service.run(force: false)
         #expect(host.titles == ["Site tombé : client.fr"])
         #expect(service.statuses.first?.light == .down)
-        let red = try #require(host.demoHue.light("demo-buffet"))
-        #expect(red.isOn && red.brightness == 100 && red.colorHex != before.colorHex)
-        #expect(service.memory.alertLamp?.states.first?.brightness == before.brightness)
+        // Une erreur HTTP ne fait jamais sonder la référence.
+        #expect(!probe.calls.contains(SitePolicy.referenceURL))
 
-        // Toujours en panne : ni nouvelle alerte, ni nouvel instantané de la lampe déjà rouge.
         advance(minutes: 15)
         await service.run(force: false)
         #expect(host.titles.count == 1)
-        #expect(service.memory.alertLamp?.states.first?.colorHex == before.colorHex)
 
         probe.set(testSite.url, SiteProbeResult(statusCode: 200, responseTime: 0.2))
         advance(minutes: 15)
         await service.run(force: false)
         #expect(host.titles == ["Site tombé : client.fr", "Site rétabli : client.fr"])
-        let restored = try #require(host.demoHue.light("demo-buffet"))
-        #expect(restored.isOn == before.isOn)
-        #expect(restored.brightness == before.brightness)
-        #expect(restored.colorHex == before.colorHex)
-        #expect(service.memory.alertLamp == nil)
-    }
-
-    @Test func chargerPlugIsNeverUsedAsAlertLamp() async {
-        let (service, host) = make(light: DemoHueService.defaultChargerPlugId)
-        attach(service, host)
-        probe.set(testSite.url, SiteProbeResult(failure: .timeout))
-        await service.run(force: true)
-        await service.run(force: true)
-        #expect(host.titles == ["Site tombé : client.fr"])
-        #expect(service.memory.alertLamp == nil)
-        #expect(host.demoHue.light(DemoHueService.defaultChargerPlugId)?.colorHex == nil)
-    }
-
-    @Test func lampSwitchedOffMeanwhileStaysOff() async throws {
-        let (service, host) = make()
-        attach(service, host)
-        probe.set(testSite.url, SiteProbeResult(failure: .timeout))
-        await service.run(force: true)
-        await service.run(force: true)
-        #expect(service.memory.alertLamp != nil)
-        try await host.demoHue.allOff()
-        probe.set(testSite.url, SiteProbeResult(statusCode: 200))
-        await service.run(force: true)
-        #expect(host.demoHue.light("demo-buffet")?.isOn == false)
-        #expect(service.memory.alertLamp == nil)
-    }
-
-    @Test func noLampDuringAbsenceButRedOnReturn() async {
-        let (service, host) = make()
-        attach(service, host)
-        host.isAbsent = true
-        probe.set(testSite.url, SiteProbeResult(failure: .timeout))
-        await service.run(force: true)
-        await service.run(force: true)
-        #expect(host.titles == ["Site tombé : client.fr"])
-        #expect(service.memory.alertLamp == nil)
-        host.isAbsent = false
-        advance(minutes: 1)
-        await service.run(force: false)
-        #expect(service.memory.alertLamp != nil)
-        #expect(host.titles.count == 1)
     }
 
     @Test func nothingDuringGoodNight() async {
@@ -202,15 +151,69 @@ struct LiveSiteMonitorServiceTests {
         #expect(host.titles.count == 4)
     }
 
-    @Test func localOutageIsNotCountedAgainstTheSites() async {
+    @Test func nginxDownOnTwoSitesIsCounted() async {
+        let (service, host) = make(sites: [testSite, second])
+        attach(service, host)
+        probe.set(testSite.url, SiteProbeResult(failure: .unreachable))
+        probe.set(second.url, SiteProbeResult(failure: .unreachable))
+        await service.run(force: true)
+        await service.run(force: true)
+        // Les deux sites refusent la connexion, mais la référence répond : ce sont bien les sites.
+        #expect(host.titles == ["Site tombé : client.fr", "Site tombé : atelier.fr"])
+        #expect(probe.calls.filter { $0 == SitePolicy.referenceURL }.count == 2)
+    }
+
+    @Test func boxWithoutInternetIsNotCounted() async {
         let (service, host) = make(sites: [testSite, second])
         attach(service, host)
         probe.set(testSite.url, SiteProbeResult(failure: .timeout))
         probe.set(second.url, SiteProbeResult(failure: .unreachable))
+        probe.set(SitePolicy.referenceURL, SiteProbeResult(failure: .timeout))
+        await service.run(force: true)
         await service.run(force: true)
         await service.run(force: true)
         #expect(host.titles.isEmpty)
         #expect(service.statuses.allSatisfy { $0.light != .down })
+    }
+
+    @Test func singleSiteTimeoutIsCountedWhenTheReferenceAnswers() async {
+        let (service, host) = make()
+        attach(service, host)
+        probe.set(testSite.url, SiteProbeResult(failure: .timeout))
+        await service.run(force: true)
+        await service.run(force: true)
+        #expect(host.titles == ["Site tombé : client.fr"])
+        probe.set(SitePolicy.referenceURL, SiteProbeResult(failure: .unreachable))
+        probe.set(testSite.url, SiteProbeResult(statusCode: 200))
+        await service.run(force: true)
+        #expect(host.titles.last == "Site rétabli : client.fr")
+    }
+
+    @Test func stopCancelsTheRunningCheck() async {
+        let (service, host) = make()
+        attach(service, host)
+        probe.set(testSite.url, SiteProbeResult(failure: .timeout))
+        await service.run(force: true)
+        probe.delay = .milliseconds(200)
+        async let second: Void = service.run(force: true)
+        try? await Task.sleep(for: .milliseconds(50))
+        service.stop()
+        await second
+        #expect(host.titles.isEmpty)
+        #expect(service.memory.sites[testSite.id.uuidString]?.consecutiveFailures == 1)
+        #expect(!service.isChecking)
+    }
+
+    @Test func unchangedStatusesAreNotReassigned() async {
+        let (service, host) = make()
+        attach(service, host)
+        await service.run(force: true)
+        let changed = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking { _ = service.statuses; _ = service.health } onChange: { changed.withLock { $0 = true } }
+        service.reconfigure()
+        advance(minutes: 1)
+        await service.run(force: false)
+        #expect(!changed.withLock { $0 })
     }
 
     @Test func memorySurvivesARestart() async {
@@ -224,7 +227,6 @@ struct LiveSiteMonitorServiceTests {
         let (restarted, newHost) = make()
         attach(restarted, newHost)
         #expect(restarted.statuses.first?.light == .down)
-        #expect(restarted.memory.alertLamp != nil)
         await restarted.run(force: true)
         #expect(newHost.titles.isEmpty)
     }
