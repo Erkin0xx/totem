@@ -34,7 +34,11 @@ struct GoodNightView: View {
             FullScreenScaffold {
                 BackPill(accessibilityLabel: isAwake ? "Terminer la nuit et revenir à l'accueil"
                                                      : "Arrêter Bonne nuit et revenir à l'accueil") {
-                    Task { try? await services.modes.deactivate(.goodNight) }
+                    Task {
+                        try? await services.modes.deactivate(.goodNight)
+                        // La page seule : `show(.home)` fermerait aussi l'écran Invité que la désactivation vient de remettre.
+                        services.router.page = .home
+                    }
                 }
             } content: {
                 HStack(alignment: .top, spacing: 40) {
@@ -120,7 +124,7 @@ private struct GoodNightSteps: View {
                 let state = routine.state(of: step)
                 HStack(spacing: theme.space.gutter) {
                     StepBadge(number: index + 1, state: state)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(step.label)
                             .font(TotemFont.body)
                             .foregroundStyle(theme.colors.text)
@@ -149,7 +153,7 @@ private struct GoodNightSteps: View {
 }
 
 /// Pastille d'étape : rond de 32 à 10 % et chiffre blanc ; faite : rond blanc et chiffre noir ;
-/// en échec : point d'exclamation en alerte.
+/// passée : rond pointillé et tiret gris ; en échec : point d'exclamation en alerte.
 private struct StepBadge: View {
     @Environment(\.theme) private var theme
     let number: Int
@@ -158,12 +162,21 @@ private struct StepBadge: View {
     var body: some View {
         let isDone = if case .done = state { true } else { false }
         let isFailed = if case .failed = state { true } else { false }
+        let isSkipped = if case .skipped = state { true } else { false }
         ZStack {
-            Circle().fill(isDone ? theme.colors.primary : theme.materials.control)
+            if isSkipped {
+                Circle().strokeBorder(theme.colors.textMuted, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+            } else {
+                Circle().fill(isDone ? theme.colors.primary : theme.materials.control)
+            }
             if isFailed {
                 Image(systemName: "exclamationmark")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(theme.colors.warning)
+            } else if isSkipped {
+                Image(systemName: "minus")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(theme.colors.textMuted)
             } else {
                 Text("\(number)")
                     .font(TotemFont.caption.monospacedDigit())
