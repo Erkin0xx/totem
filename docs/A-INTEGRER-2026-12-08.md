@@ -80,5 +80,5 @@ Prises avec Erki dans la conversation de cadrage (claude.ai). Elles sont aussi r
 | D4 Pictos | Page Météo en pictos (maintenant, pluie, air, pollen, soleil, prévisions, radar, destinations), heure de pluie arrondie aux 5 min, carte Soleil de l'accueil en 284 pt ; statut et bandeau des messages traités en D3 | D1 | `lot2/pictos` | fusionné (1254 tests) |
 | D5 Profils | Activation Invité depuis les Réglages, engrenage Invité réduit ; écran Invité (U4) en verre noir | D1 | `lot2/profils` | fusionné (1302 tests ; décision 024) |
 | D6 Écrans plein écran | Bonne nuit, Énergie, Courses (nouvel écran `.shopping`, sans colis), Placer les lampes en verre noir ; Invité reporté au lot Profils | D1 | `lot2/ecrans` | fusionné (1268 tests ; décision 023 ; Invité restylé en D5) |
-| D7 Raccourcis iPhone | Section des Réglages avec QR, bouton dans la PWA | D0 | `lot2/raccourcis` | en cours |
+| D7 Raccourcis iPhone | Section des Réglages avec QR, bouton dans la PWA | D0 | `lot2/raccourcis` | fait, en attente de revue (1317 tests, 17 tests PWA ; décision 025) |
 | D8 Réveils de demain (V2) | Migration, interface, règles RTT/CP/fériés, raccourci | D7 | | à faire |
