@@ -3,11 +3,32 @@ import SwiftUI
 extension View {
     /// En Debug, ouvre une page ou un écran passé en argument de lancement, pour les captures du simulateur :
     /// `-TotemPage weather`, `-TotemScreen settings`, `-TotemSettingsSection style`. Sans effet en Release.
+    /// Voir aussi `DebugLaunch`.
     func debugLaunchRoute() -> some View {
         #if DEBUG
         modifier(DebugLaunchRoute())
         #else
         self
+        #endif
+    }
+}
+
+/// Fenêtres ouvertes au lancement en Debug, pour les captures : `-TotemWifiQR YES` (QR du Wi-Fi),
+/// `-TotemFoldedSheet YES` (feuille des cartes repliées de l'accueil, dès qu'une carte est repliée).
+enum DebugLaunch {
+    static var opensWifiQR: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "TotemWifiQR")
+        #else
+        false
+        #endif
+    }
+
+    static var opensFoldedSheet: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "TotemFoldedSheet")
+        #else
+        false
         #endif
     }
 }

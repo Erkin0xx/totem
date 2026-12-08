@@ -20,7 +20,7 @@ enum HomeReturnRules {
         if state.isTimerRinging || state.isGoodNightMode || state.isGuestMode { return true }
         switch state.screen {
         case .cooking, .goodNight, .guest, .fireplace: return true
-        case .settings, .wifiQR, .energy: return false
+        case .settings, .energy: return false
         case nil: return state.page == .recipes
         }
     }

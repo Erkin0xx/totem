@@ -46,7 +46,6 @@ struct HomeReturnRulesTests {
         let states: [HomeReturnState] = [
             HomeReturnState(page: .life, screen: .settings),
             HomeReturnState(page: .home, screen: .energy),
-            HomeReturnState(page: .home, screen: .wifiQR),
             HomeReturnState(page: .plan),
             HomeReturnState(page: nil),
         ]

@@ -62,7 +62,7 @@ struct TVRulesTests {
     }
 
     @Test func otherScreensKeepTheAmbientView() {
-        for screen in [Screen.settings, .wifiQR, .energy] {
+        for screen in [Screen.settings, .energy] {
             #expect(TVRules.content(TVInputs(screen: screen)) == .ambient(isGuest: false))
         }
         #expect(TVRules.content(TVInputs(isGuest: true, screen: .guest)) == .ambient(isGuest: true))

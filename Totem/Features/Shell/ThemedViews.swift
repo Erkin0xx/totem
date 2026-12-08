@@ -55,7 +55,6 @@ enum BaseLayout {
             case .goodNight: GoodNightView()
             case .guest: GuestView()
             case .cooking(let id): CookingView(recipeId: id)
-            case .wifiQR: WifiQRView()
             case .energy: EnergyDetailView()
             case .fireplace: FireplaceView()
             }

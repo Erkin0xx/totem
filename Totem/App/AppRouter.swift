@@ -25,7 +25,6 @@ enum Screen: Identifiable, Hashable, Sendable {
     case goodNight
     case guest
     case cooking(Recipe.ID)
-    case wifiQR
     case energy
     case fireplace
 
@@ -35,7 +34,6 @@ enum Screen: Identifiable, Hashable, Sendable {
         case .goodNight: "goodNight"
         case .guest: "guest"
         case .cooking(let id): "cooking-\(id.uuidString)"
-        case .wifiQR: "wifiQR"
         case .energy: "energy"
         case .fireplace: "fireplace"
         }
@@ -46,7 +44,7 @@ enum Screen: Identifiable, Hashable, Sendable {
         switch self {
         case .goodNight: 4
         case .guest: 3
-        case .settings, .cooking, .wifiQR, .energy, .fireplace: 1
+        case .settings, .cooking, .energy, .fireplace: 1
         }
     }
 }

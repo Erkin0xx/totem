@@ -7,14 +7,13 @@ enum HomeLayout {
     /// Parts de la rangée 1 : lampes (large) et colonne étroite.
     static let firstRow: [CGFloat] = [1.35, 1]
     static let secondRow: [CGFloat] = [1, 1, 1]
-    /// Pastille « +N » des cartes repliées, en bas de la colonne étroite.
-    static let foldedPillHeight: CGFloat = 44
 }
 
 /// Accueil : la mise en page appartient au socle, chaque carte à son domaine. L'ordre et la visibilité
 /// des cartes suivent le moment (`HomeLayoutRules`) ; leur place suit le gabarit (`HomeGridFit`) : lampes
 /// dans l'emplacement large, messages et agenda dans la première colonne du bas, les autres cartes de la
-/// colonne secondaire coulent dans les emplacements restants. Tout tient sur un écran, sans défilement.
+/// colonne secondaire coulent dans les emplacements restants. Tout tient sur un écran, sans défilement ; ce qui
+/// ne tient pas est replié derrière la pastille « +N » de l'en-tête.
 /// Pas de fondu entre deux moments : rien ne bouge dans le verre sur l'A10.
 struct HomePage: View {
     @Environment(AppServices.self) private var services
@@ -27,7 +26,7 @@ struct HomePage: View {
             let plan = HomeLayoutRules.plan(for: services.ambiance.displayedMoment(at: context.date))
             let folded = (plan.main + plan.side).filter(foldedSlots.contains)
             HomeGridLayout(spacing: theme.space.gutter, headerHeight: HomeLayout.headerHeight) {
-                HomeHeader()
+                HomeHeader(foldedCount: folded.count) { showsFolded = true }
                     .layoutValue(key: HomeGridRole.self, value: .header)
                 ForEach(plan.main) { slot in
                     card(slot)
@@ -38,8 +37,6 @@ struct HomePage: View {
                         .layoutValue(key: HomeGridRole.self, value: .flow)
                         .layoutValue(key: HomeSlotPriority.self, value: isDatedToday(slot, now: context.date))
                 }
-                HomeFoldedPill(count: folded.count) { showsFolded = true }
-                    .layoutValue(key: HomeGridRole.self, value: .foldedPill)
             }
             .coordinateSpace(.named(HomeGridLayout.space))
             .environment(\.cardFillsHeight, true)
@@ -47,12 +44,14 @@ struct HomePage: View {
                 HomeFoldedSheet(slots: folded) { slotView($0) }
                     .environment(services)
                     .environment(\.theme, theme)
+                    .presentationBackground(theme.colors.elevated)
                     .onHomeReturn { showsFolded = false }
             }
+            .onChange(of: folded.isEmpty) { _, isEmpty in
+                if !isEmpty, DebugLaunch.opensFoldedSheet { showsFolded = true }
+            }
         }
-        .padding(.horizontal, theme.space.screen)
-        .padding(.top, 20)
-        .padding(.bottom, 36)
+        .pageInsets(theme)
     }
 
     private func card(_ slot: HomeCardSlot) -> some View {
@@ -60,8 +59,10 @@ struct HomePage: View {
         // Cadre souple : hauteur idéale à la mesure, zéro (donc invisible) si la carte est sans objet. Une carte
         // repliée est posée hors de l'écran par le gabarit ; elle le signale ici pour la pastille « +N ». Pas
         // d'opacité nulle pour la cacher : une vue transparente ne signale plus ses changements de position.
+        // Hors de l'écran, elle passe en aplat : un flou que personne ne voit coûterait quand même sur l'A10.
         return slotView(slot)
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+            .environment(\.flattensGlass, isFolded)
             .accessibilityHidden(isFolded)
             .onGeometryChange(for: Bool.self) { proxy in
                 proxy.frame(in: .named(HomeGridLayout.space)).minX >= HomeGridLayout.foldedOffset / 2
@@ -113,7 +114,7 @@ struct HomePage: View {
     }
 }
 
-/// Pastille « +N » : les cartes que le gabarit a dû replier. Rien si aucune.
+/// Pastille « +N » de l'en-tête : les cartes que le gabarit a dû replier. Rien si aucune.
 private struct HomeFoldedPill: View {
     @Environment(\.theme) private var theme
     let count: Int
@@ -121,15 +122,11 @@ private struct HomeFoldedPill: View {
 
     var body: some View {
         if count > 0 {
+            let shape = RoundedRectangle(cornerRadius: theme.shape.pillRadius, style: .continuous)
             Button(action: open) {
-                Text("+\(count)")
-                    .font(TotemFont.bodyStrong.monospacedDigit())
-                    .foregroundStyle(theme.colors.text)
-                    .padding(.horizontal, 18)
-                    .frame(minWidth: theme.space.minTouch, minHeight: HomeLayout.foldedPillHeight)
-                    .glass(Capsule(), role: .control)
+                InfoPill(value: "+\(count)", systemImage: "rectangle.stack.fill", symbolTint: theme.colors.textMuted)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(GlassPressStyle(shape: shape))
             .accessibilityLabel(count == 1 ? "Une carte de plus" : "\(count) cartes de plus")
             .accessibilityHint("Ouvre les cartes qui ne tiennent pas sur l'accueil")
         }
@@ -164,14 +161,15 @@ private struct HomeFoldedSheet<CardView: View>: View {
             .scrollIndicators(.hidden)
         }
         .padding(theme.space.screen)
-        .background(theme.colors.background.ignoresSafeArea())
     }
 }
 
-/// Date et heure, lisibles à 3 m, puis les pastilles météo. La droite reste libre pour les boutons du chrome.
+/// Date et heure, lisibles à 3 m, puis les pastilles météo et la pastille « +N » des cartes repliées.
 struct HomeHeader: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    var foldedCount = 0
+    var openFolded: () -> Void = {}
 
     var body: some View {
         HStack(alignment: .bottom, spacing: theme.space.gutter) {
@@ -189,8 +187,10 @@ struct HomeHeader: View {
                 }
             }
             Spacer(minLength: 8)
-            HomeWeatherPills()
-            Color.clear.frame(width: PageChrome.reservedWidth(theme), height: 1)
+            HStack(spacing: theme.space.grid) {
+                HomeWeatherPills()
+                HomeFoldedPill(count: foldedCount, open: openFolded)
+            }
         }
         .frame(maxHeight: .infinity, alignment: .bottom)
     }
@@ -200,7 +200,7 @@ struct HomeHeader: View {
 
 /// Rôle d'une vue dans le gabarit de l'accueil.
 enum HomeGridRole: LayoutValueKey {
-    case header, wide, main, flow, foldedPill
+    case header, wide, main, flow
 
     static let defaultValue = HomeGridRole.flow
 }
@@ -216,8 +216,12 @@ private struct HomeSlotPriority: LayoutValueKey {
 
 /// Pose l'en-tête puis les deux rangées selon `HomeGridFit`. Chaque carte est mesurée à la largeur de la colonne
 /// qu'elle viserait ; une carte sans objet mesure zéro et ne prend pas de place. Une carte qui ne tient nulle part
-/// est posée hors de l'écran (`foldedOffset`), jamais coupée ; la pastille « +N » prend alors le bas de la colonne
-/// étroite.
+/// est posée hors de l'écran (`foldedOffset`), à la largeur d'une colonne et à sa hauteur idéale, jamais coupée.
+///
+/// Une colonne vide cède sa largeur aux autres : les cartes sont alors posées plus larges qu'à la première mesure,
+/// et un texte qui passait sur deux lignes tient sur une. Le placement est donc refait une fois aux largeurs
+/// réelles, et gardé s'il occupe les mêmes largeurs ; sinon on garde la première mesure, plus étroite, qui
+/// laisse du vide mais ne coupe rien.
 struct HomeGridLayout: Layout {
     static let space = "homeGrid"
     /// Abscisse des cartes repliées, loin à droite de l'écran.
@@ -225,6 +229,23 @@ struct HomeGridLayout: Layout {
 
     var spacing: CGFloat
     var headerHeight: CGFloat
+
+    /// Placement des cartes pour des largeurs de mesure données.
+    private struct Placement {
+        /// Largeurs de mesure : colonne étroite de la rangée 1, puis les trois colonnes de la rangée 2.
+        var measured: [CGFloat]
+        var flow: HomeGridFit.Fit
+        var main: HomeGridFit.Fit
+        var firstRowHeight: CGFloat
+        /// Décalage de la rangée 2 sous le haut des rangées (0 si la rangée 1 est vide).
+        var secondRowOffset: CGFloat
+        /// Largeurs réelles : rangée 1 (lampes, étroite) et rangée 2 ; 0 pour une colonne vide.
+        var first: [CGFloat]
+        var second: [CGFloat]
+
+        var actual: [CGFloat] { [first[1]] + second }
+        var isMeasuredAtActualWidths: Bool { HomeGridFit.isMeasuredAtActualWidths(measured: measured, actual: actual) }
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
@@ -234,58 +255,62 @@ struct HomeGridLayout: Layout {
         let width = bounds.width
         let rowsTop = bounds.minY + headerHeight + spacing
         let rowHeight = max(0, (bounds.height - headerHeight - 2 * spacing) / 2)
-        let tallHeight = rowHeight * 2 + spacing
 
         let wide = subviews.indices.filter { subviews[$0][HomeGridRole.self] == .wide }
         let main = subviews.indices.filter { subviews[$0][HomeGridRole.self] == .main }
         let flow = subviews.indices.filter { subviews[$0][HomeGridRole.self] == .flow }
-        let pill = subviews.indices.first { subviews[$0][HomeGridRole.self] == .foldedPill }
 
+        // Toutes les colonnes occupées : les largeurs les plus étroites possibles.
         let narrowWidth = HomeGridFit.widths(total: width, fractions: HomeLayout.firstRow, used: [true, true],
                                              spacing: spacing)[1]
         let columnWidth = HomeGridFit.widths(total: width, fractions: HomeLayout.secondRow, used: [true, true, true],
                                              spacing: spacing)[0]
+        func measure(_ index: Int, _ columnWidth: CGFloat) -> CGSize {
+            subviews[index].sizeThatFits(ProposedViewSize(width: columnWidth, height: nil))
+        }
+        // Une carte plus large que la colonne (contenu de largeur fixe) n'y tient pas : elle irait déborder sur
+        // sa voisine. Elle cherche une autre colonne, sinon elle est repliée.
         func ideal(_ index: Int, _ columnWidth: CGFloat) -> CGFloat? {
             if subviews[index][HomeSlotFlexible.self] { return nil }
-            return subviews[index].sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height
-        }
-
-        let flowIdeals = flow.map { [ideal($0, narrowWidth), ideal($0, columnWidth), ideal($0, columnWidth)] }
-        let flowPriority = flow.map { subviews[$0][HomeSlotPriority.self] }
-        let mainIdeals = main.map { [ideal($0, columnWidth)] }
-        func flowFit(_ heights: [CGFloat]) -> HomeGridFit.Fit {
-            HomeGridFit.fit(ideals: flowIdeals, priority: flowPriority, heights: heights, spacing: spacing)
-        }
-        func mainFit(_ height: CGFloat) -> HomeGridFit.Fit {
-            HomeGridFit.fit(ideals: mainIdeals, heights: [height], spacing: spacing)
+            let size = measure(index, columnWidth)
+            return size.width > columnWidth + HomeGridFit.emptyThreshold ? .infinity : size.height
         }
         let wideIndex = wide.first { (ideal($0, width) ?? 1) > HomeGridFit.emptyThreshold }
+        let flowPriority = flow.map { subviews[$0][HomeSlotPriority.self] }
 
-        var flowHeights = [rowHeight, rowHeight, rowHeight]
-        var mainHeight = rowHeight
-        var flowResult = flowFit(flowHeights)
-        var mainResult = mainFit(mainHeight)
-        let hasFolded = pill != nil && !(flowResult.folded.isEmpty && mainResult.folded.isEmpty)
-        let firstRowUsed = wideIndex != nil || !flowResult.columns[0].isEmpty || hasFolded
-        let secondRowUsed = !mainResult.columns[0].isEmpty || !flowResult.columns[1].isEmpty
-            || !flowResult.columns[2].isEmpty
-        var firstRowHeight = rowHeight
-        var secondRowTop = rowsTop + rowHeight + spacing
-        if !secondRowUsed {
-            firstRowHeight = tallHeight
-            flowHeights = [tallHeight, 0, 0]
-        } else if !firstRowUsed {
-            secondRowTop = rowsTop
-            mainHeight = tallHeight
-            flowHeights = [0, tallHeight, tallHeight]
+        func placement(measured: [CGFloat]) -> Placement {
+            let flowIdeals = flow.map { [ideal($0, measured[0]), ideal($0, measured[2]), ideal($0, measured[3])] }
+            let mainIdeals = main.map { [ideal($0, measured[1])] }
+            func flowFit(_ heights: [CGFloat]) -> HomeGridFit.Fit {
+                HomeGridFit.fit(ideals: flowIdeals, priority: flowPriority, heights: heights, spacing: spacing)
+            }
+            func mainFit(_ height: CGFloat) -> HomeGridFit.Fit {
+                HomeGridFit.fit(ideals: mainIdeals, heights: [height], spacing: spacing)
+            }
+            // Une rangée vide cède sa hauteur à l'autre.
+            let flowAlone = flowFit(Array(repeating: rowHeight, count: 3)).columns
+            let rows = HomeGridFit.rows(rowHeight: rowHeight, spacing: spacing,
+                                        firstRowUsed: wideIndex != nil || !flowAlone[0].isEmpty,
+                                        secondRowUsed: !mainFit(rowHeight).columns[0].isEmpty
+                                            || !flowAlone[1].isEmpty || !flowAlone[2].isEmpty)
+            let flowResult = flowFit(rows.flowHeights)
+            let mainResult = mainFit(rows.mainHeight)
+            let first = HomeGridFit.widths(total: width, fractions: HomeLayout.firstRow,
+                                           used: [wideIndex != nil, !flowResult.columns[0].isEmpty], spacing: spacing)
+            let secondColumns = [mainResult.columns[0], flowResult.columns[1], flowResult.columns[2]]
+            let second = HomeGridFit.widths(total: width, fractions: HomeLayout.secondRow,
+                                            used: secondColumns.map { !$0.isEmpty }, spacing: spacing)
+            return Placement(measured: measured, flow: flowResult, main: mainResult,
+                             firstRowHeight: rows.firstRowHeight, secondRowOffset: rows.secondRowOffset,
+                             first: first, second: second)
         }
-        flowResult = flowFit(flowHeights)
-        mainResult = mainFit(mainHeight)
-        var showsPill = pill != nil && !(flowResult.folded.isEmpty && mainResult.folded.isEmpty) && flowHeights[0] > 0
-        if showsPill {
-            flowHeights[0] = max(0, flowHeights[0] - HomeLayout.foldedPillHeight - spacing)
-            flowResult = flowFit(flowHeights)
-            showsPill = !(flowResult.folded.isEmpty && mainResult.folded.isEmpty)
+
+        let nominal = placement(measured: [narrowWidth, columnWidth, columnWidth, columnWidth])
+        var chosen = nominal
+        if !nominal.isMeasuredAtActualWidths {
+            let remeasured = placement(measured: HomeGridFit.remeasureWidths(measured: nominal.measured,
+                                                                              actual: nominal.actual))
+            if remeasured.isMeasuredAtActualWidths { chosen = remeasured }
         }
 
         var placed = Set<Int>()
@@ -304,34 +329,35 @@ struct HomeGridLayout: Layout {
             place(header, x: bounds.minX, y: bounds.minY, width: width, height: headerHeight)
         }
 
-        let narrowUsed = !flowResult.columns[0].isEmpty || showsPill
-        let first = HomeGridFit.widths(total: width, fractions: HomeLayout.firstRow,
-                                       used: [wideIndex != nil, narrowUsed], spacing: spacing)
+        let first = chosen.first
         if let wideIndex {
-            place(wideIndex, x: bounds.minX, y: rowsTop, width: first[0], height: firstRowHeight)
+            place(wideIndex, x: bounds.minX, y: rowsTop, width: first[0], height: chosen.firstRowHeight)
         }
         let narrowX = bounds.minX + (first[0] > 0 ? first[0] + spacing : 0)
-        place(flowResult.columns[0], from: flow, x: narrowX, top: rowsTop, width: first[1])
-        if let pill, showsPill {
-            let size = subviews[pill].sizeThatFits(.unspecified)
-            place(pill, x: narrowX + first[1] - size.width, y: rowsTop + firstRowHeight - size.height,
-                  width: size.width, height: size.height)
-        }
+        place(chosen.flow.columns[0], from: flow, x: narrowX, top: rowsTop, width: first[1])
 
-        let secondColumns: [[HomeGridFit.Slot]] = [mainResult.columns[0], flowResult.columns[1], flowResult.columns[2]]
-        let second = HomeGridFit.widths(total: width, fractions: HomeLayout.secondRow,
-                                        used: secondColumns.map { !$0.isEmpty }, spacing: spacing)
+        let secondColumns: [[HomeGridFit.Slot]] = [chosen.main.columns[0], chosen.flow.columns[1],
+                                                   chosen.flow.columns[2]]
         var x = bounds.minX
-        for (column, slots) in secondColumns.enumerated() where second[column] > 0 {
-            place(slots, from: column == 0 ? main : flow, x: x, top: secondRowTop, width: second[column])
-            x += second[column] + spacing
+        for (column, slots) in secondColumns.enumerated() where chosen.second[column] > 0 {
+            place(slots, from: column == 0 ? main : flow, x: x, top: rowsTop + chosen.secondRowOffset,
+                  width: chosen.second[column])
+            x += chosen.second[column] + spacing
         }
 
-        let folded = Set(flowResult.folded.map { flow[$0] } + mainResult.folded.map { main[$0] })
+        // Une carte repliée garde une taille de carte, hors de l'écran : pas de mise en page écrasée à zéro.
+        let folded = Set(chosen.flow.folded.map { flow[$0] } + chosen.main.folded.map { main[$0] })
         for index in subviews.indices where !placed.contains(index) {
-            let origin = folded.contains(index) || index == pill
-                ? CGPoint(x: bounds.maxX + Self.foldedOffset, y: bounds.minY) : bounds.origin
-            subviews[index].place(at: origin, anchor: .topLeading, proposal: ProposedViewSize(width: 0, height: 0))
+            if folded.contains(index) {
+                let height = subviews[index][HomeSlotFlexible.self] ? HomeGridFit.flexibleMinimum
+                    : measure(index, columnWidth).height
+                subviews[index].place(at: CGPoint(x: bounds.maxX + Self.foldedOffset, y: bounds.minY),
+                                      anchor: .topLeading,
+                                      proposal: ProposedViewSize(width: columnWidth, height: height))
+            } else {
+                subviews[index].place(at: bounds.origin, anchor: .topLeading,
+                                      proposal: ProposedViewSize(width: 0, height: 0))
+            }
         }
     }
 }
