@@ -88,9 +88,9 @@ Pour ces réglages, utilise le même jeton « Éteindre » que le raccourci, ou 
 
 **Régénérer les clés** (avec confirmation) invalide l'appairage en cours : l'iPhone ne reçoit plus rien jusqu'au réappairage. C'est la chose à faire si tu crois qu'un texte d'appairage a fuité.
 
-## 7. Revenir à ntfy
+## 7. Canal de secours ntfy
 
-Réglages, Notifications iPhone, canal **ntfy (secours)** : la section du sujet ntfy réapparaît, le reste fonctionne comme avant (app ntfy abonnée au sujet). L'appairage PWA reste en mémoire et resservira en repassant sur PWA.
+ntfy reste disponible en secours, à retirer après validation de la PWA. Réglages, Notifications iPhone, canal **ntfy (secours)** : la section du sujet ntfy réapparaît (app ntfy abonnée au sujet). L'appairage PWA reste en mémoire et resservira en repassant sur PWA.
 
 ## 8. Publication de la PWA
 
