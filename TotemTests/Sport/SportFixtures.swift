@@ -51,6 +51,22 @@ enum SportFixtures {
     ]}]}}}
     """#
 
+    /// `2026/1/results/` réel (Grand Prix d'Australie), huit lignes gardées : deux arrivés, trois
+    /// doublés (dont un écart « +4.593 » qui n'est pas un écart au vainqueur), un arrêté classé R
+    /// avec le statut `Lapped`, un abandon et un non-partant.
+    static let jolpicaResultsAustralia2026 = #"""
+    {"MRData":{"xmlns":"","series":"f1","limit":"100","offset":"0","total":"22","RaceTable":{"season":"2026","round":"1","Races":[{"season":"2026","round":"1","raceName":"Australian Grand Prix","Circuit":{"circuitName":"Albert Park Grand Prix Circuit","Location":{"locality":"Melbourne","country":"Australia"}},"date":"2026-03-08","time":"04:00:00Z","Results":[
+    {"number":"63","position":"1","positionText":"1","points":"25","Driver":{"permanentNumber":"63","code":"RUS","givenName":"George","familyName":"Russell"},"Constructor":{"name":"Mercedes"},"grid":"1","laps":"58","status":"Finished","Time":{"millis":"4986801","time":"1:23:06.801"},"FastestLap":{"rank":"6","lap":"21","Time":{"time":"1:22.670"}}},
+    {"number":"12","position":"2","positionText":"2","points":"18","Driver":{"permanentNumber":"12","code":"ANT","givenName":"Andrea Kimi","familyName":"Antonelli"},"Constructor":{"name":"Mercedes"},"grid":"2","laps":"58","status":"Finished","Time":{"millis":"4989775","time":"+2.974"},"FastestLap":{"rank":"3","lap":"57","Time":{"time":"1:22.417"}}},
+    {"number":"87","position":"7","positionText":"7","points":"6","Driver":{"permanentNumber":"87","code":"BEA","givenName":"Oliver","familyName":"Bearman"},"Constructor":{"name":"Haas F1 Team"},"grid":"12","laps":"57","status":"Lapped","Time":{"millis":"4991394","time":"+4.593"},"FastestLap":{"rank":"11","lap":"22","Time":{"time":"1:24.020"}}},
+    {"number":"43","position":"14","positionText":"14","points":"0","Driver":{"permanentNumber":"43","code":"COL","givenName":"Franco","familyName":"Colapinto"},"Constructor":{"name":"Alpine F1 Team"},"grid":"16","laps":"56","status":"Lapped","Time":{"millis":"4995288","time":"+8.487"},"FastestLap":{"rank":"7","lap":"48","Time":{"time":"1:22.926"}}},
+    {"number":"11","position":"16","positionText":"16","points":"0","Driver":{"permanentNumber":"11","code":"PER","givenName":"Sergio","familyName":"Pérez"},"Constructor":{"name":"Cadillac F1 Team"},"grid":"18","laps":"55","status":"Lapped","Time":{"millis":"4994651","time":"+7.850"},"FastestLap":{"rank":"19","lap":"47","Time":{"time":"1:26.070"}}},
+    {"number":"18","position":"17","positionText":"R","points":"0","Driver":{"permanentNumber":"18","code":"STR","givenName":"Lance","familyName":"Stroll"},"Constructor":{"name":"Aston Martin"},"grid":"22","laps":"43","status":"Lapped","FastestLap":{"rank":"17","lap":"36","Time":{"time":"1:25.410"}}},
+    {"number":"14","position":"18","positionText":"R","points":"0","Driver":{"permanentNumber":"14","code":"ALO","givenName":"Fernando","familyName":"Alonso"},"Constructor":{"name":"Aston Martin"},"grid":"17","laps":"21","status":"Retired","FastestLap":{"rank":"18","lap":"15","Time":{"time":"1:25.713"}}},
+    {"number":"81","position":"21","positionText":"W","points":"0","Driver":{"permanentNumber":"81","code":"PIA","givenName":"Oscar","familyName":"Piastri"},"Constructor":{"name":"McLaren"},"grid":"5","laps":"0","status":"Did not start"}
+    ]}]}}}
+    """#
+
     /// Manche pas encore courue : Jolpica répond une table vide.
     static let jolpicaEmptyRace = #"""
     {"MRData":{"xmlns":"","series":"f1","limit":"30","offset":"0","total":"0","RaceTable":{"season":"2027","round":"1","Races":[]}}}
@@ -86,6 +102,12 @@ enum SportFixtures {
     /// Quota du jour épuisé : message d'API-Sports dans `errors.requests`, code 200.
     static let apiSportsDailyLimit = #"""
     {"get":"games","parameters":{"id":"45923"},"errors":{"requests":"You have reached the request limit for the day, Go to https://dashboard.api-football.com to upgrade your plan."},"results":0,"paging":{"current":1,"total":1},"response":[]}
+    """#
+
+    /// Saison refusée par l'offre gratuite : message dans `errors.plan`, code 200, au format des
+    /// erreurs réelles ci-dessus.
+    static let apiSportsPlanRefused = #"""
+    {"get":"games","parameters":{"team":"107","season":"2026"},"errors":{"plan":"Free plans do not have access to this season, try from 2022 to 2024."},"results":0,"paging":{"current":1,"total":1},"response":[]}
     """#
 
     /// Un match au format réel de `games`, avec le statut et le score voulus.

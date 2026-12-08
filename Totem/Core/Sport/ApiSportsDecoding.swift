@@ -46,10 +46,13 @@ enum ApiSportsProblem: Equatable, Sendable {
         }
     }
 
+    /// Les matchs et le classement ne demandent que la saison en cours : c'est elle que l'offre refuse.
+    static let planMessage = "L'offre gratuite d'API-Sports ne couvre pas la saison en cours. Le rugby est en pause, la F1 continue."
+
     var message: String {
         switch self {
         case .token: "Clé API-Sports refusée. Vérifier la clé dans Réglages, Sport."
-        case .plan(let text): "L'offre gratuite d'API-Sports refuse cette demande : \(text)"
+        case .plan: Self.planMessage
         case .dailyLimit: "Quota API-Sports du jour épuisé. Reprise après minuit UTC."
         case .rateLimit: "API-Sports limite les appels à la minute. Nouvel essai plus tard."
         case .other(let text): "API-Sports : \(text)"

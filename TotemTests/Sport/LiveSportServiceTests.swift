@@ -8,7 +8,7 @@ struct LiveSportServiceTests {
     let clock = TestClock(LiveSportServiceTests.now)
     let store = InMemoryLocalStore()
 
-    func makeService(_ transport: StubTransport, key: String? = "cle-test") -> LiveSportService {
+    func makeService(_ transport: any HTTPTransport, key: String? = "cle-test") -> LiveSportService {
         let secrets = InMemorySecretStore(key.map { [.apiSportsKey: $0] } ?? [:])
         let environment = ServiceEnvironment(clock: clock, time: .paris, secrets: secrets, store: store, http: transport, defaultMode: .live)
         return LiveSportService(environment: environment, schedules: false, userAgent: "Totem-test")
@@ -192,6 +192,77 @@ struct LiveSportServiceTests {
         #expect(transport.requests.last?.url?.absoluteString == "https://api.jolpi.ca/ergast/f1/2027/?limit=100")
     }
 
+    @Test func stopCancelsThePassInProgress() async {
+        let transport = GatedTransport(Self.handler())
+        let service = makeService(transport)
+        let pass = Task { await service.refresh(attention: .home) }
+        await transport.waitForCalls(1)
+        service.stop()
+        transport.open()
+        await pass.value
+        #expect(transport.callCount == 1)
+        #expect(ledger?.requests ?? 0 == 0)
+        #expect(service.f1Status == .idle)
+    }
+
+    @Test func arrivingOnTheSportPageWidensThePassInProgress() async {
+        let transport = GatedTransport(Self.handler())
+        let service = makeService(transport)
+        let home = Task { await service.refresh(attention: .home) }
+        await transport.waitForCalls(1)
+        let page = Task { await service.refresh(attention: .sportPage) }
+        await Task.yield()
+        transport.open()
+        await home.value
+        await page.value
+        let paths = transport.requests.map { $0.url!.absoluteString }
+        #expect(paths.contains("https://v1.rugby.api-sports.io/standings?league=16&season=2026"))
+        #expect(paths.contains("https://api.jolpi.ca/ergast/f1/2026/driverstandings/?limit=100"))
+        #expect(paths.filter { $0.contains("team=107") }.count == 1)
+    }
+
+    @Test func homeDuringASportPagePassWaitsWithoutANewPass() async {
+        let transport = GatedTransport(Self.handler())
+        let service = makeService(transport)
+        let page = Task { await service.refresh(attention: .sportPage) }
+        await transport.waitForCalls(1)
+        let home = Task { await service.refresh(attention: .home) }
+        await Task.yield()
+        transport.open()
+        await page.value
+        let count = transport.callCount
+        await home.value
+        #expect(transport.callCount == count)
+    }
+
+    @Test func seasonRefusedByTheFreePlanOnlyPausesRugby() async {
+        let transport = StubTransport(Self.handler { _ in (200, SportFixtures.apiSportsPlanRefused) })
+        let service = makeService(transport)
+        await service.refresh(attention: .home)
+        #expect(transport.requests.filter(Self.isApiSports).count == 1)
+        #expect(service.health == .degraded(ApiSportsProblem.planMessage))
+        #expect(ApiSportsProblem.planMessage.hasPrefix("L'offre gratuite d'API-Sports ne couvre pas la saison en cours"))
+        #expect(service.f1Status == .loaded)
+        #expect(service.rugbyStatus == .failed(ApiSportsProblem.planMessage))
+
+        clock.advance(by: 3 * 3600)
+        await service.refresh(attention: .home)
+        #expect(transport.requests.filter(Self.isApiSports).count == 1)
+
+        // Une nouvelle tentative au jour UTC suivant.
+        clock.set(iso("2026-12-09T00:05:00Z"))
+        await service.refresh(attention: .home)
+        #expect(transport.requests.filter(Self.isApiSports).count == 2)
+    }
+
+    @Test func withoutKeyAFormulaOneFailureIsShown() async {
+        let transport = StubTransport { _ in throw HTTPError.offline }
+        let service = makeService(transport, key: nil)
+        await service.refresh(attention: .home)
+        #expect(service.health == .degraded(SportFetchError.offline.message))
+        #expect(service.f1Status == .failed(SportFetchError.offline.message))
+    }
+
     @Test func offlineKeepsTheCachedCalendar() async {
         let transport = StubTransport(Self.handler())
         let service = makeService(transport, key: nil)
@@ -201,5 +272,71 @@ struct LiveSportServiceTests {
         await service.refresh(attention: .home)
         #expect(service.data.calendar?.season == 2026)
         #expect(service.f1Status == .stale(SportFetchError.offline.message))
+    }
+}
+
+struct SportClientTests {
+    private let transport = StubTransport { _ in (200, "{}") }
+
+    @Test func jolpicaRoutes() {
+        let client = JolpicaClient(transport: transport, userAgent: "Totem-test")
+        let requests: [SportRequest] = [
+            .f1Calendar(season: "current"), .f1Drivers(season: 2026), .f1Constructors(season: 2026),
+            .f1Results(season: 2026, round: 23), .f1Qualifying(season: 2026, round: 23),
+        ]
+        let urls = requests.map { client.makeRequest(path: JolpicaClient.path(for: $0)!).url!.absoluteString }
+        #expect(urls == [
+            "https://api.jolpi.ca/ergast/f1/current/?limit=100",
+            "https://api.jolpi.ca/ergast/f1/2026/driverstandings/?limit=100",
+            "https://api.jolpi.ca/ergast/f1/2026/constructorstandings/?limit=100",
+            "https://api.jolpi.ca/ergast/f1/2026/23/results/?limit=100",
+            "https://api.jolpi.ca/ergast/f1/2026/23/qualifying/?limit=100",
+        ])
+        #expect(client.makeRequest(path: JolpicaClient.path(for: .f1Calendar(season: "2027"))!).url!.absoluteString
+            == "https://api.jolpi.ca/ergast/f1/2027/?limit=100")
+        #expect(JolpicaClient.path(for: .rugbyGame(id: 1)) == nil)
+    }
+
+    @Test func apiSportsGamesRoute() throws {
+        let client = ApiSportsClient(transport: transport)
+        let team = try #require(ApiSportsClient.route(for: .rugbyTeam(teamId: 107, season: 2026)))
+        let request = client.makeRequest(path: team.path, query: team.query, key: "cle-test")
+        #expect(request.url!.absoluteString == "https://v1.rugby.api-sports.io/games?season=2026&team=107")
+        #expect(request.value(forHTTPHeaderField: ApiSportsClient.keyHeader) == "cle-test")
+        let game = try #require(ApiSportsClient.route(for: .rugbyGame(id: 45923)))
+        #expect(client.makeRequest(path: game.path, query: game.query, key: "k").url!.absoluteString
+            == "https://v1.rugby.api-sports.io/games?id=45923")
+    }
+}
+
+/// Transport qui retient chaque réponse jusqu'à `open()`, pour agir pendant un passage.
+final class GatedTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private let handler: StubTransport.Handler
+    private var recorded: [URLRequest] = []
+    private var isOpen = false
+
+    init(_ handler: @escaping StubTransport.Handler) {
+        self.handler = handler
+    }
+
+    var requests: [URLRequest] { lock.withLock { recorded } }
+    var callCount: Int { requests.count }
+
+    func open() { lock.withLock { isOpen = true } }
+
+    func waitForCalls(_ count: Int) async {
+        while callCount < count { await Task.yield() }
+    }
+
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        lock.withLock { recorded.append(request) }
+        while !lock.withLock({ isOpen }) {
+            try Task.checkCancellation()
+            await Task.yield()
+        }
+        let (status, body) = try handler(request)
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+        return (Data(body.utf8), response)
     }
 }

@@ -31,6 +31,10 @@ struct SportPage: View {
             }
         }
         .onAppear { Task { await services.sport.wake() } }
+        // Les pages du défilement restent chargées : `onAppear` ne revient pas à chaque arrivée.
+        .onChange(of: services.router.page) { _, page in
+            if page == .sport { Task { await services.sport.wake() } }
+        }
     }
 }
 
@@ -155,7 +159,8 @@ private struct F1Column: View {
                 SportListCard(title: "Course · \(F1Names.grandPrix(result.raceName))") {
                     ForEach(result.entries.prefix(10), id: \.position) { entry in
                         RankRow(position: entry.positionText, name: entry.driver.familyName,
-                                detail: F1Names.team(entry.team), value: entry.time ?? entry.status)
+                                detail: F1Names.team(entry.team),
+                                value: F1ResultText.value(entry, leaderLaps: result.leaderLaps))
                     }
                 }
             }

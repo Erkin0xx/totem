@@ -28,7 +28,9 @@ final class LiveSportService: SportService {
     @ObservationIgnored private var attention: @MainActor () -> SportAttention = { .none }
     @ObservationIgnored private var f1Error: SportFetchError?
     @ObservationIgnored private var rugbyError: SportFetchError?
-    @ObservationIgnored private var inFlight: Task<Void, Never>?
+    /// Passage en cours, avec l'attention pour laquelle il a été planifié.
+    @ObservationIgnored private var inFlight: (task: Task<Void, Never>, attention: SportAttention, id: Int)?
+    @ObservationIgnored private var passCount = 0
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var isStopped = false
 
@@ -70,23 +72,31 @@ final class LiveSportService: SportService {
         isStopped = true
         loop?.cancel()
         loop = nil
+        inFlight?.task.cancel()
     }
 
     func wake() async {
         await refresh(attention: attention())
     }
 
-    /// Un seul passage à la fois ; un appel concurrent attend le passage en cours.
+    /// Un seul passage à la fois. Un appel concurrent attend le passage en cours, puis en relance un
+    /// si celui-ci a été planifié pour moins (accueil alors qu'on arrive sur la page Sport).
     func refresh(attention: SportAttention) async {
-        if let inFlight {
-            await inFlight.value
-            return
+        while let current = inFlight {
+            await current.task.value
+            if current.attention.covers(attention) { return }
+            if inFlight?.id == current.id { inFlight = nil }
         }
+        passCount += 1
+        let id = passCount
         let task = Task { await self.perform(attention: attention) }
-        inFlight = task
+        inFlight = (task, attention, id)
         await task.value
-        inFlight = nil
+        if inFlight?.id == id { inFlight = nil }
     }
+
+    /// Arrêt demandé : plus aucun appel, même au milieu d'un passage.
+    private var shouldContinue: Bool { !isStopped && !Task.isCancelled }
 
     private func perform(attention: SportAttention) async {
         let today = time.startOfDay(clock.now)
@@ -103,12 +113,14 @@ final class LiveSportService: SportService {
         for (index, request) in SportFetchPlanner.f1Requests(now: clock.now, cache: data, attention: attention).enumerated() {
             // Jolpica limite à 4 requêtes par seconde sans jeton.
             if index > 0, schedules { try? await Task.sleep(for: .milliseconds(300)) }
+            guard shouldContinue else { return }
             await runF1(request)
         }
         if let apiKey {
             let requests = SportFetchPlanner.rugbyRequests(
                 now: clock.now, cache: data, ledger: loadLedger(apiKey), attention: attention, time: time)
             for request in requests {
+                guard shouldContinue else { return }
                 guard spend(apiKey) else { break }
                 await runRugby(request, key: apiKey)
             }
@@ -125,6 +137,8 @@ final class LiveSportService: SportService {
             let body = try await jolpica.fetch(path: path)
             try apply(request, f1Body: body)
             f1Error = nil
+        } catch _ where Task.isCancelled {
+            return
         } catch let error as SportFetchError {
             f1Error = error
             Log.sport.error("Jolpica en échec \(request.key, privacy: .public) : \(error.message, privacy: .public)")
@@ -180,6 +194,8 @@ final class LiveSportService: SportService {
             if let remaining { updateLedger(key) { $0.noteServerRemaining(remaining) } }
             try apply(request, rugbyBody: body)
             rugbyError = nil
+        } catch _ where Task.isCancelled {
+            return
         } catch let error as SportFetchError {
             fail(error, key: key, request: request)
         } catch let error as ApiSportsDecodeError {
@@ -218,6 +234,9 @@ final class LiveSportService: SportService {
         rugbyError = error
         Log.sport.error("API-Sports en échec \(request.key, privacy: .public) : \(error.message, privacy: .public)")
         guard case .apiSports(let problem) = error else { return }
+        if case .plan(let text) = problem {
+            Log.sport.error("Offre API-Sports : \(text, privacy: .public)")
+        }
         switch problem {
         case .dailyLimit:
             updateLedger(key) { $0.serverUsed = ApiSportsBudget.dailyLimit }
@@ -235,7 +254,7 @@ final class LiveSportService: SportService {
         guard let apiKey = key() else {
             return SportTestOutcome(success: false, message: "Saisir d'abord la clé API-Sports.")
         }
-        if let inFlight { await inFlight.value }
+        if let inFlight { await inFlight.task.value }
         guard spend(apiKey, forTest: true) else {
             return SportTestOutcome(success: false, message: "Budget API-Sports du jour épuisé (\(ApiSportsBudget.usable) appels). Réessayer après minuit UTC.")
         }
@@ -326,11 +345,14 @@ final class LiveSportService: SportService {
             let ledger = loadLedger(apiKey)
             if let halted = ledger.halted {
                 newRugby = data.rugbyGames.isEmpty ? .failed(halted) : .stale(halted)
-                newHealth = .unavailable(halted)
+                // Offre insuffisante : la clé est bonne et la F1 marche, seul le rugby manque.
+                newHealth = halted == ApiSportsProblem.planMessage ? .degraded(halted) : .unavailable(halted)
             } else {
                 newRugby = status(hasData: !data.rugbyGames.isEmpty || !data.teamsFetchedAt.isEmpty, error: rugbyError)
                 newHealth = (rugbyError ?? f1Error).map { .degraded($0.message) } ?? .ok
             }
+        } else if let f1Error {
+            newHealth = .degraded(f1Error.message)
         } else {
             newHealth = .notConfigured("Saisir la clé API-Sports dans Réglages, Sport, pour le rugby. La F1 fonctionne sans clé.")
         }

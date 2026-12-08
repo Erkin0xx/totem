@@ -72,6 +72,7 @@ private struct JResult: Decodable {
     var Driver: JDriver
     var Constructor: JConstructor?
     var status: String?
+    var laps: String?
     var Time: JTime?
 }
 
@@ -192,7 +193,8 @@ enum JolpicaParser {
                 team: row.Constructor?.name ?? "",
                 points: Double(row.points ?? "") ?? 0,
                 status: row.status ?? "",
-                time: row.Time?.time
+                time: row.Time?.time,
+                laps: row.laps.flatMap { Int($0) }
             )
         }
         return F1RaceResult(season: Int(race.season) ?? 0, round: Int(race.round) ?? 0, raceName: race.raceName,

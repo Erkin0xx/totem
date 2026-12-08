@@ -119,8 +119,10 @@ struct F1ResultEntry: Codable, Hashable, Sendable {
     var team: String
     var points: Double
     var status: String
-    /// Temps du vainqueur ou écart (« +4.512 »), absent pour les pilotes à un tour ou plus.
+    /// Temps du vainqueur ou écart. Jolpica en donne aussi un aux pilotes doublés (écart avec le
+    /// pilote devant au même tour) : ne l'afficher que pour `Finished` (voir `F1ResultText`).
     var time: String?
+    var laps: Int? = nil
 }
 
 struct F1RaceResult: Codable, Hashable, Sendable {
@@ -128,6 +130,8 @@ struct F1RaceResult: Codable, Hashable, Sendable {
     var round: Int
     var raceName: String
     var entries: [F1ResultEntry]
+
+    var leaderLaps: Int? { entries.first { $0.position == 1 }?.laps }
 }
 
 struct F1QualifyingEntry: Codable, Hashable, Sendable {
@@ -331,9 +335,10 @@ enum F1Names {
         name.replacingOccurrences(of: " F1 Team", with: "")
     }
 
-    /// « Abu Dhabi Grand Prix » devient « Grand Prix d'Abu Dhabi » ; un nom inconnu reste tel quel.
+    /// « Abu Dhabi Grand Prix » devient « Grand Prix d'Abu Dhabi » ; un nom inconnu, ou suivi d'un
+    /// complément (« Bahrain Grand Prix in Malaysia »), reste tel quel.
     static func grandPrix(_ name: String) -> String {
-        guard let range = name.range(of: " Grand Prix") else { return name }
+        guard let range = name.range(of: " Grand Prix"), range.upperBound == name.endIndex else { return name }
         let place = String(name[..<range.lowerBound])
         guard let french = grandsPrix[place] else { return name }
         return "Grand Prix \(french)"
@@ -404,6 +409,14 @@ enum SportAttention: Equatable, Sendable {
     case home
     /// Page Sport visible : tout.
     case sportPage
+
+    /// Ce qu'un passage planifié pour `self` couvre : la page Sport couvre l'accueil.
+    func covers(_ other: SportAttention) -> Bool {
+        switch (self, other) {
+        case (.sportPage, _), (.home, .home), (.home, .none), (.none, .none): true
+        default: false
+        }
+    }
 
     static func evaluate(page: Page?, hasScreen: Bool, isBlackout: Bool, isGoodNight: Bool, isAbsent: Bool) -> SportAttention {
         guard !hasScreen, !isBlackout, !isGoodNight, !isAbsent else { return .none }

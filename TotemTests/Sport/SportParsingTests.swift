@@ -99,8 +99,33 @@ struct JolpicaParsingTests {
         #expect(throws: JolpicaError.unreadable) { try JolpicaParser.calendar(Data("<html>".utf8)) }
     }
 
+    @Test func resultColumnOnTheRealAustralianGrandPrix() throws {
+        let result = try #require(try JolpicaParser.raceResult(Data(SportFixtures.jolpicaResultsAustralia2026.utf8)))
+        #expect(result.leaderLaps == 58)
+        #expect(result.entries.map(\.laps) == [58, 58, 57, 56, 55, 43, 21, 0])
+        let texts = result.entries.map { F1ResultText.value($0, leaderLaps: result.leaderLaps) }
+        #expect(texts == ["1:23:06.801", "+2.974", "À un tour", "À 2 tours", "À 3 tours", "Abandon", "Abandon", "Non partant"])
+    }
+
+    @Test func resultColumnForOtherStatuses() {
+        func entry(_ positionText: String, _ status: String, time: String? = nil, laps: Int? = nil) -> F1ResultEntry {
+            F1ResultEntry(position: 5, positionText: positionText, driver: F1Driver(givenName: "A", familyName: "B"),
+                          team: "", points: 0, status: status, time: time, laps: laps)
+        }
+        #expect(F1ResultText.value(entry("12", "+1 Lap"), leaderLaps: nil) == "À un tour")
+        #expect(F1ResultText.value(entry("15", "+3 Laps"), leaderLaps: nil) == "À 3 tours")
+        #expect(F1ResultText.value(entry("D", "Disqualified"), leaderLaps: 58) == "Disqualifié")
+        #expect(F1ResultText.value(entry("19", "Disqualified"), leaderLaps: 58) == "Disqualifié")
+        #expect(F1ResultText.value(entry("20", "Did not start"), leaderLaps: 58) == "Non partant")
+        #expect(F1ResultText.value(entry("W", "Withdrew"), leaderLaps: 58) == "Non partant")
+        #expect(F1ResultText.value(entry("14", "Lapped", time: "+8.487"), leaderLaps: nil) == "Doublé")
+        #expect(F1ResultText.value(entry("N", "Engine"), leaderLaps: 58) == "Engine")
+        #expect(F1ResultText.value(entry("16", "+1 Lapse"), leaderLaps: 58) == "+1 Lapse")
+    }
+
     @Test func unknownGrandPrixKeepsItsName() {
         #expect(F1Names.grandPrix("70th Anniversary Grand Prix") == "70th Anniversary Grand Prix")
+        #expect(F1Names.grandPrix("Bahrain Grand Prix in Malaysia") == "Bahrain Grand Prix in Malaysia")
         #expect(F1Names.grandPrix("Mexico City Grand Prix") == "Grand Prix de Mexico")
     }
 }
