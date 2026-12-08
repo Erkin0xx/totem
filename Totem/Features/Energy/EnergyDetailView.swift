@@ -58,17 +58,19 @@ struct EnergyDetailView: View {
     private func consumption(_ summary: EnergySummary, format: EnergyFormat) -> some View {
         let day = summary.day
         let reference = summary.reference.map { format.referenceLabel($0.date, now: services.environment.clock.now) }
+        let trend = EnergyTrend.of(summary)
+        let gap = summary.deltaPercent.map { "\(format.signedPercent($0)) vs \((reference ?? "").lowercased())" }
         return EnergyStat(
             systemImage: "bolt.fill",
             caption: "Consommation",
             value: format.kWh(day.totalKWh),
             valueIsMuted: !day.isComplete,
-            detail: !day.isComplete ? format.missing(day.missingSlots)
-                : summary.deltaPercent.map { "\(format.signedPercent($0)) vs \((reference ?? "").lowercased())" },
-            detailSymbol: !day.isComplete ? "hourglass" : EnergyTrend.of(summary)?.symbol,
-            detailTint: day.isComplete ? tint(EnergyTrend.of(summary)) : nil
+            detail: !day.isComplete ? format.missing(day.missingSlots) : gap,
+            // Sans comparaison possible (semaine précédente incomplète), un sablier plutôt qu'un signe de tendance.
+            detailSymbol: trend?.symbol ?? (!day.isComplete || gap != nil ? "hourglass" : nil),
+            detailTint: tint(trend),
+            spokenDetail: !day.isComplete ? format.missing(day.missingSlots) : format.comparisonSentence(summary)
         )
-        .accessibilityValue(format.comparisonSentence(summary) ?? "")
     }
 
     private func tint(_ trend: EnergyTrend?) -> Color? {
@@ -95,13 +97,17 @@ struct EnergyDetailView: View {
         return Card {
             VStack(alignment: .leading, spacing: theme.space.grid) {
                 HStack(spacing: theme.space.iconGap) {
-                    Image(systemName: "chart.bar.fill")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(theme.colors.textMuted)
-                        .accessibilityHidden(true)
-                    Text(summary.day.hasCurve ? "Par demi-heure" : "Total de la journée")
-                        .font(TotemFont.body)
-                        .foregroundStyle(theme.colors.text)
+                    HStack(spacing: theme.space.iconGap) {
+                        Image(systemName: "chart.bar.fill")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(theme.colors.textMuted)
+                            .accessibilityHidden(true)
+                        Text(summary.day.hasCurve ? "Par demi-heure" : "Total de la journée")
+                            .font(TotemFont.body)
+                            .foregroundStyle(theme.colors.text)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: theme.space.grid)
                     legend(summary, french: french)
                 }
@@ -184,6 +190,8 @@ struct EnergyStat: View {
     var detail: String?
     var detailSymbol: String?
     var detailTint: Color?
+    /// Détail lu par VoiceOver s'il diffère de l'affiché (phrase de comparaison au lieu de « −11 % vs lun. 30 »).
+    var spokenDetail: String?
 
     var body: some View {
         let parts = EnergyFormat.valueAndUnit(value)
@@ -192,7 +200,7 @@ struct EnergyStat: View {
                 Image(systemName: systemImage)
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(theme.colors.textMuted)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(parts.value)
                         .font(TotemFont.value)
                         .tracking(theme.typography.valueTracking)
@@ -205,7 +213,7 @@ struct EnergyStat: View {
                 }
                 .lineLimit(1)
                 if let detail {
-                    HStack(spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
                         if let detailSymbol {
                             Image(systemName: detailSymbol)
                                 .font(.system(size: 15, weight: .semibold))
@@ -213,15 +221,17 @@ struct EnergyStat: View {
                         }
                         Text(detail)
                             .foregroundStyle(detailTint ?? theme.colors.textMuted)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .font(TotemFont.body)
                 }
             }
+            // Les trois chiffres d'une rangée gardent la même hauteur, avec ou sans ligne de détail.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(caption) : \(value)\(detail.map { ", \($0)" } ?? "")")
+        .accessibilityLabel("\(caption) : \(value)\((spokenDetail ?? detail).map { ", \($0)" } ?? "")")
     }
 }
 
@@ -239,11 +249,12 @@ private struct EnergyNotesCard: View {
                 Image(systemName: "calendar")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(theme.colors.textMuted)
-                    .accessibilityHidden(true)
+                    .accessibilityLabel("Semaine précédente")
+                    .accessibilityAddTraits(.isHeader)
                 if let reference = summary.reference {
                     let parts = EnergyFormat.valueAndUnit(format.kWh(reference.totalKWh))
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(parts.value)
                                 .font(TotemFont.value)
                                 .tracking(theme.typography.valueTracking)
@@ -264,7 +275,7 @@ private struct EnergyNotesCard: View {
                     }
                     .lineLimit(1)
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Semaine précédente, \(format.format.longDate(reference.date)) : \(format.kWh(reference.totalKWh))")
+                    .accessibilityLabel("\(format.format.longDate(reference.date)) : \(format.kWh(reference.totalKWh))")
                 } else {
                     Text("Pas de données la semaine précédente")
                         .font(TotemFont.body)

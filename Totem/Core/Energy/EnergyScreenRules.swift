@@ -6,14 +6,15 @@ enum EnergyTrend: Equatable, Sendable {
     case down
     /// Plus consommé : flèche vers le haut, en alerte.
     case up
-    /// Moins d'un demi-point d'écart, ou comparaison sur une journée incomplète : neutre.
+    /// Moins d'un demi-point d'écart : neutre.
     case flat
 
     static let threshold = 0.5
 
+    /// Nil sans comparaison possible : pas de semaine précédente, ou une des deux journées incomplète.
+    /// L'écran n'affiche alors aucun signe de tendance, pas même « = ».
     static func of(_ summary: EnergySummary) -> EnergyTrend? {
-        guard let percent = summary.deltaPercent else { return nil }
-        guard summary.isComparable else { return .flat }
+        guard let percent = summary.deltaPercent, summary.isComparable else { return nil }
         if percent > threshold { return .up }
         if percent < -threshold { return .down }
         return .flat

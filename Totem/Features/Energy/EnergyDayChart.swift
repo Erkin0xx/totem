@@ -74,7 +74,7 @@ struct EnergyDayChart: View {
                 yStart: .value("Base", 0.0),
                 yEnd: .value("Puissance", bar.kW)
             )
-            .foregroundStyle(bar.id == peak ? theme.colors.warning : theme.colors.surface3)
+            .foregroundStyle(bar.id == peak ? theme.colors.warning : EnergyDayChart.barFill(theme))
         }
     }
 
@@ -90,6 +90,11 @@ struct EnergyDayChart: View {
             .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 4]))
             .foregroundStyle(theme.colors.textMuted)
         }
+    }
+
+    /// Barres en blanc à 22 % (spécification, section 4.3) : seul le pic est en couleur.
+    static func barFill(_ theme: Theme) -> Color {
+        theme.colors.text.opacity(0.22)
     }
 
     private func hours(of day: EnergyDay) -> Double {
@@ -158,7 +163,7 @@ struct EnergyTotalsChart: View {
                 .foregroundStyle(theme.colors.primary)
             if let reference = summary.reference {
                 BarMark(x: .value("Jour", labels.reference), y: .value("kWh", reference.totalKWh), width: .fixed(90))
-                    .foregroundStyle(theme.colors.surface3)
+                    .foregroundStyle(EnergyDayChart.barFill(theme))
             }
         }
         .chartYAxis {
