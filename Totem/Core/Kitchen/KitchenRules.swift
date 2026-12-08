@@ -69,12 +69,17 @@ struct ShoppingListPlan: Equatable, Sendable {
 /// - Quantité vide : nil ; trop longue (plus de 60 caractères) : tronquée.
 enum ShoppingListBuilder {
     static func plan(for recipe: Recipe, existing: [ShoppingItem]) -> ShoppingListPlan {
+        plan(ingredients: recipe.ingredients, recipeId: recipe.id, existing: existing)
+    }
+
+    /// Même règle pour des ingrédients sans recette enregistrée (idée repas acceptée).
+    static func plan(ingredients: [Ingredient], recipeId: UUID?, existing: [ShoppingItem]) -> ShoppingListPlan {
         let listedKeys = Set(existing.filter { !$0.checked }.map(\.label.matchKey))
         var additions: [ShoppingDraft] = []
         var alreadyListed: [String] = []
         var positions: [String: Int] = [:]
 
-        for ingredient in recipe.ingredients {
+        for ingredient in ingredients {
             guard let name = ingredient.name.nonEmptyTrimmed else { continue }
             let label = String(name.prefix(Contract.labelMax))
             let key = label.matchKey
@@ -89,7 +94,7 @@ enum ShoppingListBuilder {
                 continue
             }
             positions[key] = additions.count
-            additions.append(ShoppingDraft(label: label, quantity: quantity, recipeId: recipe.id))
+            additions.append(ShoppingDraft(label: label, quantity: quantity, recipeId: recipeId))
         }
         return ShoppingListPlan(additions: additions, alreadyListed: alreadyListed)
     }

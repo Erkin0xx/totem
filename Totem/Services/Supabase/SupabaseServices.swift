@@ -24,6 +24,16 @@ protocol RecipesService: TotemService {
     func setChecked(_ id: ShoppingItem.ID, _ checked: Bool) async throws
     func deleteShoppingItem(_ id: ShoppingItem.ID) async throws
     func clearCheckedItems() async throws
+
+    // Santé et repas (migration 0002)
+    /// Idées proposées par Claude, en attente puis récentes (`MealIdeaRules.ordered`).
+    var mealIdeas: [MealIdea] { get }
+    var foodPreferences: [FoodPreference] { get }
+    func setFavorite(_ id: Recipe.ID, _ isFavorite: Bool) async throws
+    /// Renvoie le résumé à afficher (« Idée acceptée, recette ajoutée. 3 articles ajoutés. »).
+    @discardableResult
+    func acceptMealIdea(_ id: MealIdea.ID, createRecipe: Bool) async throws -> String
+    func rejectMealIdea(_ id: MealIdea.ID, choice: MealRejectionChoice?, ingredient: String?) async throws
 }
 
 @MainActor

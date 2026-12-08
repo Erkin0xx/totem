@@ -78,10 +78,16 @@ struct RecipeRow: Codable, Hashable, Sendable {
     var ingredients: [IngredientJSON]
     var steps: [StepJSON]
     var createdAt: Date
+    var kcalPerServing: Int?
+    var kcalTotal: Int?
+    var isFavorite: Bool
 
     enum CodingKeys: String, CodingKey, CaseIterable {
         case id, title, servings, ingredients, steps
         case createdAt = "created_at"
+        case kcalPerServing = "kcal_per_serving"
+        case kcalTotal = "kcal_total"
+        case isFavorite = "is_favorite"
     }
 
     init(_ recipe: Recipe) {
@@ -91,6 +97,22 @@ struct RecipeRow: Codable, Hashable, Sendable {
         ingredients = recipe.ingredients.map { IngredientJSON(name: $0.name, quantity: $0.quantity) }
         steps = recipe.steps.map { StepJSON(text: $0.text, durationSec: $0.durationSec) }
         createdAt = recipe.createdAt
+        kcalPerServing = recipe.kcalPerServing
+        kcalTotal = recipe.kcalTotal
+        isFavorite = recipe.isFavorite
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(title, forKey: .title)
+        try c.encode(servings, forKey: .servings)
+        try c.encode(ingredients, forKey: .ingredients)
+        try c.encode(steps, forKey: .steps)
+        try c.encode(createdAt, forKey: .createdAt)
+        try c.encode(kcalPerServing, forKey: .kcalPerServing)
+        try c.encode(kcalTotal, forKey: .kcalTotal)
+        try c.encode(isFavorite, forKey: .isFavorite)
     }
 
     init(from decoder: any Decoder) throws {
@@ -105,6 +127,10 @@ struct RecipeRow: Codable, Hashable, Sendable {
         ingredients = try c.decodeIfPresent([IngredientJSON].self, forKey: .ingredients) ?? []
         steps = try c.decode([StepJSON].self, forKey: .steps)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
+        // Colonnes de 0002 : absentes (base pas encore migrée) ou illisibles, la recette reste lisible.
+        kcalPerServing = SupabaseLenient.int(c, .kcalPerServing, in: RecipeCalories.perServingRange, table: "recipes")
+        kcalTotal = SupabaseLenient.int(c, .kcalTotal, in: RecipeCalories.totalRange, table: "recipes")
+        isFavorite = (try? c.decodeIfPresent(Bool.self, forKey: .isFavorite)) ?? false
     }
 
     var model: Recipe {
@@ -114,7 +140,10 @@ struct RecipeRow: Codable, Hashable, Sendable {
                ingredients: ingredients.map { Ingredient(name: $0.name.trimmingCharacters(in: .whitespacesAndNewlines),
                                                           quantity: $0.quantity?.trimmingCharacters(in: .whitespacesAndNewlines)) },
                steps: steps.map { RecipeStep(text: $0.text.trimmingCharacters(in: .whitespacesAndNewlines), durationSec: $0.durationSec) },
-               createdAt: createdAt)
+               createdAt: createdAt,
+               kcalPerServing: kcalPerServing,
+               kcalTotal: kcalTotal,
+               isFavorite: isFavorite)
     }
 }
 

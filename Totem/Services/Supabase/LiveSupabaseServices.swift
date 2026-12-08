@@ -75,18 +75,25 @@ final class LiveSupabaseAuthService: SupabaseAuthService {
 @Observable
 final class LiveRecipesService: RecipesService, SupabaseSyncing {
     let mode = ServiceMode.live
-    let tables = ["recipes", "shopping_items"]
+    let tables = ["recipes", "shopping_items", "meal_ideas", "food_preferences"]
     private(set) var recipes: [Recipe] = []
     private(set) var shoppingItems: [ShoppingItem] = []
+    private(set) var allMealIdeas: [MealIdea] = []
+    private(set) var foodPreferences: [FoodPreference] = []
     private(set) var lastError: String?
+    /// Erreur propre aux tables de 0002 : la base peut ne pas être migrée, les recettes restent.
+    private(set) var mealsError: String?
     @ObservationIgnored private let backend: SupabaseBackend?
+    @ObservationIgnored private let clock: any AppClock
 
-    init(backend: SupabaseBackend?) {
+    init(backend: SupabaseBackend?, clock: any AppClock = SystemClock()) {
         self.backend = backend
+        self.clock = clock
         backend?.register(self)
     }
 
-    var health: ServiceHealth { liveHealth(backend, lastError: lastError) }
+    var health: ServiceHealth { liveHealth(backend, lastError: lastError ?? mealsError) }
+    var mealIdeas: [MealIdea] { MealIdeaRules.ordered(allMealIdeas) }
 
     func start() async {}
 
@@ -111,6 +118,28 @@ final class LiveRecipesService: RecipesService, SupabaseSyncing {
         } catch {
             Log.supabase.error("Lecture des recettes en échec : \(String(describing: error), privacy: .public)")
             lastError = SupabaseServiceError.describe(error)
+            return
+        }
+        await resyncMeals(client)
+    }
+
+    /// Favorites anciennes, idées repas et préférences (0002), lues à part : sans la migration,
+    /// les recettes et les courses restent affichées.
+    private func resyncMeals(_ client: SupabaseClient) async {
+        do {
+            let favoriteData = try await client.from("recipes").select().eq("is_favorite", value: true)
+                .order("created_at", ascending: false).limit(500).execute().data
+            let ideaData = try await client.from("meal_ideas").select().order("created_at", ascending: false).limit(50).execute().data
+            let preferenceData = try await client.from("food_preferences").select().order("created_at", ascending: true).limit(300).execute().data
+            let favorites = try SupabaseRowDecoding.decodeList(RecipeRow.self, from: favoriteData, table: "recipes").map(\.model)
+            recipes = RecipeListRules.merged(recent: recipes, favorites: favorites)
+            allMealIdeas = try SupabaseRowDecoding.decodeList(MealIdeaRow.self, from: ideaData, table: "meal_ideas").map(\.model)
+            foodPreferences = try SupabaseRowDecoding.decodeList(FoodPreferenceRow.self, from: preferenceData, table: "food_preferences")
+                .map(\.model)
+            mealsError = nil
+        } catch {
+            Log.supabase.error("Lecture des idées repas en échec : \(String(describing: error), privacy: .public)")
+            mealsError = "Idées repas indisponibles (migration 0002 appliquée ?) : \(SupabaseServiceError.describe(error))"
         }
     }
 
@@ -120,6 +149,17 @@ final class LiveRecipesService: RecipesService, SupabaseSyncing {
             guard let recipe = decode(RecipeRow.self, data)?.model else { return }
             recipes.removeAll { $0.id == recipe.id }
             recipes = newestFirst(recipes + [recipe], by: \.createdAt)
+        case ("meal_ideas", .upsert(let data)):
+            guard let idea = decode(MealIdeaRow.self, data)?.model else { return }
+            upsertIdea(idea)
+        case ("meal_ideas", .delete(let id)):
+            allMealIdeas.removeAll { $0.id == id }
+        case ("food_preferences", .upsert(let data)):
+            guard let preference = decode(FoodPreferenceRow.self, data)?.model else { return }
+            foodPreferences.removeAll { $0.id == preference.id }
+            foodPreferences.append(preference)
+        case ("food_preferences", .delete(let id)):
+            foodPreferences.removeAll { $0.id == id }
         case ("recipes", .delete(let id)):
             recipes.removeAll { $0.id == id }
             for index in shoppingItems.indices where shoppingItems[index].recipeId == id {
@@ -138,7 +178,89 @@ final class LiveRecipesService: RecipesService, SupabaseSyncing {
     func reset() {
         recipes = []
         shoppingItems = []
+        allMealIdeas = []
+        foodPreferences = []
         lastError = nil
+        mealsError = nil
+    }
+
+    func setFavorite(_ id: Recipe.ID, _ isFavorite: Bool) async throws {
+        let client = try signedInClient(backend)
+        guard let index = recipes.firstIndex(where: { $0.id == id }) else { throw ContractError.recipeNotFound }
+        let previous = recipes[index].isFavorite
+        recipes[index].isFavorite = isFavorite
+        do {
+            try await request {
+                try await client.from("recipes").update(RecipeFavoritePatch(isFavorite: isFavorite), returning: .minimal)
+                    .eq("id", value: id.uuidString).execute()
+            }
+        } catch {
+            if let current = recipes.firstIndex(where: { $0.id == id }) { recipes[current].isFavorite = previous }
+            throw error
+        }
+    }
+
+    /// Ordre : recette, courses, puis statut. Une coupure entre deux étapes laisse l'idée proposée ;
+    /// la relancer ne double ni les courses (dédoublonnage) ni la recette (id de l'idée, insertion
+    /// qui ignore un doublon).
+    func acceptMealIdea(_ id: MealIdea.ID, createRecipe: Bool) async throws -> String {
+        let client = try signedInClient(backend)
+        guard let idea = allMealIdeas.first(where: { $0.id == id }) else { throw MealIdeaError.notFound }
+        let plan = try MealIdeaRules.acceptance(of: idea, createRecipe: createRecipe, existing: shoppingItems,
+                                                existingRecipeIds: Set(recipes.map(\.id)), now: clock.now)
+        if let recipe = plan.recipe {
+            let data = try await request {
+                try await client.from("recipes")
+                    .upsert(RecipeInsert(recipe: recipe), onConflict: "id", returning: .representation, ignoreDuplicates: true)
+                    .execute().data
+            }
+            for created in try SupabaseRowDecoding.decodeList(RecipeRow.self, from: data, table: "recipes").map(\.model) {
+                recipes.removeAll { $0.id == created.id }
+                recipes = newestFirst(recipes + [created], by: \.createdAt)
+            }
+        }
+        if !plan.shopping.additions.isEmpty {
+            try await insert(plan.shopping.additions.map(ShoppingItemInsert.init))
+        }
+        try await answer(id, MealIdeaAnswer(status: .accepted, rejectionReason: nil, recipeId: plan.recipeId))
+        Log.supabase.info("Idée repas acceptée, \(plan.shopping.additions.count) articles ajoutés")
+        return plan.summary
+    }
+
+    func rejectMealIdea(_ id: MealIdea.ID, choice: MealRejectionChoice?, ingredient: String?) async throws {
+        let client = try signedInClient(backend)
+        guard let idea = allMealIdeas.first(where: { $0.id == id }) else { throw MealIdeaError.notFound }
+        let plan = try MealIdeaRules.rejection(of: idea, choice: choice, ingredient: ingredient, existing: foodPreferences)
+        if let preference = plan.preference {
+            // Préférence d'abord : refaire le refus après une coupure ne la double pas (règle et index unique).
+            let data = try await request {
+                try await client.from("food_preferences").insert(FoodPreferenceInsert(preference), returning: .representation)
+                    .execute().data
+            }
+            for row in try SupabaseRowDecoding.decodeList(FoodPreferenceRow.self, from: data, table: "food_preferences") {
+                foodPreferences.removeAll { $0.id == row.id }
+                foodPreferences.append(row.model)
+            }
+        }
+        try await answer(id, MealIdeaAnswer(status: .rejected, rejectionReason: plan.reason, recipeId: nil))
+        Log.supabase.info("Idée repas refusée, raison \(choice?.rawValue ?? "aucune", privacy: .public)")
+    }
+
+    /// Ne touche qu'une idée encore proposée : une réponse venue d'ailleurs entre-temps l'emporte.
+    private func answer(_ id: MealIdea.ID, _ answer: MealIdeaAnswer) async throws {
+        let client = try signedInClient(backend)
+        let data = try await request {
+            try await client.from("meal_ideas").update(answer, returning: .representation)
+                .eq("id", value: id.uuidString).eq("status", value: MealIdeaStatus.proposed.rawValue).execute().data
+        }
+        let rows = try SupabaseRowDecoding.decodeList(MealIdeaRow.self, from: data, table: "meal_ideas")
+        guard let row = rows.first else { throw MealIdeaError.alreadyAnswered }
+        upsertIdea(row.model)
+    }
+
+    private func upsertIdea(_ idea: MealIdea) {
+        allMealIdeas.removeAll { $0.id == idea.id }
+        allMealIdeas.append(idea)
     }
 
     func generateShoppingList(from recipe: Recipe) async throws {

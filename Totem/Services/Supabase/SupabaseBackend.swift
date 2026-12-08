@@ -73,7 +73,7 @@ enum SupabaseServiceError: LocalizedError, Equatable {
 @MainActor
 @Observable
 final class SupabaseBackend {
-    static let tables = ["recipes", "shopping_items", "messages", "commands", "presence_events"]
+    static let tables = ["recipes", "shopping_items", "messages", "commands", "presence_events", "meal_ideas", "food_preferences"]
 
     private(set) var authState: AuthState = .signedOut
     private(set) var isRealtimeConnected = false
@@ -213,8 +213,8 @@ final class SupabaseBackend {
 
     // MARK: Temps réel
 
-    /// Un seul canal pour les cinq tables. Abonnement après la connexion, pour que la RLS
-    /// s'applique avec le jeton de la session.
+    /// Un seul canal pour toutes les tables, celles de 0001 et de 0002 : les deux migrations doivent
+    /// être appliquées. Abonnement après la connexion, pour que la RLS s'applique avec le jeton de la session.
     private func connectRealtime() async {
         guard channel == nil, !isShutDown else { return }
         let channel = client.channel("totem")
