@@ -26,6 +26,7 @@ final class AppServices {
     private(set) var transit: any TransitService
     private(set) var travelTimes: any TravelTimeService
     private(set) var sport: any SportService
+    private(set) var sites: any SiteMonitorService
 
     @ObservationIgnored private(set) var house: HouseController!
     @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
@@ -63,6 +64,7 @@ final class AppServices {
         transit = TransitServiceFactory.make(mode: mode(.trips), environment: environment, settings: settings)
         travelTimes = TravelTimeServiceFactory.make(mode: mode(.trips), environment: environment)
         sport = SportServiceFactory.make(mode: mode(.sport), environment: environment, settings: settings)
+        sites = SiteMonitorServiceFactory.make(mode: mode(.sites), environment: environment, settings: settings)
 
         house = HouseController(services: self)
         kitchenTimers = KitchenTimerCenter(services: self)
@@ -90,6 +92,7 @@ final class AppServices {
         case .signing: SigningServiceFactory.isLiveAvailable
         case .trips: TransitServiceFactory.isLiveAvailable
         case .sport: SportServiceFactory.isLiveAvailable
+        case .sites: SiteMonitorServiceFactory.isLiveAvailable
         }
     }
 
@@ -170,6 +173,10 @@ final class AppServices {
             sport.stop()
             sport = SportServiceFactory.make(mode: mode, environment: environment, settings: settings)
             if isStarted { startSport() }
+        case .sites:
+            sites.stop()
+            sites = SiteMonitorServiceFactory.make(mode: mode, environment: environment, settings: settings)
+            if isStarted { sites.start(host: ServicesSiteMonitorHost(services: self)) }
         }
     }
 
@@ -198,6 +205,7 @@ final class AppServices {
         startSport()
         await startSupabase()
         kitchenTimers.start()
+        sites.start(host: ServicesSiteMonitorHost(services: self))
         let automations = AutomationEngine(services: self)
         self.automations = automations
         automations.start()

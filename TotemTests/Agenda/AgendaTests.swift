@@ -210,8 +210,9 @@ struct DayStatusTests {
             AgendaFixtures.allDay("Limoges", "2026-12-28"),
         ])
         let statuses = await service.dayStatuses(in: month)
-        #expect(statuses.map(\.kind) == [.rtt, .cp, .limoges])
-        #expect(statuses.map(\.isOwnedByTotem) == [true, false, false])
+        // Titre exact sans tenir compte de la casse : « rtt » compte, « JTT posé » non.
+        #expect(statuses.map(\.kind) == [.rtt, .cp, .rtt, .limoges])
+        #expect(statuses.map(\.isOwnedByTotem) == [true, false, false, false])
         #expect(paris.iso8601(statuses[1].interval.start) == "2026-12-14T00:00:00+01:00")
         #expect(paris.iso8601(statuses[1].interval.end) == "2026-12-17T00:00:00+01:00")
         #expect(DayStatusRules.status(on: iso("2026-12-15T07:00:00+01:00"), in: statuses, time: paris)?.kind == .cp)

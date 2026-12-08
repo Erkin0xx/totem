@@ -4,9 +4,10 @@ import Foundation
 enum DayStatusRules {
     static let totemCalendarTitle = "Totem"
 
+    /// Titre exact, sans tenir compte de la casse ni des espaces autour : « rtt » vaut « RTT ».
     static func kind(ofTitle title: String?) -> DayStatusKind? {
-        guard let title = title?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
-        return DayStatusKind(rawValue: title)
+        guard let key = title?.matchKey, !key.isEmpty else { return nil }
+        return DayStatusKind.allCases.first { $0.rawValue.matchKey == key }
     }
 
     /// Statuts trouvés dans tous les calendriers sauf celui de sa copine. Seuls les événements « toute la journée »
