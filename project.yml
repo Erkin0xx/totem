@@ -72,6 +72,7 @@ targets:
         NSCalendarsFullAccessUsageDescription: "Totem affiche votre agenda et pose vos statuts du jour (RTT, CP, JTT, Limoges)."
         NSContactsUsageDescription: "Totem affiche les prochains anniversaires de vos contacts."
         NSHealthShareUsageDescription: "Totem affiche vos pas et les calories saisies dans Yazio, en lecture seule."
+        NSHomeKitUsageDescription: "Totem affiche l'état des accessoires de la maison (capteurs, prises, thermostats), sans les commander."
     dependencies:
       - package: Supabase
         product: Supabase

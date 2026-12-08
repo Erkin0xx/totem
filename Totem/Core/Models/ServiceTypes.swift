@@ -5,6 +5,7 @@ enum ServiceDomain: String, CaseIterable, Codable, Sendable, Identifiable {
     case sites
     case schoolHolidays
     case outings
+    case homeKit
 
     var id: String { rawValue }
 
@@ -28,6 +29,7 @@ enum ServiceDomain: String, CaseIterable, Codable, Sendable, Identifiable {
         case .schoolHolidays: "Vacances scolaires"
         case .outings: "Sorties du week-end"
         case .health: "Santé"
+        case .homeKit: "Maison connectée"
         }
     }
 }

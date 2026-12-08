@@ -30,6 +30,8 @@ final class AppServices {
     private(set) var schoolHolidays: any SchoolHolidayService
     private(set) var outings: any OutingsService
     private(set) var health: any HealthService
+    private(set) var homeKit: any HomeKitService
+    let externalDisplay = ExternalDisplayController()
 
     @ObservationIgnored private(set) var house: HouseController!
     @ObservationIgnored private(set) var kitchenTimers: KitchenTimerCenter!
@@ -74,6 +76,7 @@ final class AppServices {
         schoolHolidays = SchoolHolidayServiceFactory.make(mode: mode(.schoolHolidays), environment: environment, settings: settings)
         outings = OutingsServiceFactory.make(mode: mode(.outings), environment: environment)
         health = HealthServiceFactory.make(mode: mode(.health), environment: environment, settings: settings)
+        homeKit = HomeKitServiceFactory.make(mode: mode(.homeKit), environment: environment, settings: settings)
 
         house = HouseController(services: self)
         kitchenTimers = KitchenTimerCenter(services: self)
@@ -108,6 +111,7 @@ final class AppServices {
         case .schoolHolidays: SchoolHolidayServiceFactory.isLiveAvailable
         case .outings: OutingsServiceFactory.isLiveAvailable
         case .health: HealthServiceFactory.isLiveAvailable
+        case .homeKit: HomeKitServiceFactory.isLiveAvailable
         }
     }
 
@@ -201,6 +205,9 @@ final class AppServices {
         case .health:
             // Sans minuterie propre : la carte d'accueil relance la lecture quand elle est regardée.
             health = HealthServiceFactory.make(mode: mode, environment: environment, settings: settings)
+        case .homeKit:
+            // Sans minuterie : la liste des Réglages relance la lecture quand elle est regardée.
+            homeKit = HomeKitServiceFactory.make(mode: mode, environment: environment, settings: settings)
         }
     }
 

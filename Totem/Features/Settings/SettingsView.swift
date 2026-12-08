@@ -5,6 +5,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
     case work
     case admin
     case sharing
+    case homeKit, tv
     case supabase, notifications, screens, guestWifi, waze, style, demo, status, signing
 
     var id: String { rawValue }
@@ -27,6 +28,8 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .work: "Travail"
         case .admin: "Vie administrative"
         case .sharing: "Partage et dates"
+        case .homeKit: "Maison connectée"
+        case .tv: "Télé"
         case .supabase: "Supabase"
         case .notifications: "Notifications iPhone"
         case .screens: "Inactivité et Bonne nuit"
@@ -57,6 +60,8 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .work: "briefcase"
         case .admin: "doc.text"
         case .sharing: "heart.text.square"
+        case .homeKit: "homekit"
+        case .tv: "tv"
         case .supabase: "externaldrive.connected.to.line.below"
         case .notifications: "bell.badge"
         case .screens: "moon.zzz"
@@ -120,6 +125,8 @@ struct SettingsView: View {
         case .work: WorkSettingsView()
         case .admin: AdminSettingsView()
         case .sharing: SharingSettingsView()
+        case .homeKit: HomeKitSettingsView()
+        case .tv: TVSettingsView()
         case .supabase: SupabaseSettingsView()
         case .notifications: PushSettingsView()
         case .screens: ScreensSettingsView()
