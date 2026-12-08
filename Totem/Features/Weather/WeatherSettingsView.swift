@@ -9,6 +9,9 @@ struct WeatherSettingsView: View {
     @State private var longitude = ""
     @State private var message: String?
     @State private var retryNote: String?
+    @State private var cityQuery = ""
+    @State private var cityResults: [WeatherPlace] = []
+    @State private var cityMessage: String?
 
     var body: some View {
         let weather = services.weather
@@ -45,6 +48,8 @@ struct WeatherSettingsView: View {
                     Text("Coordonnées en degrés décimaux, par exemple 43,5975 et 1,4122.")
                 }
             }
+
+            ExtraPlaceSection(query: $cityQuery, results: $cityResults, message: $cityMessage)
 
             Section {
                 LabeledContent("Source", value: weather.mode.label)
@@ -102,5 +107,69 @@ struct WeatherSettingsView: View {
 
     private static func number(_ text: String) -> Double? {
         Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
+    }
+}
+
+/// Ville suivie en plus des destinations Waze, cherchée par son nom (géocodage Open-Meteo).
+private struct ExtraPlaceSection: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
+    @Binding var query: String
+    @Binding var results: [WeatherPlace]
+    @Binding var message: String?
+
+    var body: some View {
+        Section {
+            if let place = services.settings.value.weather.extraPlace {
+                LabeledContent("Ville suivie", value: place.name)
+                    .frame(minHeight: theme.space.minTouch)
+                Button("Ne plus suivre \(place.name)", role: .destructive) {
+                    services.settings.value.weather.extraPlace = nil
+                }
+                .frame(minHeight: theme.space.minTouch)
+            }
+            HStack {
+                TextField("Nom de la ville", text: $query)
+                    .autocorrectionDisabled()
+                    .onSubmit { search() }
+                Button("Chercher") { search() }
+                    .disabled(query.trimmingCharacters(in: .whitespaces).count < 2)
+            }
+            .frame(minHeight: theme.space.minTouch)
+            ForEach(Array(results.enumerated()), id: \.offset) { _, place in
+                Button {
+                    services.settings.value.weather.extraPlace = place
+                    results = []
+                    query = ""
+                    message = "\(place.name) ajoutée à l'onglet Radar et destinations."
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(place.name).foregroundStyle(theme.colors.text)
+                        if let detail = place.detail {
+                            Text(detail).font(.footnote).foregroundStyle(theme.colors.textMuted)
+                        }
+                    }
+                }
+                .frame(minHeight: theme.space.minTouch)
+            }
+        } header: {
+            Text("Ville en plus")
+        } footer: {
+            Text(message ?? "Prévisions du jour et du lendemain, à côté des destinations Waze, dans l'onglet Radar et destinations.")
+        }
+    }
+
+    private func search() {
+        let name = query
+        message = nil
+        Task {
+            do {
+                results = try await services.weatherExtras.destinations.search(name)
+                if results.isEmpty { message = "Aucune ville trouvée pour « \(name) »." }
+            } catch {
+                results = []
+                message = "Recherche impossible : \(error.localizedDescription)"
+            }
+        }
     }
 }

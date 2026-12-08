@@ -1,10 +1,12 @@
 import SwiftUI
 
 /// Page Météo : maintenant, pluie dans l'heure, air et pollens, soleil, 12 heures, 7 jours.
+/// Un second onglet montre le radar de pluie et la météo des destinations.
 struct WeatherPage: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     @State private var retryNote: String?
+    @State private var tab = WeatherTab.forecast
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -13,7 +15,9 @@ struct WeatherPage: View {
             PageScaffold(title: "Météo", mode: weather.mode) {
                 trailing(weather: weather, now: context.date, format: format)
             } content: {
-                if let snapshot = weather.snapshot {
+                if tab == .radar {
+                    WeatherExtrasView()
+                } else if let snapshot = weather.snapshot {
                     ScrollView(.vertical) {
                         VStack(alignment: .leading, spacing: theme.space.section) {
                             HStack(alignment: .top, spacing: 16) {
@@ -56,10 +60,14 @@ struct WeatherPage: View {
                 }
             }
         }
+        .onChange(of: services.router.page) { _, page in
+            if page != .weather { tab = .forecast }
+        }
     }
 
     @ViewBuilder
     private func trailing(weather: any WeatherService, now: Date, format: FrenchFormat) -> some View {
+        WeatherTabSwitch(tab: $tab)
         if let snapshot = weather.snapshot {
             let offline = WeatherFreshness.isOffline(status: weather.status, fetchedAt: snapshot.fetchedAt, now: now)
             HStack(spacing: 8) {
