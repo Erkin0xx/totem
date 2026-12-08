@@ -36,6 +36,12 @@ struct ThemeTests {
         #expect(try JSONCoding.decoder.decode(StyleSettings.self, from: data).glass == .frosted)
     }
 
+    @Test func panelsInScrollingContentAreFlat() {
+        #expect(GlassRules.panelBlurs(themeBlurs: true, isScrolling: false))
+        #expect(!GlassRules.panelBlurs(themeBlurs: true, isScrolling: true))
+        #expect(!GlassRules.panelBlurs(themeBlurs: false, isScrolling: false))
+    }
+
     @Test func automaticGlassFallsBackToFlatWhenTheDeviceAsks() {
         #expect(GlassRules.usesBlur(.automatic, device: .nominal))
         #expect(GlassRules.usesBlur(.automatic, device: GlassDeviceState(thermalState: .fair)))

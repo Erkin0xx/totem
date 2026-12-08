@@ -11,7 +11,7 @@ struct LifePage: View {
 
     var body: some View {
         PageScaffold(title: "Quotidien") {
-            ScrollView(.vertical) {
+            FlatGlassScrollView {
                 VStack(spacing: theme.space.section) {
                     LazyVGrid(columns: workColumns, alignment: .leading, spacing: theme.space.column) {
                         LifeWorkCards()

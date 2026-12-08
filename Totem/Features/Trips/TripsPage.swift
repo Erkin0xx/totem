@@ -16,7 +16,7 @@ struct TripsPage: View {
                 TransitFreshness(now: context.date, format: format)
             } content: {
                 HStack(alignment: .top, spacing: 16) {
-                    ScrollView(.vertical) {
+                    FlatGlassScrollView {
                         VStack(alignment: .leading, spacing: 16) {
                             TransitDeparturesSection(now: context.date, format: format)
                         }

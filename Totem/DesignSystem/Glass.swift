@@ -66,6 +66,18 @@ enum GlassRole: Sendable {
 extension EnvironmentValues {
     /// Vrai sous un panneau en verre : les panneaux imbriqués deviennent des aplats.
     @Entry var isInsideGlass = false
+    /// Vrai dans un contenu qui défile : les panneaux y deviennent des aplats (`GlassRules.panelBlurs`).
+    @Entry var flattensGlass = false
+}
+
+/// Défilement vertical dont les cartes sont en aplat, sans flou ni ombre.
+struct FlatGlassScrollView<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ScrollView(.vertical) { content }
+            .environment(\.flattensGlass, true)
+    }
 }
 
 extension View {
@@ -84,6 +96,7 @@ extension View {
 private struct GlassBackground<S: InsettableShape>: ViewModifier {
     @Environment(\.theme) private var theme
     @Environment(\.isInsideGlass) private var isInsideGlass
+    @Environment(\.flattensGlass) private var flattensGlass
     let shape: S
     let role: GlassRole
     let fill: Color?
@@ -126,7 +139,7 @@ private struct GlassBackground<S: InsettableShape>: ViewModifier {
     /// L'ombre est portée par la forme seule (pas par le contenu), et coupée avec le flou dans le repli.
     @ViewBuilder
     private func panel(_ materials: ThemeMaterials) -> some View {
-        if materials.usesBlur {
+        if GlassRules.panelBlurs(themeBlurs: materials.usesBlur, isScrolling: flattensGlass) {
             ZStack {
                 shape.fill(materials.intensity.material)
                 shape.fill(fill ?? materials.panelTint)

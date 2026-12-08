@@ -41,4 +41,10 @@ enum GlassRules {
                 && device.thermalState != .serious && device.thermalState != .critical
         }
     }
+
+    /// Un panneau ne floute que si le thème floute et qu'il ne défile pas : sur l'A10, chaque image du
+    /// défilement recalculerait le flou de toutes les cartes visibles.
+    static func panelBlurs(themeBlurs: Bool, isScrolling: Bool) -> Bool {
+        themeBlurs && !isScrolling
+    }
 }

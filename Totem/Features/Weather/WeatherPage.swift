@@ -18,7 +18,7 @@ struct WeatherPage: View {
                 if tab == .radar {
                     WeatherExtrasView()
                 } else if let snapshot = weather.snapshot {
-                    ScrollView(.vertical) {
+                    FlatGlassScrollView {
                         VStack(alignment: .leading, spacing: theme.space.section) {
                             HStack(alignment: .top, spacing: 16) {
                                 CurrentWeatherCard(snapshot: snapshot, placeName: services.settings.value.weather.placeName,
