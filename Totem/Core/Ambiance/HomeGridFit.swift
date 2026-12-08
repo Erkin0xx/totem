@@ -33,6 +33,16 @@ enum HomeGridFit {
         var folded: [Int]
     }
 
+    /// Zone de contenu de l'accueil sur l'iPad 1024 x 768 : 20 pt de marge partout, toute la largeur. Le dock se
+    /// pose par-dessus quand il est montré et ne réserve rien ; caché, sa poignée tient dans la marge du bas
+    /// (décision 028). En-tête de 96, deux rangées de 300.
+    static let referenceSize = CGSize(width: 984, height: 728)
+
+    /// Hauteur commune des deux rangées sous l'en-tête.
+    static func rowHeight(height: CGFloat, headerHeight: CGFloat, spacing: CGFloat) -> CGFloat {
+        max(0, (height - headerHeight - 2 * spacing) / 2)
+    }
+
     /// Hauteurs des deux rangées sous l'en-tête.
     struct Rows: Equatable, Sendable {
         var firstRowHeight: CGFloat

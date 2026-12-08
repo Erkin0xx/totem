@@ -284,10 +284,24 @@ struct HomeGridFitTests {
     }
 
     @Test func bothRowsUsedKeepTheSameHeight() {
-        // À droite de la barre de navigation : 884 x 728, en-tête de 96, rangées de 300.
+        // Toute la largeur, le dock par-dessus : 984 x 728, en-tête de 96, rangées de 300.
         let rows = HomeGridFit.rows(rowHeight: 300, spacing: 16, firstRowUsed: true, secondRowUsed: true)
         #expect(rows == HomeGridFit.Rows(firstRowHeight: 300, secondRowOffset: 316, mainHeight: 300,
                                          flowHeights: [300, 300, 300]))
+    }
+
+    @Test func theFullWidthContentKeepsRowsOf300AndWidensTheColumns() {
+        // Sans barre verticale, l'accueil prend 984 pt sur 1024 : rangées inchangées, colonnes plus larges.
+        let size = HomeGridFit.referenceSize
+        #expect(HomeGridFit.rowHeight(height: size.height, headerHeight: 96, spacing: 16) == 300)
+        #expect(HomeGridFit.rowHeight(height: 100, headerHeight: 96, spacing: 16) == 0)
+        let first = HomeGridFit.widths(total: size.width, fractions: [1.35, 1], used: [true, true], spacing: 16)
+        let rounded: [CGFloat] = first.map { ($0 * 10).rounded() / 10 }
+        #expect(rounded == [556.1, 411.9])
+        let second = HomeGridFit.widths(total: size.width, fractions: [1, 1, 1], used: [true, true, true], spacing: 16)
+        #expect(second.allSatisfy { abs($0 - 317.3) < 0.1 })
+        // Trois tuiles de lampe d'au moins 140 pt dans l'emplacement large, remplissage de 20 compris.
+        #expect((first[0] - 40 - 2 * 12) / 3 >= 140)
     }
 
     @Test func anEmptyRowGivesItsHeightToTheOther() {
@@ -302,7 +316,8 @@ struct HomeGridFitTests {
 
     @Test func cardsAreRemeasuredAtTheWidthTheyAreActuallyGiven() {
         // La nuit : seule la colonne principale de la rangée 2 est occupée et prend toute la largeur. Mesurées à
-        // 284, les cartes y étaient posées à 884 : la seconde mesure se fait à 884.
+        // 284, les cartes y étaient posées à 884 : la seconde mesure se fait à 884 (géométrie de la barre verticale,
+        // la règle ne dépend pas de la largeur).
         let measured: [CGFloat] = [368, 284, 284, 284]
         let actual: [CGFloat] = [0, 884, 0, 0]
         #expect(!HomeGridFit.isMeasuredAtActualWidths(measured: measured, actual: actual))
@@ -318,13 +333,13 @@ struct HomeGridFitTests {
     }
 
     private func placement(hasWide: Bool, measure: ([CGFloat]) -> HomeGridFit.Ideals) -> HomeGridFit.Placement {
-        HomeGridFit.placement(total: 884, rowHeight: 300, spacing: 16, firstRow: [1.35, 1], secondRow: [1, 1, 1],
+        HomeGridFit.placement(total: HomeGridFit.referenceSize.width, rowHeight: 300, spacing: 16, firstRow: [1.35, 1], secondRow: [1, 1, 1],
                               hasWide: hasWide, flowPriority: [], measure: measure)
     }
 
     @Test func atNightTheMessageIsMeasuredAtTheFullWidthItIsGiven() {
-        // Lampes en rangée 1, rien qui coule ; colonne principale : message (deux lignes à 284 pt, une seule
-        // au-delà de 400) puis agenda souple. La colonne principale prend les 884 pt : le message doit y être
+        // Lampes en rangée 1, rien qui coule ; colonne principale : message (deux lignes à 317 pt, une seule
+        // au-delà de 400) puis agenda souple. La colonne principale prend les 984 pt : le message doit y être
         // mesuré, sinon il garde la hauteur de deux lignes et laisse un vide au-dessus de l'agenda.
         var calls: [[CGFloat]] = []
         let result = placement(hasWide: true) { widths in
@@ -332,8 +347,8 @@ struct HomeGridFitTests {
             return HomeGridFit.Ideals(flow: [], main: [[widths[1] < 400 ? 110 : 70], [nil]])
         }
         #expect(calls.count == 2)
-        #expect(result.second == [884, 0, 0])
-        #expect(result.measured[1] == 884)
+        #expect(result.second == [984, 0, 0])
+        #expect(result.measured[1] == 984)
         #expect(result.main.columns[0].first == HomeGridFit.Slot(item: 0, y: 0, height: 70))
         #expect(result.main.columns[0].last == HomeGridFit.Slot(item: 1, y: 86, height: 214))
     }
@@ -352,15 +367,16 @@ struct HomeGridFitTests {
 
     @Test func aRemeasureThatChangesTheColumnsIsDropped() {
         // Sans lampes : la carte qui coule tient dans la colonne étroite, qui prend alors toute la rangée 1.
-        // Mesurée à 884 pt, elle ne tiendrait plus que dans la colonne 2 de la rangée 2 : les largeurs changent
+        // Mesurée à 984 pt, elle ne tiendrait plus que dans la colonne 2 de la rangée 2 : les largeurs changent
         // encore, la seconde mesure ne vaut pas. On garde la première, plus étroite.
         let result = placement(hasWide: false) { widths in
             HomeGridFit.Ideals(flow: [[widths[0] > 800 ? 400 : 200, 400, 400]], main: [[100]])
         }
-        #expect(result.measured[0] < 400)
-        #expect(Array(result.measured.dropFirst()) == [284, 284, 284])
+        #expect(result.measured[0] < 500)
+        let column: CGFloat = 952 / 3
+        #expect(Array(result.measured.dropFirst()) == [column, column, column])
         #expect(result.flow.columns[0].map(\.item) == [0])
-        #expect(result.first == [0, 884])
+        #expect(result.first == [0, 984])
     }
 
     @Test func noMoreThanSevenCardsEvenWhenAnEighthWouldFit() {
@@ -388,8 +404,8 @@ struct HomeGridFitTests {
         }
         #expect(result.flow.folded == [2])
         #expect(result.flow.columns[0].map(\.item) == [0, 1])
-        #expect(result.second == [884, 0, 0])
-        #expect(result.measured[1] == 884)
+        #expect(result.second == [984, 0, 0])
+        #expect(result.measured[1] == 984)
     }
 
     @Test func aLoneCardDatedTodayIsKeptAndAFullCardIsNotFolded() {
