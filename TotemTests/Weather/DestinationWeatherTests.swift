@@ -220,21 +220,18 @@ struct DestinationWeatherTests {
 
     // MARK: Textes
 
-    @Test func rainText() {
+    @Test func rainInPictoAndFigure() {
         let format = FrenchFormat.paris
-        #expect(DestinationText.rain(day(rain: 0, probability: 10), format: format) == "sec")
-        #expect(DestinationText.rain(day(rain: 0.1, probability: 40), format: format) == "pluie 40\u{00A0}%")
-        #expect(DestinationText.rain(day(rain: nil, probability: nil), format: format) == "sec")
-        #expect(DestinationText.rain(day(rain: 3.4, probability: 70), format: format) == "pluie 3,4 mm")
-        #expect(DestinationText.rain(day(rain: 0.2), format: format) == "pluie 0,2 mm")
-        #expect(DestinationText.rain(day(rain: 12.6), format: format) == "pluie 13 mm")
-    }
-
-    @Test func windText() {
-        #expect(DestinationText.wind(day(wind: nil, gusts: 80)) == nil)
-        #expect(DestinationText.wind(day(wind: 22.4, gusts: 41)) == "vent 22 km/h")
-        #expect(DestinationText.wind(day(wind: 37.5, gusts: 50)) == "vent 38 km/h, rafales 50")
-        #expect(DestinationText.wind(day(wind: 9)) == "vent 9 km/h")
+        #expect(DestinationRain.of(day(rain: 0, probability: 10)) == nil)
+        #expect(DestinationRain.of(day(rain: nil, probability: nil)) == nil)
+        #expect(DestinationRain.of(day(rain: 0.1, probability: 29)) == nil)
+        #expect(DestinationRain.of(day(rain: 0.1, probability: 40)) == .chance(40))
+        #expect(DestinationRain.of(day(rain: 3.4, probability: 70)) == .amount(3.4))
+        #expect(DestinationRain.amount(3.4).value(format: format) == "3,4 mm")
+        #expect(DestinationRain.amount(0.2).value(format: format) == "0,2 mm")
+        #expect(DestinationRain.amount(12.6).value(format: format) == "13 mm")
+        #expect(DestinationRain.chance(40).value(format: format) == "40\u{00A0}%")
+        #expect(DestinationRain.amount(3.4).spoken(format: format) == "pluie 3,4 mm")
     }
 
     // MARK: Visibilité
