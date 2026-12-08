@@ -13,6 +13,7 @@ final class AppServices {
     private(set) var music: any MusicService
     private(set) var airplay: any AirPlayMonitor
     private(set) var weather: any WeatherService
+    private(set) var weatherExtras: WeatherExtras
     private(set) var calendar: any CalendarService
     private(set) var contacts: any ContactsService
     private(set) var holidays: any HolidayService
@@ -49,6 +50,7 @@ final class AppServices {
         music = MusicServiceFactory.make(mode: mode(.music), environment: environment, settings: settings)
         airplay = AirPlayMonitorFactory.make(mode: mode(.airplay), environment: environment, settings: settings)
         weather = WeatherServiceFactory.make(mode: mode(.weather), environment: environment, settings: settings)
+        weatherExtras = WeatherExtrasFactory.make(mode: mode(.weather), environment: environment, settings: settings)
         calendar = CalendarServiceFactory.make(mode: mode(.calendar), environment: environment, settings: settings)
         contacts = ContactsServiceFactory.make(mode: mode(.contacts), environment: environment, settings: settings)
         holidays = HolidayServiceFactory.make(mode: mode(.holidays), environment: environment, settings: settings)
@@ -131,6 +133,7 @@ final class AppServices {
         case .weather:
             weather.stop()
             weather = WeatherServiceFactory.make(mode: mode, environment: environment, settings: settings)
+            weatherExtras = WeatherExtrasFactory.make(mode: mode, environment: environment, settings: settings)
             if isStarted { await weather.start() }
         case .calendar:
             calendar.stop()
