@@ -1,8 +1,8 @@
 # Décisions du 8 décembre 2026 à intégrer
 
-Prises avec Erki dans la conversation de cadrage (claude.ai). Elles sont aussi reportées dans `docs/CDC.md` (modifications non commitées, faites pendant une fusion) et dans le document de cadrage : https://claude.ai/artifact/UzBqPMWNkMP5qg4eNvpriz. Planche de maquettes : https://claude.ai/artifact/TEg2fSCNeKbSq5Gtam7U6T.
+Prises avec Erki dans la conversation de cadrage (claude.ai). Elles sont aussi reportées dans `docs/CDC.md` et dans le document de cadrage : https://claude.ai/artifact/UzBqPMWNkMP5qg4eNvpriz. Planche de maquettes : https://claude.ai/artifact/TEg2fSCNeKbSq5Gtam7U6T.
 
-À faire en premier : terminer la fusion en cours, puis commiter à part `docs/CDC.md` et ce fichier (`docs(cdc): décisions du 8 décembre`). Ensuite faire le plan des écarts avec le code, poser les questions, traiter en lots avec sous-agents et relecture.
+État : tous les lots D0 à D8 sont faits, relus et fusionnés dans `v2` (tableau « Lots » en bas). Les décisions sont reportées dans `docs/CDC.md`, `docs/PLAN.md`, `docs/V2.md` et les décisions 019 à 026. Restent les lots de finition F1 et F2 (`docs/PLAN.md`, section 6). Ce fichier reste en place jusqu'à l'accord d'Erki pour l'archiver.
 
 ## 1. Design de base : « liquid glass noir »
 
