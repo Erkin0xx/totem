@@ -39,6 +39,8 @@
 	<string>Totem affiche votre agenda et pose vos statuts du jour (RTT, CP, JTT, Limoges).</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Totem affiche les prochains anniversaires de vos contacts.</string>
+	<key>NSHomeKitUsageDescription</key>
+	<string>Totem affiche l'état des accessoires de la maison (capteurs, prises, thermostats), sans les commander.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Totem cherche le pont Hue et le Mac relié à l'enceinte sur le réseau de la maison.</string>
 	<key>UIApplicationSceneManifest</key>
