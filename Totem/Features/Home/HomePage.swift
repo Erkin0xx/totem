@@ -45,7 +45,7 @@ struct HomePage: View {
                     .environment(services)
                     .environment(\.theme, theme)
                     .presentationBackground(theme.colors.elevated)
-                    .onHomeReturn { showsFolded = false }
+                    .onHomeReturnOrCover { showsFolded = false }
             }
             .onChange(of: folded.isEmpty) { _, isEmpty in
                 if !isEmpty, DebugLaunch.opensFoldedSheet { showsFolded = true }
@@ -217,11 +217,7 @@ private struct HomeSlotPriority: LayoutValueKey {
 /// Pose l'en-tête puis les deux rangées selon `HomeGridFit`. Chaque carte est mesurée à la largeur de la colonne
 /// qu'elle viserait ; une carte sans objet mesure zéro et ne prend pas de place. Une carte qui ne tient nulle part
 /// est posée hors de l'écran (`foldedOffset`), à la largeur d'une colonne et à sa hauteur idéale, jamais coupée.
-///
-/// Une colonne vide cède sa largeur aux autres : les cartes sont alors posées plus larges qu'à la première mesure,
-/// et un texte qui passait sur deux lignes tient sur une. Le placement est donc refait une fois aux largeurs
-/// réelles, et gardé s'il occupe les mêmes largeurs ; sinon on garde la première mesure, plus étroite, qui
-/// laisse du vide mais ne coupe rien.
+/// Le placement lui-même, double mesure comprise, est la règle pure `HomeGridFit.placement`.
 struct HomeGridLayout: Layout {
     static let space = "homeGrid"
     /// Abscisse des cartes repliées, loin à droite de l'écran.
@@ -229,23 +225,6 @@ struct HomeGridLayout: Layout {
 
     var spacing: CGFloat
     var headerHeight: CGFloat
-
-    /// Placement des cartes pour des largeurs de mesure données.
-    private struct Placement {
-        /// Largeurs de mesure : colonne étroite de la rangée 1, puis les trois colonnes de la rangée 2.
-        var measured: [CGFloat]
-        var flow: HomeGridFit.Fit
-        var main: HomeGridFit.Fit
-        var firstRowHeight: CGFloat
-        /// Décalage de la rangée 2 sous le haut des rangées (0 si la rangée 1 est vide).
-        var secondRowOffset: CGFloat
-        /// Largeurs réelles : rangée 1 (lampes, étroite) et rangée 2 ; 0 pour une colonne vide.
-        var first: [CGFloat]
-        var second: [CGFloat]
-
-        var actual: [CGFloat] { [first[1]] + second }
-        var isMeasuredAtActualWidths: Bool { HomeGridFit.isMeasuredAtActualWidths(measured: measured, actual: actual) }
-    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
@@ -260,11 +239,6 @@ struct HomeGridLayout: Layout {
         let main = subviews.indices.filter { subviews[$0][HomeGridRole.self] == .main }
         let flow = subviews.indices.filter { subviews[$0][HomeGridRole.self] == .flow }
 
-        // Toutes les colonnes occupées : les largeurs les plus étroites possibles.
-        let narrowWidth = HomeGridFit.widths(total: width, fractions: HomeLayout.firstRow, used: [true, true],
-                                             spacing: spacing)[1]
-        let columnWidth = HomeGridFit.widths(total: width, fractions: HomeLayout.secondRow, used: [true, true, true],
-                                             spacing: spacing)[0]
         func measure(_ index: Int, _ columnWidth: CGFloat) -> CGSize {
             subviews[index].sizeThatFits(ProposedViewSize(width: columnWidth, height: nil))
         }
@@ -276,42 +250,15 @@ struct HomeGridLayout: Layout {
             return size.width > columnWidth + HomeGridFit.emptyThreshold ? .infinity : size.height
         }
         let wideIndex = wide.first { (ideal($0, width) ?? 1) > HomeGridFit.emptyThreshold }
-        let flowPriority = flow.map { subviews[$0][HomeSlotPriority.self] }
-
-        func placement(measured: [CGFloat]) -> Placement {
-            let flowIdeals = flow.map { [ideal($0, measured[0]), ideal($0, measured[2]), ideal($0, measured[3])] }
-            let mainIdeals = main.map { [ideal($0, measured[1])] }
-            func flowFit(_ heights: [CGFloat]) -> HomeGridFit.Fit {
-                HomeGridFit.fit(ideals: flowIdeals, priority: flowPriority, heights: heights, spacing: spacing)
-            }
-            func mainFit(_ height: CGFloat) -> HomeGridFit.Fit {
-                HomeGridFit.fit(ideals: mainIdeals, heights: [height], spacing: spacing)
-            }
-            // Une rangée vide cède sa hauteur à l'autre.
-            let flowAlone = flowFit(Array(repeating: rowHeight, count: 3)).columns
-            let rows = HomeGridFit.rows(rowHeight: rowHeight, spacing: spacing,
-                                        firstRowUsed: wideIndex != nil || !flowAlone[0].isEmpty,
-                                        secondRowUsed: !mainFit(rowHeight).columns[0].isEmpty
-                                            || !flowAlone[1].isEmpty || !flowAlone[2].isEmpty)
-            let flowResult = flowFit(rows.flowHeights)
-            let mainResult = mainFit(rows.mainHeight)
-            let first = HomeGridFit.widths(total: width, fractions: HomeLayout.firstRow,
-                                           used: [wideIndex != nil, !flowResult.columns[0].isEmpty], spacing: spacing)
-            let secondColumns = [mainResult.columns[0], flowResult.columns[1], flowResult.columns[2]]
-            let second = HomeGridFit.widths(total: width, fractions: HomeLayout.secondRow,
-                                            used: secondColumns.map { !$0.isEmpty }, spacing: spacing)
-            return Placement(measured: measured, flow: flowResult, main: mainResult,
-                             firstRowHeight: rows.firstRowHeight, secondRowOffset: rows.secondRowOffset,
-                             first: first, second: second)
+        let chosen = HomeGridFit.placement(
+            total: width, rowHeight: rowHeight, spacing: spacing, firstRow: HomeLayout.firstRow,
+            secondRow: HomeLayout.secondRow, hasWide: wideIndex != nil,
+            flowPriority: flow.map { subviews[$0][HomeSlotPriority.self] }
+        ) { widths in
+            HomeGridFit.Ideals(flow: flow.map { [ideal($0, widths[0]), ideal($0, widths[2]), ideal($0, widths[3])] },
+                               main: main.map { [ideal($0, widths[1])] })
         }
-
-        let nominal = placement(measured: [narrowWidth, columnWidth, columnWidth, columnWidth])
-        var chosen = nominal
-        if !nominal.isMeasuredAtActualWidths {
-            let remeasured = placement(measured: HomeGridFit.remeasureWidths(measured: nominal.measured,
-                                                                              actual: nominal.actual))
-            if remeasured.isMeasuredAtActualWidths { chosen = remeasured }
-        }
+        let columnWidth = chosen.nominalColumnWidth
 
         var placed = Set<Int>()
         func place(_ index: Int, x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) {
@@ -331,7 +278,7 @@ struct HomeGridLayout: Layout {
 
         let first = chosen.first
         if let wideIndex {
-            place(wideIndex, x: bounds.minX, y: rowsTop, width: first[0], height: chosen.firstRowHeight)
+            place(wideIndex, x: bounds.minX, y: rowsTop, width: first[0], height: chosen.rows.firstRowHeight)
         }
         let narrowX = bounds.minX + (first[0] > 0 ? first[0] + spacing : 0)
         place(chosen.flow.columns[0], from: flow, x: narrowX, top: rowsTop, width: first[1])
@@ -340,7 +287,7 @@ struct HomeGridLayout: Layout {
                                                    chosen.flow.columns[2]]
         var x = bounds.minX
         for (column, slots) in secondColumns.enumerated() where chosen.second[column] > 0 {
-            place(slots, from: column == 0 ? main : flow, x: x, top: rowsTop + chosen.secondRowOffset,
+            place(slots, from: column == 0 ? main : flow, x: x, top: rowsTop + chosen.rows.secondRowOffset,
                   width: chosen.second[column])
             x += chosen.second[column] + spacing
         }

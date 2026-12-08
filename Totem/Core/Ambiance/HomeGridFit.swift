@@ -110,6 +110,73 @@ enum HomeGridFit {
         }
     }
 
+    /// Hauteurs idéales mesurées pour des largeurs de colonnes données (voir `fit`).
+    struct Ideals: Equatable, Sendable {
+        /// Cartes qui coulent : colonne étroite de la rangée 1, puis colonnes 2 et 3 de la rangée 2.
+        var flow: [[CGFloat?]]
+        /// Colonne principale (messages, agenda), première de la rangée 2.
+        var main: [[CGFloat?]]
+    }
+
+    /// Placement complet des deux rangées.
+    struct Placement: Equatable, Sendable {
+        /// Largeurs de mesure : colonne étroite de la rangée 1, puis les trois colonnes de la rangée 2.
+        var measured: [CGFloat]
+        var flow: Fit
+        var main: Fit
+        var rows: Rows
+        /// Largeurs réelles : rangée 1 (emplacement large, étroite) et rangée 2 ; 0 pour une colonne vide.
+        var first: [CGFloat]
+        var second: [CGFloat]
+        /// Largeur d'une colonne de la rangée 2 quand les trois sont occupées (pose des cartes repliées).
+        var nominalColumnWidth: CGFloat
+
+        var actual: [CGFloat] { [first[1]] + second }
+    }
+
+    /// Place les cartes de l'accueil. `measure(largeurs)` rend les hauteurs idéales pour les largeurs
+    /// `[étroite, principale, colonne 2, colonne 3]`.
+    ///
+    /// Première mesure aux largeurs les plus étroites (toutes les colonnes occupées). Si une colonne vide a cédé
+    /// sa largeur, les cartes sont posées plus larges qu'à la mesure : un texte sur deux lignes tiendrait sur une
+    /// et laisserait un vide. Le placement est donc refait aux largeurs réelles et gardé s'il occupe les mêmes
+    /// largeurs ; sinon on garde la première mesure, plus étroite, qui laisse du vide mais ne coupe rien.
+    static func placement(total: CGFloat, rowHeight: CGFloat, spacing: CGFloat, firstRow: [CGFloat],
+                          secondRow: [CGFloat], hasWide: Bool, flowPriority: [Bool],
+                          measure: ([CGFloat]) -> Ideals) -> Placement {
+        let narrow = widths(total: total, fractions: firstRow, used: [true, true], spacing: spacing)[1]
+        let column = widths(total: total, fractions: secondRow, used: [true, true, true], spacing: spacing)[0]
+
+        func place(_ measured: [CGFloat]) -> Placement {
+            let ideals = measure(measured)
+            func flowFit(_ heights: [CGFloat]) -> Fit {
+                fit(ideals: ideals.flow, priority: flowPriority, heights: heights, spacing: spacing)
+            }
+            func mainFit(_ height: CGFloat) -> Fit {
+                fit(ideals: ideals.main, heights: [height], spacing: spacing)
+            }
+            let flowAlone = flowFit(Array(repeating: rowHeight, count: 3)).columns
+            let layoutRows = Self.rows(rowHeight: rowHeight, spacing: spacing,
+                                       firstRowUsed: hasWide || !flowAlone[0].isEmpty,
+                                       secondRowUsed: !mainFit(rowHeight).columns[0].isEmpty
+                                           || !flowAlone[1].isEmpty || !flowAlone[2].isEmpty)
+            let flowResult = flowFit(layoutRows.flowHeights)
+            let mainResult = mainFit(layoutRows.mainHeight)
+            let first = widths(total: total, fractions: firstRow, used: [hasWide, !flowResult.columns[0].isEmpty],
+                               spacing: spacing)
+            let secondColumns = [mainResult.columns[0], flowResult.columns[1], flowResult.columns[2]]
+            let second = widths(total: total, fractions: secondRow, used: secondColumns.map { !$0.isEmpty },
+                                spacing: spacing)
+            return Placement(measured: measured, flow: flowResult, main: mainResult, rows: layoutRows, first: first,
+                             second: second, nominalColumnWidth: column)
+        }
+
+        let nominal = place([narrow, column, column, column])
+        guard !isMeasuredAtActualWidths(measured: nominal.measured, actual: nominal.actual) else { return nominal }
+        let remeasured = place(remeasureWidths(measured: nominal.measured, actual: nominal.actual))
+        return isMeasuredAtActualWidths(measured: remeasured.measured, actual: remeasured.actual) ? remeasured : nominal
+    }
+
     /// Vrai si chaque colonne occupée (largeur réelle non nulle) est posée à la largeur où ses cartes ont été mesurées.
     static func isMeasuredAtActualWidths(measured: [CGFloat], actual: [CGFloat]) -> Bool {
         zip(measured, actual).allSatisfy { measured, actual in actual == 0 || abs(measured - actual) < 0.5 }
