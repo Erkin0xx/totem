@@ -16,6 +16,19 @@ struct TransitHomeRulesTests {
         #expect(TransitHomeRules.abbreviate("Place de l'Europe") == "Pl. de l'Europe")
     }
 
+    @Test func aNameIsNeverCutRightAfterAnAbbreviation() {
+        #expect(TransitHomeRules.nameCandidates("Saint Cyprien République")
+                == ["Saint Cyprien République", "St Cyprien République", "St Cyprien…"])
+        #expect(TransitHomeRules.nameCandidates("Boulevard Lascrosses") == ["Boulevard Lascrosses", "Bd Lascrosses"])
+        #expect(TransitHomeRules.nameCandidates("Centre Ville") == ["Centre Ville", "Ctre Ville"])
+    }
+
+    @Test func aColonGluedToTheLineIsRecognised() {
+        #expect(TransitHomeRules.disruptionCandidates("Ligne A: ascenseur hors service à Arènes")
+                == ["Ligne A: ascenseur hors service à Arènes", "Ligne A: ascenseur hors service…",
+                    "Ligne A: ascenseur hors…", "Ligne A: ascenseur…"])
+    }
+
     @Test func aDisruptionKeepsItsLineAndIsNeverCutAfterAnEmptyWord() {
         let candidates = TransitHomeRules.disruptionCandidates(
             "Tram T1 : bus de remplacement entre Arènes et Palais de Justice")

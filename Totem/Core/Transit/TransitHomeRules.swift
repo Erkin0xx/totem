@@ -25,6 +25,8 @@ enum TransitHomeRules {
         "Place": "Pl.", "Hôpital": "Hôp.", "Centre": "Ctre", "Collège": "Coll.", "Lycée": "Lyc.",
     ]
 
+    static let shortForms = Set(abbreviations.values)
+
     /// Mots après lesquels une coupure ne veut rien dire.
     static let stopWords: Set<String> = [
         ":", "-", "à", "au", "aux", "de", "des", "du", "d'", "en", "entre", "et", "la", "le", "les", "l'", "ou",
@@ -46,8 +48,8 @@ enum TransitHomeRules {
     static func disruptionCandidates(_ title: String) -> [String] {
         let full = title.trimmingCharacters(in: .whitespaces)
         let words = full.split(separator: " ")
-        // Préfixe « Tram T1 : » : on garde au moins un mot après lui.
-        let prefixWords = words.firstIndex(of: ":").map { $0 + 1 } ?? 0
+        // Préfixe « Tram T1 : » ou « Tram T1: » : on garde au moins un mot après lui.
+        let prefixWords = words.firstIndex { $0.hasSuffix(":") }.map { $0 + 1 } ?? 0
         return unique([full] + wordPrefixes(full, minimumWords: prefixWords + 1))
     }
 
@@ -62,8 +64,10 @@ enum TransitHomeRules {
         }
         guard words.count > max(1, minimumWords) else { return [] }
         return stride(from: words.count - 1, through: max(1, minimumWords), by: -1).compactMap { count in
+            // Jamais juste après un mot vide, une abréviation (« Univ. », « St », « Bd ») ou un deux-points.
             let last = words[count - 1]
-            guard !stopWords.contains(last.lowercased()), !last.hasSuffix("."), !last.hasSuffix("'") else {
+            guard !stopWords.contains(last.lowercased()), !shortForms.contains(last),
+                  !last.hasSuffix("."), !last.hasSuffix("'"), !last.hasSuffix(":") else {
                 return nil
             }
             return words.prefix(count).joined(separator: separator) + "…"
