@@ -129,6 +129,12 @@ struct ArrivalDepartureRulesTests {
         let afterHours = iso("2026-12-07T12:00:00+01:00")
         #expect(ArrivalDepartureRules.rainNote(now: afterHours, threshold: 50, weather: weather(daily: 90, hourly: [10, 20]),
                                                nowcast: nil, time: paris) == nil)
+        // Heure de prévision décalée (fuseau ou données atypiques) : arrondie aux 5 minutes inférieures.
+        var offset = weather(daily: 90, hourly: [])
+        offset.hourly = [HourForecast(time: iso("2026-12-07T10:07:00+01:00"), temperatureC: 8, precipitationProbability: 70,
+                                      weatherCode: 61)]
+        #expect(ArrivalDepartureRules.rainNote(now: now, threshold: 50, weather: offset, nowcast: nil, time: paris)
+                == iso("2026-12-07T10:05:00+01:00"))
         let ongoing = RainNowcast(slots: [RainSlot(start: now, precipitationMm: 0.6)], fetchedAt: now)
         #expect(ArrivalDepartureRules.rainNote(now: now, threshold: 50, weather: nil, nowcast: ongoing, time: paris) == now)
     }

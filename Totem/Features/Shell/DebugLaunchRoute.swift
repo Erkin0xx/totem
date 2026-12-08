@@ -3,6 +3,7 @@ import SwiftUI
 extension View {
     /// En Debug, ouvre une page ou un écran passé en argument de lancement, pour les captures du simulateur :
     /// `-TotemPage weather`, `-TotemScreen settings`, `-TotemSettingsSection style`. Sans effet en Release.
+    /// L'heure murale se change avec `-TotemTimeZone` (voir `ServiceEnvironment.live()`).
     func debugLaunchRoute() -> some View {
         #if DEBUG
         modifier(DebugLaunchRoute())
@@ -18,6 +19,17 @@ extension SettingsView {
         UserDefaults.standard.string(forKey: "TotemSettingsSection").flatMap(SettingsSection.init(rawValue:)) ?? .status
         #else
         .status
+        #endif
+    }
+}
+
+extension WeatherTab {
+    /// En Debug, `-TotemWeatherTab radar` ouvre la page Météo sur le radar.
+    static var initial: WeatherTab {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "TotemWeatherTab").flatMap(WeatherTab.init(rawValue:)) ?? .forecast
+        #else
+        .forecast
         #endif
     }
 }
