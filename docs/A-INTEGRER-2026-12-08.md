@@ -75,7 +75,7 @@ Prises avec Erki dans la conversation de cadrage (claude.ai). Elles sont aussi r
 | --- | --- | --- | --- | --- |
 | D0 Docs ntfy | CDC, PLAN, raccourcis, notifications, spec, décision 007 marquée remplacée | | `lot2/docs-ntfy` | en cours |
 | D1 Socle verre | Thème porteur de typo, matériaux et mise en page ; fond texturé ; cartes et boutons en verre ; Maison claire retirée ; point d'entrée par thème | | `lot2/verre` | en cours |
-| D2 Veille retirée | Écran Veille supprimé, retour automatique à l'accueil, réglage du délai | | `lot2/veille` | fait, en attente de revue (1 119 tests, décision 020) |
+| D2 Veille retirée | Écran Veille supprimé, retour automatique à l'accueil, réglage du délai | | `lot2/veille` | fait, en attente de revue (1 125 tests, décision 020) |
 | D3 Navigation et accueil Pont | Barre verticale en verre, accueil Pont, QR Wi-Fi en fenêtre surgissante | D1 | | à faire |
 | D4 Pictos | Météo, pluie avec heure de début, arc du soleil, bacs, statut, lampes | D1 | | à faire |
 | D5 Profils | Activation Invité depuis les Réglages, engrenage Invité réduit | D1 | | à faire |
