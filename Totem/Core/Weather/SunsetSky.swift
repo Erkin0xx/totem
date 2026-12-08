@@ -161,7 +161,7 @@ enum SunsetSkyRules {
     static let notificationLead: TimeInterval = 60 * 60
     static let notificationLateWindow: TimeInterval = 30 * 60
 
-    /// Vrai s'il faut prévenir l'iPhone maintenant : réglage actif, ciel beau ou flamboyant, une heure
+    /// Vrai s'il faut prévenir l'iPhone maintenant : réglage actif, ciel flamboyant (pas seulement beau), une heure
     /// avant le coucher (au plus une demi-heure de retard), une seule fois par jour.
     static func shouldNotify(sky: SunsetSky?, now: Date, enabled: Bool, lastNotifiedDay: Date?, isGoodNight: Bool,
                              time: TimeContext) -> Bool {

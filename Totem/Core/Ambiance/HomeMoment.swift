@@ -16,20 +16,43 @@ enum DayPeriod: String, CaseIterable, Codable, Sendable, Identifiable {
     }
 }
 
+/// Nature du jour pour l'accueil. Hors du bureau ne veut pas dire repos : un jour de télétravail
+/// ou à Limoges garde la disposition d'un jour travaillé.
+enum DayKind: String, Hashable, Sendable {
+    case office
+    /// JTT : on travaille, mais de la maison.
+    case remote
+    /// Limoges : on part travailler ailleurs.
+    case away
+    /// Week-end, férié, RTT, CP.
+    case rest
+
+    var label: String {
+        switch self {
+        case .office: "jour au bureau"
+        case .remote: "télétravail"
+        case .away: "jour à Limoges"
+        case .rest: "jour de repos"
+        }
+    }
+
+    var isRest: Bool { self == .rest }
+    /// Un départ est prévu le matin : la carte Waze reste en avant.
+    var leavesHome: Bool { self == .office || self == .away }
+}
+
 /// Moment de la maison qui décide de l'ordre et de la visibilité des cartes de l'accueil.
 struct HomeMoment: Hashable, Sendable {
     var period: DayPeriod
-    /// Week-end, férié, RTT, CP : pas de départ au bureau ce jour-là.
-    var isDayOff: Bool
+    var day: DayKind
     /// Maison vide d'après la présence.
     var isAbsent: Bool
 
-    /// Accueil de la V1, utilisé quand l'adaptation est désactivée.
-    static let standard = HomeMoment(period: .day, isDayOff: false, isAbsent: false)
+    var isDayOff: Bool { day.isRest }
 
     var label: String {
         if isAbsent { return "Maison vide" }
-        return "\(period.label), \(isDayOff ? "jour de repos" : "jour au bureau")"
+        return "\(period.label), \(day.label)"
     }
 }
 
@@ -54,11 +77,11 @@ enum HomeMomentRules {
     ///   - tomorrow: verdict du lendemain, pour l'heure de la nuit.
     static func moment(at now: Date, sunset: Date?, today: DayVerdict?, tomorrow: DayVerdict?, presence: PresenceState,
                        isGoodNight: Bool, time: TimeContext) -> HomeMoment {
-        let todayOff = isDayOff(now, verdict: today, time: time)
-        let tomorrowOff = isDayOff(time.startOfDay(now, offsetDays: 1), verdict: tomorrow, time: time)
-        let period = isGoodNight ? .night : period(at: now, sunset: sunset, isDayOff: todayOff, tomorrowOff: tomorrowOff,
+        let day = dayKind(now, verdict: today, time: time)
+        let tomorrowOff = dayKind(time.startOfDay(now, offsetDays: 1), verdict: tomorrow, time: time).isRest
+        let period = isGoodNight ? .night : period(at: now, sunset: sunset, isDayOff: day.isRest, tomorrowOff: tomorrowOff,
                                                    time: time)
-        return HomeMoment(period: period, isDayOff: todayOff, isAbsent: presence == .absent)
+        return HomeMoment(period: period, day: day, isAbsent: presence == .absent)
     }
 
     static func period(at now: Date, sunset: Date?, isDayOff: Bool, tomorrowOff: Bool, time: TimeContext) -> DayPeriod {
@@ -81,11 +104,17 @@ enum HomeMomentRules {
 
     /// Le verdict des automatisations s'il est connu ; sans agenda lisible, le jour de la semaine suffit ici
     /// (contrairement à la lumière du matin, se tromper de mise en page ne coûte rien).
-    static func isDayOff(_ day: Date, verdict: DayVerdict?, time: TimeContext) -> Bool {
+    static func dayKind(_ day: Date, verdict: DayVerdict?, time: TimeContext) -> DayKind {
         switch verdict {
-        case .office: false
-        case .weekend, .holiday, .status: true
-        case .calendarUnavailable, nil: time.weekday(of: day).isWeekend
+        case .office: .office
+        case .weekend, .holiday: .rest
+        case .status(let kind):
+            switch kind {
+            case .rtt, .cp: .rest
+            case .jtt: .remote
+            case .limoges: .away
+            }
+        case .calendarUnavailable, nil: time.weekday(of: day).isWeekend ? .rest : .office
         }
     }
 }

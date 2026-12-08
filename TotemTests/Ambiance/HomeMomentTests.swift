@@ -67,11 +67,25 @@ struct HomeMomentTests {
         #expect(winter("10:30", today: .status(.rtt)).period == .morning)
         #expect(winter("10:30", today: .holiday).isDayOff)
         // Agenda illisible ou verdict pas encore calculé : le jour de la semaine décide.
+        #expect(winter("10:30", today: .status(.cp)).day == .rest)
         #expect(!winter("10:30", today: .calendarUnavailable).isDayOff)
         #expect(!winter("10:30", today: nil).isDayOff)
         let saturday = HomeMomentRules.moment(at: iso("2026-12-12T10:30:00+01:00"), sunset: nil, today: nil, tomorrow: nil,
                                               presence: .present, isGoodNight: false, time: paris)
         #expect(saturday.isDayOff)
+    }
+
+    @Test func remoteWorkAndLimogesAreWorkdaysAwayFromTheOffice() {
+        let remote = winter("09:30", today: .status(.jtt))
+        #expect(remote.day == .remote)
+        #expect(!remote.isDayOff)
+        #expect(remote.period == .morning)
+        #expect(winter("10:00", today: .status(.jtt)).period == .day)
+        #expect(!remote.label.contains("repos"))
+        #expect(winter("09:30", today: .status(.limoges)).day == .away)
+        // Télétravail le lendemain : la nuit commence à 23:00 comme avant un jour au bureau.
+        #expect(winter("23:00", tomorrow: .status(.jtt)).period == .night)
+        #expect(winter("23:00", tomorrow: .status(.rtt)).period == .evening)
     }
 
     @Test func absenceAndGoodNight() {
@@ -82,14 +96,27 @@ struct HomeMomentTests {
 }
 
 struct HomeLayoutRulesTests {
-    func plan(_ period: DayPeriod, off: Bool = false, absent: Bool = false) -> HomeLayoutPlan {
-        HomeLayoutRules.plan(for: HomeMoment(period: period, isDayOff: off, isAbsent: absent))
+    func plan(_ period: DayPeriod, off: Bool = false, absent: Bool = false, day: DayKind? = nil) -> HomeLayoutPlan {
+        HomeLayoutRules.plan(for: HomeMoment(period: period, day: day ?? (off ? .rest : .office), isAbsent: absent))
     }
 
-    @Test func standardLayoutKeepsTheFirstVersionOrder() {
-        let standard = HomeLayoutRules.plan(for: .standard)
-        #expect(standard.main == [.messages, .lights, .agenda])
-        #expect(standard.side == [.music, .bins, .birthdays, .energy, .sunsetSky, .waze])
+    @Test func adaptationOffIsExactlyTheFirstVersion() {
+        let fixed = HomeLayoutRules.plan(for: nil as HomeMoment?)
+        #expect(fixed.main == [.messages, .lights, .agenda])
+        #expect(fixed.side == [.music, .bins, .birthdays, .energy, .waze])
+    }
+
+    @Test func daytimeKeepsTheFirstVersionOrderWithTheSkyLast() {
+        let day = plan(.day)
+        #expect(day.main == [.messages, .lights, .agenda])
+        #expect(day.side == [.music, .bins, .birthdays, .energy, .waze, .sunsetSky])
+        #expect(plan(.day, off: true).side.last == .sunsetSky)
+    }
+
+    @Test func wazeStaysOnTheMorningOfADayAwayButNotWhenWorkingFromHome() {
+        #expect(plan(.morning, day: .away).side.contains(.waze))
+        #expect(!plan(.morning, day: .remote).side.contains(.waze))
+        #expect(plan(.morning, day: .remote).main == plan(.morning).main)
     }
 
     @Test func morningPutsWeatherAgendaAndDepartureFirst() {
@@ -136,11 +163,11 @@ struct HomeLayoutRulesTests {
     }
 
     @Test func adaptationCanBeTurnedOffOrPreviewed() {
-        let computed = HomeMoment(period: .evening, isDayOff: true, isAbsent: true)
-        #expect(HomeLayoutRules.displayedMoment(computed: computed, adaptive: false, preview: nil) == .standard)
+        let computed = HomeMoment(period: .evening, day: .rest, isAbsent: true)
+        #expect(HomeLayoutRules.displayedMoment(computed: computed, adaptive: false, preview: nil) == nil)
         #expect(HomeLayoutRules.displayedMoment(computed: computed, adaptive: true, preview: nil) == computed)
         #expect(HomeLayoutRules.displayedMoment(computed: computed, adaptive: false, preview: .morning)
-                == HomeMoment(period: .morning, isDayOff: true, isAbsent: false))
+                == HomeMoment(period: .morning, day: .rest, isAbsent: false))
     }
 }
 

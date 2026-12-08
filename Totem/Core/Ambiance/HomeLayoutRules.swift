@@ -30,6 +30,7 @@ enum HomeCardSlot: String, CaseIterable, Sendable, Identifiable {
     func rank(in moment: HomeMoment) -> Int? {
         if moment.isAbsent { return absentRank }
         let off = moment.isDayOff
+        let leaves = moment.day.leavesHome
         switch (self, moment.period) {
         case (.messages, _): return 0
 
@@ -47,7 +48,7 @@ enum HomeCardSlot: String, CaseIterable, Sendable, Identifiable {
         case (.music, _): return 0
 
         case (.sunsetSky, .evening): return 1
-        case (.sunsetSky, .day): return 5
+        case (.sunsetSky, .day): return 7
         case (.sunsetSky, _): return nil
 
         case (.bins, .morning): return off ? 3 : 2
@@ -60,7 +61,7 @@ enum HomeCardSlot: String, CaseIterable, Sendable, Identifiable {
         case (.energy, .night): return nil
         case (.energy, _): return 4
 
-        case (.waze, .morning): return off ? nil : 1
+        case (.waze, .morning): return leaves ? 1 : nil
         case (.waze, .day): return off ? 6 : 5
         case (.waze, _): return nil
         }
@@ -80,6 +81,10 @@ enum HomeCardSlot: String, CaseIterable, Sendable, Identifiable {
 struct HomeLayoutPlan: Hashable, Sendable {
     var main: [HomeCardSlot]
     var side: [HomeCardSlot]
+
+    /// Accueil de la V1, à l'identique, quand l'adaptation est coupée : sans les cartes des ambiances.
+    static let firstVersion = HomeLayoutPlan(main: [.messages, .lights, .agenda],
+                                             side: [.music, .bins, .birthdays, .energy, .waze])
 }
 
 enum HomeLayoutRules {
@@ -97,11 +102,16 @@ enum HomeLayoutRules {
         return HomeLayoutPlan(main: column(.main), side: column(.side))
     }
 
-    /// Ce que montre l'accueil : le moment calculé, l'aperçu choisi dans les Réglages, ou l'accueil fixe.
-    static func displayedMoment(computed: HomeMoment, adaptive: Bool, preview: DayPeriod?) -> HomeMoment {
+    /// Moment que montre l'accueil : l'aperçu choisi dans les Réglages, le moment calculé, ou nil pour
+    /// l'accueil fixe de la V1 quand l'adaptation est coupée.
+    static func displayedMoment(computed: HomeMoment, adaptive: Bool, preview: DayPeriod?) -> HomeMoment? {
         if let preview {
-            return HomeMoment(period: preview, isDayOff: computed.isDayOff, isAbsent: false)
+            return HomeMoment(period: preview, day: computed.day, isAbsent: false)
         }
-        return adaptive ? computed : .standard
+        return adaptive ? computed : nil
+    }
+
+    static func plan(for moment: HomeMoment?) -> HomeLayoutPlan {
+        moment.map { plan(for: $0) } ?? .firstVersion
     }
 }
