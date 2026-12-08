@@ -434,7 +434,11 @@ final class AutomationEngine {
             }
         }
         if settings.departurePausesMusic {
-            await host.house.music(.pause)
+            do {
+                try await host.house.music(.pause)
+            } catch {
+                log(.departure, "Musique non mise en pause : \(error.localizedDescription)", failure: true)
+            }
         }
         if settings.absenceBlackoutEnabled {
             setBlackout(true, now: now)
