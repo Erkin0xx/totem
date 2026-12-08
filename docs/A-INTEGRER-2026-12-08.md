@@ -79,6 +79,6 @@ Prises avec Erki dans la conversation de cadrage (claude.ai). Elles sont aussi r
 | D3 Navigation et accueil Pont | Barre verticale en verre, accueil Pont, QR Wi-Fi en fenêtre surgissante ; reprises de D1 : cartes repliées posées à la largeur de leur colonne et en aplat, pastille « +N » hors de la colonne étroite, carte pleine étirée centrée, agenda en lignes entières, vide de nuit entre message et agenda, fond de la feuille « Autres cartes » | D1 | | à faire |
 | D4 Pictos | Reste de la page Météo, statut, bandeau des messages en verre sur deux lignes, heure de pluie arrondie aux 5 min | D1 | | à faire |
 | D5 Profils | Activation Invité depuis les Réglages, engrenage Invité réduit | D1 | | à faire |
-| D6 Écrans plein écran | Bonne nuit, Invité, Énergie, Courses, Placer les lampes en verre noir | D1 | | à faire |
+| D6 Écrans plein écran | Bonne nuit, Énergie, Courses (nouvel écran `.shopping`, sans colis), Placer les lampes en verre noir ; Invité reporté au lot Profils | D1 | `lot2/ecrans` | fait, en attente de revue (1255 tests ; décision 023) |
 | D7 Raccourcis iPhone | Section des Réglages avec QR, bouton dans la PWA | D0 | | à faire |
 | D8 Réveils de demain (V2) | Migration, interface, règles RTT/CP/fériés, raccourci | D7 | | à faire |
