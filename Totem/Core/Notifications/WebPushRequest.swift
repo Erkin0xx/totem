@@ -186,11 +186,19 @@ struct WebPushPayload: Encodable, Equatable {
         var kind: String?
     }
 
+    struct Shortcut: Encodable, Equatable {
+        var name: String
+        var url: String
+        var description: String
+    }
+
     var title: String
     var body: String
     var url: String?
     var tag: String?
     var actions: [Action]
+    /// Absent du JSON pour un message ordinaire : la PWA ne remplace sa liste que si le champ est là.
+    var shortcuts: [Shortcut]?
 
     init(_ message: PushMessage) {
         title = message.title
@@ -198,6 +206,9 @@ struct WebPushPayload: Encodable, Equatable {
         url = message.click?.absoluteString
         tag = message.tag?.nonEmptyTrimmed
         actions = message.actions.map { Action(label: $0.label, url: $0.url.absoluteString, kind: $0.kind?.rawValue) }
+        shortcuts = message.shortcuts.isEmpty ? nil : message.shortcuts.map {
+            Shortcut(name: $0.name, url: $0.url.absoluteString, description: $0.summary)
+        }
     }
 
     func encoded() throws -> Data {

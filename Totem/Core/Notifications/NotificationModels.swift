@@ -30,6 +30,15 @@ struct PushMessage: Hashable, Sendable {
     /// Regroupe les notifications d'un même sujet sur l'iPhone : la plus récente remplace la
     /// précédente. Sert aussi d'en-tête `Topic` Web Push s'il en respecte le format.
     var tag: String?
+    /// Liste des raccourcis à ajouter, que la PWA garde et affiche (décision 025). Ignorée par ntfy.
+    var shortcuts: [PushShortcut] = []
+}
+
+/// Raccourci iPhone transmis à la PWA : un lien de partage iCloud, jamais de jeton.
+struct PushShortcut: Hashable, Sendable {
+    var name: String
+    var url: URL
+    var summary: String
 }
 
 /// Canal des notifications iPhone (décision 008) : la PWA par défaut, ntfy en secours.
