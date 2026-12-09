@@ -210,7 +210,7 @@ struct SubscriptionForm: View {
         let amount = AmountInput.parse(amountText)
         Form {
             Section("Abonnement") {
-                TextField("Nom (Netflix, box internet...)", text: $draft.name)
+                TextField("Nom (Netflix, box internet…)", text: $draft.name)
                 HStack {
                     TextField("Montant à chaque échéance", text: $amountText)
                         .keyboardType(.decimalPad)
@@ -317,7 +317,7 @@ struct DeadlinesEditor: View {
                 }
             }
             if deadlines.isEmpty {
-                Text("Aucune échéance. Touche « Ajouter » : assurance, contrôle technique, impôts, passeport...")
+                Text("Aucune échéance. Touche « Ajouter » : assurance, contrôle technique, impôts, passeport…")
                     .foregroundStyle(.secondary)
             }
         }
@@ -526,7 +526,7 @@ struct SavingsGoalForm: View {
         let current = currentText.nonEmptyTrimmed == nil ? 0 : AmountInput.parse(currentText)
         Form {
             Section("Objectif") {
-                TextField("Nom (voyage, vélo...)", text: $draft.name)
+                TextField("Nom (voyage, vélo…)", text: $draft.name)
                 amountField("Montant visé", text: $targetText)
             }
             Section {

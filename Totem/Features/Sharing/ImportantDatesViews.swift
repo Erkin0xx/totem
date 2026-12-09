@@ -39,9 +39,15 @@ struct ImportantDatesLifeCard: View {
                 VStack(alignment: .leading, spacing: 14) {
                     SectionTitle("Dates importantes")
                     if items.isEmpty {
-                        Text("Aucune date. Les ajouter dans Réglages, Vie pratique.")
-                            .font(TotemFont.body)
-                            .foregroundStyle(theme.colors.textMuted)
+                        HStack(spacing: theme.space.grid) {
+                            Text("Aucune date : anniversaires, rencontre, fêtes…")
+                                .font(TotemFont.body)
+                                .foregroundStyle(theme.colors.textMuted)
+                            Spacer(minLength: 0)
+                            Button("Ajouter") { services.router.presentSettings(.sharing) }
+                                .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
+                                .accessibilityLabel("Ajouter une date dans Réglages, Vie pratique, Partage et dates")
+                        }
                     } else {
                         ForEach(items) { item in
                             ImportantDateRow(item: item, idea: center.ideaStatus(for: item), compact: false)
