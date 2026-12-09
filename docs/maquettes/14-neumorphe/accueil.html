@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1024">
+<title>Totem · Accueil · 14 Neumorphe</title>
+<link rel="stylesheet" href="../polices/polices.css">
+<style>
+html,body{margin:0;background:#1b1b1d}
+body{min-height:100vh;display:flex;align-items:center;justify-content:center}
+button{font-family:inherit;cursor:pointer;margin:0}
+.i{display:block;flex:none}
+.t{width:1024px;height:768px;position:relative;overflow:hidden;box-sizing:border-box;flex:none;font-variant-numeric:tabular-nums}
+
+.t{padding:30px;background:#E3E7ED;font-family:'Plus Jakarta Sans',sans-serif;color:#3A4152;display:grid;grid-template-columns:minmax(0,1fr) 330px minmax(0,1fr);gap:28px}
+.up{background:#E3E7ED;box-shadow:10px 10px 24px #C3C9D3,-10px -10px 24px #FFFFFF}
+.in{background:#E3E7ED;box-shadow:inset 6px 6px 14px #C3C9D3,inset -6px -6px 14px #FFFFFF}
+.cd{border-radius:32px;padding:20px 22px;box-sizing:border-box}
+.s{color:#7A8296}
+.bt{border:0;color:#3A4152;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;padding:0}
+.h{font-size:16px;font-weight:800}
+.sw{width:72px;height:40px;border-radius:20px;position:relative;border:0;padding:0;flex:none}
+.wr{display:grid;grid-template-columns:44px 26px 62px 1fr;align-items:center;gap:8px;height:46px;font-size:15px;font-weight:600}
+
+</style>
+</head>
+<body>
+<div class="t">
+  <div style="display:flex;flex-direction:column;gap:22px;min-width:0">
+    <div class="up cd">
+      <div class="s" style="font-size:15px;font-weight:600">Mercredi 9 décembre</div>
+      <h1 style="margin:2px 0 0;font-size:92px;font-weight:800;letter-spacing:-4px;line-height:1">16:42</h1>
+    </div>
+    <div class="up cd" style="display:flex;flex-direction:column;gap:14px">
+      <div class="h">Lumières</div>
+      <div style="display:flex;align-items:center;gap:12px"><span style="font-weight:700;font-size:17px;width:84px">Salon</span><span class="in" style="flex:1;height:14px;border-radius:7px;position:relative"><i style="position:absolute;left:3px;top:3px;bottom:3px;width:58%;border-radius:4px;background:#F2A94B;box-shadow:0 0 10px rgba(242,169,75,.7)"></i></span>
+        <button class="in sw" role="switch" aria-checked="true" aria-label="Salon"><i style="position:absolute;right:5px;top:5px;width:30px;height:30px;border-radius:15px;background:#F2A94B;box-shadow:0 0 12px rgba(242,169,75,.8)"></i></button></div>
+      <div style="display:flex;align-items:center;gap:12px" class="s"><span style="font-weight:700;font-size:17px;width:84px">Chambre</span><span class="in" style="flex:1;height:14px;border-radius:7px"></span>
+        <button class="in sw" role="switch" aria-checked="false" aria-label="Chambre"><i class="up" style="position:absolute;left:5px;top:5px;width:30px;height:30px;border-radius:15px;box-shadow:2px 2px 5px #C3C9D3"></i></button></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:4px">
+        <button class="bt in" style="height:54px;border-radius:20px;color:#5B7CFA"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5B7CFA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5.3 1.5 1 2.2 1.8 2.5C11.5 8.5 11 5.5 12 3z"/></svg>Chaleureux</button>
+        <button class="bt up" style="height:54px;border-radius:20px"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3A4152" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>Jour</button>
+      </div>
+    </div>
+    <div class="up cd" style="flex:1;display:flex;flex-direction:column;justify-content:space-between;padding:18px 22px">
+      <div style="display:flex;gap:14px">
+        <button class="bt up" aria-label="Réveil de demain" style="height:60px;border-radius:30px;padding:0 18px;font-size:17px;flex:1"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3A4152" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.5 1.5M5 4.5L2.8 6.5M19 4.5l2.2 2"/></svg>7:15</button>
+        <button class="bt up" aria-label="Sortie AirPlay" style="width:60px;height:60px;border-radius:30px"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3A4152" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M6 17H4.5A1.5 1.5 0 0 1 3 15.5v-9A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v9a1.5 1.5 0 0 1-1.5 1.5H18"/><path d="M12 14.5l5 6H7z"/></svg></button>
+        <button class="bt up" aria-label="Wi-Fi invités" style="width:60px;height:60px;border-radius:30px"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3A4152" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M2.5 9a14 14 0 0 1 19 0M5.8 12.6a9 9 0 0 1 12.4 0M9 16a4.4 4.4 0 0 1 6 0"/><circle cx="12" cy="19.3" r=".7" fill="currentColor"/></svg></button>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;font-size:17px;font-weight:700"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#7A8296" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M4 5.5h16V16H10l-4.5 3.5V16H4z"/></svg>Je rentre vers 19 h</div>
+      <div style="display:flex;align-items:center;gap:12px;font-size:17px;font-weight:700"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#7A8296" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/></svg>8,4 kWh <span class="s" style="font-weight:600">−12 %</span>
+        <span aria-label="Bac jaune à sortir ce soir" style="margin-left:auto;display:flex;align-items:center;gap:6px"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#7A8296" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><i style="width:12px;height:12px;border-radius:6px;background:#F5C518"></i></span></div>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;align-items:center;gap:18px">
+    <div class="up" style="width:300px;height:300px;border-radius:150px;position:relative;margin-top:6px">
+      <svg role="img" aria-label="Soleil : lever 8:19, coucher 17:17" width="300" height="300" viewBox="0 0 300 300" style="position:absolute;inset:0">
+        <path d="M28 150A122 122 0 0 1 272 150" fill="none" stroke="#C3C9D3" stroke-width="8" stroke-linecap="round"/>
+        <path d="M28 150A122 122 0 0 1 269.1 123.4" fill="none" stroke="#F2A94B" stroke-width="8" stroke-linecap="round"/>
+        <circle cx="269.1" cy="123.4" r="13" fill="#F2A94B" style="filter:drop-shadow(0 0 8px rgba(242,169,75,.9))"/>
+        <g font-size="15" font-weight="700" fill="#7A8296" text-anchor="middle"><text x="40" y="184">8:19</text><text x="260" y="184">17:17</text></g>
+      </svg>
+      <div class="in" style="position:absolute;left:66px;top:62px;width:168px;height:168px;border-radius:84px;display:flex;flex-direction:column;align-items:center;justify-content:center">
+        <span style="display:flex;align-items:center;gap:6px"><svg class="i" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#3A4152" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><circle cx="8" cy="8" r="3"/><path d="M8 2v1.4M2 8h1.4M3.8 3.8l1 1M12.2 3.8l-1 1"/><path d="M9.5 19.5h8a3.5 3.5 0 0 0 .5-6.96A4.8 4.8 0 0 0 9.3 11.6a4 4 0 0 0 .2 7.9z"/></svg><span style="font-size:52px;font-weight:800;letter-spacing:-2px;line-height:1">11°</span></span>
+        <span style="font-size:16px;font-weight:700;margin-top:4px">13° <span class="s">4°</span></span>
+        <span style="display:flex;align-items:center;gap:6px;font-size:16px;font-weight:700;color:#5B7CFA;margin-top:6px"><svg class="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5B7CFA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M7 15h10a4 4 0 0 0 .6-7.96A5.5 5.5 0 0 0 7.1 6.1 4.5 4.5 0 0 0 7 15z"/><path d="M8.5 18.2l-1 2.6M12.5 18.2l-1 2.6M16.5 18.2l-1 2.6"/></svg>17:20</span>
+      </div>
+    </div>
+    <div class="up cd" style="width:100%;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:20px">
+      <div class="in" style="width:112px;height:112px;border-radius:28px;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#5B7CFA" stroke-width="1.8" stroke-linecap="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+      <div style="text-align:center"><div style="font-size:24px;font-weight:800">Lumière bleue</div><div class="s" style="font-size:15px;font-weight:600">Nuit claire</div></div>
+      <div style="display:flex;gap:20px;align-items:center">
+        <button class="bt up" aria-label="Précédent" style="width:64px;height:64px;border-radius:32px"><svg class="i" width="22" height="22" viewBox="0 0 24 24" fill="#3A4152" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+        <button class="bt up" aria-label="Pause" style="width:84px;height:84px;border-radius:42px"><svg class="i" width="28" height="28" viewBox="0 0 24 24" fill="#5B7CFA" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+        <button class="bt up" aria-label="Suivant" style="width:64px;height:64px;border-radius:32px"><svg class="i" width="22" height="22" viewBox="0 0 24 24" fill="#3A4152" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="up cd" style="display:flex;flex-direction:column;gap:4px;min-width:0">
+    <div class="h" style="margin-bottom:2px">Semaine</div>
+    <div style="display:flex;align-items:center;gap:16px;flex:1">
+      <span class="in" style="width:64px;height:64px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;flex:none;color:#5B7CFA"><b style="font-size:24px;font-weight:800">9</b><span style="font-size:12px;font-weight:700;opacity:.75">MER</span></span>
+      <span style="display:flex;flex-direction:column;gap:3px;min-width:0">
+        <span style="display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3A4152" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><circle cx="8" cy="8" r="3"/><path d="M8 2v1.4M2 8h1.4M3.8 3.8l1 1M12.2 3.8l-1 1"/><path d="M9.5 19.5h8a3.5 3.5 0 0 0 .5-6.96A4.8 4.8 0 0 0 9.3 11.6a4 4 0 0 0 .2 7.9z"/></svg>13° <span class="s">4°</span></span>
+        <span style="font-size:16px;font-weight:700">18:30 <span style="font-weight:600">Sport</span></span>
+      </span>
+    </div><div style="display:flex;align-items:center;gap:16px;flex:1">
+      <span class="up" style="width:64px;height:64px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;flex:none;"><b style="font-size:24px;font-weight:800">10</b><span style="font-size:12px;font-weight:700;opacity:.75">JEU</span></span>
+      <span style="display:flex;flex-direction:column;gap:3px;min-width:0">
+        <span style="display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3A4152" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M7 15h10a4 4 0 0 0 .6-7.96A5.5 5.5 0 0 0 7.1 6.1 4.5 4.5 0 0 0 7 15z"/><path d="M8.5 18.2l-1 2.6M12.5 18.2l-1 2.6M16.5 18.2l-1 2.6"/></svg>10° <span class="s">5°</span><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7A8296" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></span>
+        <span style="font-size:16px;font-weight:700">9:30 <span style="font-weight:600">Réunion</span></span><span style="color:#5B7CFA;font-weight:700;font-size:14px">Télétravail</span>
+      </span>
+    </div><div style="display:flex;align-items:center;gap:16px;flex:1">
+      <span class="up" style="width:64px;height:64px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;flex:none;"><b style="font-size:24px;font-weight:800">11</b><span style="font-size:12px;font-weight:700;opacity:.75">VEN</span></span>
+      <span style="display:flex;flex-direction:column;gap:3px;min-width:0">
+        <span style="display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3A4152" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M7 18.5h10a4 4 0 0 0 .6-7.96A5.5 5.5 0 0 0 7.1 9.6 4.5 4.5 0 0 0 7 18.5z"/></svg>9° <span class="s">3°</span></span>
+        <span style="font-size:16px;font-weight:700">14:00 <span style="font-weight:600">Coiffeur</span></span><span style="color:#5B7CFA;font-weight:700;font-size:14px">RTT</span>
+      </span>
+    </div><div style="display:flex;align-items:center;gap:16px;flex:1">
+      <span class="up" style="width:64px;height:64px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;flex:none;"><b style="font-size:24px;font-weight:800">12</b><span style="font-size:12px;font-weight:700;opacity:.75">SAM</span></span>
+      <span style="display:flex;flex-direction:column;gap:3px;min-width:0">
+        <span style="display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3A4152" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>12° <span class="s">2°</span><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7A8296" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><rect x="3.5" y="9" width="17" height="4"/><path d="M5 13v7.5h14V13M12 9v11.5M12 9c-1.5-4.5-6-4-5.5-1.5.3 1.5 3 1.5 5.5 1.5zM12 9c1.5-4.5 6-4 5.5-1.5-.3 1.5-3 1.5-5.5 1.5z"/></svg></span>
+        <span style="color:#5B7CFA;font-weight:700;font-size:14px">Limoges</span>
+      </span>
+    </div><div style="display:flex;align-items:center;gap:16px;flex:1">
+      <span class="up" style="width:64px;height:64px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;flex:none;"><b style="font-size:24px;font-weight:800">13</b><span style="font-size:12px;font-weight:700;opacity:.75">DIM</span></span>
+      <span style="display:flex;flex-direction:column;gap:3px;min-width:0">
+        <span style="display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3A4152" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>13° <span class="s">3°</span></span>
+        <span style="font-size:16px;font-weight:700">21:05 <span style="font-weight:600">Match</span></span>
+      </span>
+    </div>
+  </div>
+</div>
+</body>
+</html>

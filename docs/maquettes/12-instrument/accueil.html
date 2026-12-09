@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1024">
+<title>Totem · Accueil · 12 Instrument</title>
+<link rel="stylesheet" href="../polices/polices.css">
+<style>
+html,body{margin:0;background:#1b1b1d}
+body{min-height:100vh;display:flex;align-items:center;justify-content:center}
+button{font-family:inherit;cursor:pointer;margin:0}
+.i{display:block;flex:none}
+.t{width:1024px;height:768px;position:relative;overflow:hidden;box-sizing:border-box;flex:none;font-variant-numeric:tabular-nums}
+
+.t{padding:28px;background:#CFCFCB;font-family:'IBM Plex Mono',monospace;color:#1C1C1B;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:auto repeat(3,minmax(0,1fr));gap:10px}
+.m{background:#ECECE9;border-radius:4px;padding:14px;position:relative;display:flex;flex-direction:column;min-width:0}
+.tt{font-size:12px;font-weight:600;letter-spacing:1px;color:#5C5C58}
+.b{width:60px;height:60px;border-radius:30px;border:2px solid #1C1C1B;background:#ECECE9;color:#1C1C1B;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0}
+.sg{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;flex:1}
+.sg i{height:22px;background:#BDBDB8;display:block}
+.ky{border:2px solid #1C1C1B;border-radius:4px;background:#FFF;padding:8px;display:flex;flex-direction:column;gap:5px;min-width:0;font-size:13px;font-weight:600}
+.pb{height:60px;border-radius:4px;border:2px solid #1C1C1B;background:#ECECE9;font-size:15px;font-weight:600;color:#1C1C1B;letter-spacing:1px}
+
+</style>
+</head>
+<body>
+<div class="t">
+  <div style="grid-column:1/7;display:flex;justify-content:space-between;align-items:center;padding:0 4px 4px">
+    <span style="font-size:14px;font-weight:600;letter-spacing:2px">TOTEM · T-01 · ACCUEIL</span>
+    <span class="tt">PWR <b style="color:#FF5A1F">●</b> · NET <b style="color:#FF5A1F">●</b> · HUE <b style="color:#FF5A1F">●</b></span>
+  </div>
+  <div class="m" style="grid-column:1/4;background:#1C1C1B;color:#ECECE9;justify-content:space-between">
+    <span class="tt" style="color:#8F8F8A">01 HORLOGE · MER 09.12</span>
+    <h1 style="margin:0;font-size:132px;font-weight:500;letter-spacing:-6px;line-height:.9">16:42</h1>
+  </div>
+  <div class="m" style="justify-content:space-between"><span class="tt">02 EXT</span>
+    <span style="display:flex;flex-direction:column;gap:4px"><span style="display:flex;align-items:center;gap:8px"><svg class="i" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1C1C1B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><circle cx="8" cy="8" r="3"/><path d="M8 2v1.4M2 8h1.4M3.8 3.8l1 1M12.2 3.8l-1 1"/><path d="M9.5 19.5h8a3.5 3.5 0 0 0 .5-6.96A4.8 4.8 0 0 0 9.3 11.6a4 4 0 0 0 .2 7.9z"/></svg><span style="font-size:15px;font-weight:600">13°<br><span style="color:#5C5C58">4°</span></span></span><span style="font-size:60px;font-weight:500;line-height:1;letter-spacing:-2px">11°</span></span></div>
+  <div class="m" style="justify-content:space-between;padding:14px 8px"><span class="tt" style="padding-left:6px">03 SOLEIL</span><svg class="sunarc" role="img" aria-label="Soleil : lever 8:19, coucher 17:17" width="134" height="86" viewBox="0 0 134 86"><path d="M12 61.5A55.0 49.5 0 0 1 122 61.5" fill="none" stroke="#1C1C1B" stroke-width="3" stroke-linecap="round" opacity="0.25" /><path d="M12 61.5A55.0 49.5 0 0 1 120.7 50.7" fill="none" stroke="#1C1C1B" stroke-width="3" stroke-linecap="round"/><path d="M0 61.5H134" stroke="#1C1C1B" stroke-width="1" opacity=".5"/><circle cx="120.7" cy="50.7" r="8" fill="#FF5A1F" /><g font-size="14" font-weight="600" fill="#1C1C1B"><text x="12" y="80">8:19</text><text x="122" y="80" text-anchor="end">17:17</text></g></svg></div>
+  <div class="m" style="background:#FF5A1F;justify-content:space-between"><span class="tt" style="color:#1C1C1B">04 PLUIE</span>
+    <span><svg class="i" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1C1C1B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M7 15h10a4 4 0 0 0 .6-7.96A5.5 5.5 0 0 0 7.1 6.1 4.5 4.5 0 0 0 7 15z"/><path d="M8.5 18.2l-1 2.6M12.5 18.2l-1 2.6M16.5 18.2l-1 2.6"/></svg><span style="display:block;font-size:38px;font-weight:500;line-height:1;margin-top:6px;letter-spacing:-1px">17:20</span></span></div>
+
+  <div class="m" style="grid-column:1/3;gap:10px">
+    <span class="tt">05 LUMIÈRES</span>
+    <button style="border:0;background:none;padding:0;font-family:inherit;color:#1C1C1B;display:flex;align-items:center;gap:10px;height:44px"><span style="width:76px;text-align:left;font-size:15px;font-weight:600">SALON</span><span class="sg"><i style="background:#F2A94B"></i><i style="background:#F2A94B"></i><i style="background:#F2A94B"></i><i style="background:#F2A94B"></i><i style="background:#F2A94B"></i><i style="background:#F2A94B"></i><i style="background:#F2A94B"></i><i></i><i></i><i></i><i></i><i></i></span><span style="width:34px;text-align:right;font-size:20px;font-weight:600">60</span></button>
+    <button style="border:0;background:none;padding:0;font-family:inherit;color:#5C5C58;display:flex;align-items:center;gap:10px;height:44px"><span style="width:76px;text-align:left;font-size:15px;font-weight:600">CHAMBRE</span><span class="sg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span style="width:34px;text-align:right;font-size:20px;font-weight:600">00</span></button>
+    <span style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:auto">
+      <button class="pb" style="background:#1C1C1B;color:#ECECE9">CHALEUREUX</button><button class="pb">JOUR</button>
+    </span>
+  </div>
+  <div class="m" style="grid-column:3/7;gap:8px">
+    <span class="tt">06 SEMAINE</span>
+    <span style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;flex:1"><div class="ky">
+      <span style="display:flex;justify-content:space-between;align-items:center;font-size:15px"><span>MER 09</span><i style="width:10px;height:10px;border-radius:5px;background:#FF5A1F"></i></span>
+      <span style="display:flex;align-items:center;gap:6px;font-size:15px"><svg class="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C1C1B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><circle cx="8" cy="8" r="3"/><path d="M8 2v1.4M2 8h1.4M3.8 3.8l1 1M12.2 3.8l-1 1"/><path d="M9.5 19.5h8a3.5 3.5 0 0 0 .5-6.96A4.8 4.8 0 0 0 9.3 11.6a4 4 0 0 0 .2 7.9z"/></svg>13°<span style="color:#5C5C58">4°</span></span>
+      <span style="font-size:14px">18:30<br>SPORT</span>
+      <span style="margin-top:auto;display:flex;gap:6px"></span>
+    </div><div class="ky">
+      <span style="display:flex;justify-content:space-between;align-items:center;font-size:15px"><span>JEU 10</span><i style="width:10px;height:10px;border-radius:5px;background:#BDBDB8"></i></span>
+      <span style="display:flex;align-items:center;gap:6px;font-size:15px"><svg class="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C1C1B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M7 15h10a4 4 0 0 0 .6-7.96A5.5 5.5 0 0 0 7.1 6.1 4.5 4.5 0 0 0 7 15z"/><path d="M8.5 18.2l-1 2.6M12.5 18.2l-1 2.6M16.5 18.2l-1 2.6"/></svg>10°<span style="color:#5C5C58">5°</span></span>
+      <span style="background:#1C1C1B;color:#ECECE9;padding:1px 5px;align-self:flex-start;font-size:12px">TÉLÉTRAVAIL</span><span style="font-size:14px">9:30<br>RÉUNION</span>
+      <span style="margin-top:auto;display:flex;gap:6px"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1C1C1B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></span>
+    </div><div class="ky">
+      <span style="display:flex;justify-content:space-between;align-items:center;font-size:15px"><span>VEN 11</span><i style="width:10px;height:10px;border-radius:5px;background:#BDBDB8"></i></span>
+      <span style="display:flex;align-items:center;gap:6px;font-size:15px"><svg class="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C1C1B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M7 18.5h10a4 4 0 0 0 .6-7.96A5.5 5.5 0 0 0 7.1 9.6 4.5 4.5 0 0 0 7 18.5z"/></svg>9°<span style="color:#5C5C58">3°</span></span>
+      <span style="background:#1C1C1B;color:#ECECE9;padding:1px 5px;align-self:flex-start;font-size:12px">RTT</span><span style="font-size:14px">14:00<br>COIFFEUR</span>
+      <span style="margin-top:auto;display:flex;gap:6px"></span>
+    </div><div class="ky">
+      <span style="display:flex;justify-content:space-between;align-items:center;font-size:15px"><span>SAM 12</span><i style="width:10px;height:10px;border-radius:5px;background:#BDBDB8"></i></span>
+      <span style="display:flex;align-items:center;gap:6px;font-size:15px"><svg class="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C1C1B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>12°<span style="color:#5C5C58">2°</span></span>
+      <span style="background:#1C1C1B;color:#ECECE9;padding:1px 5px;align-self:flex-start;font-size:12px">LIMOGES</span>
+      <span style="margin-top:auto;display:flex;gap:6px"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1C1C1B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><rect x="3.5" y="9" width="17" height="4"/><path d="M5 13v7.5h14V13M12 9v11.5M12 9c-1.5-4.5-6-4-5.5-1.5.3 1.5 3 1.5 5.5 1.5zM12 9c1.5-4.5 6-4 5.5-1.5-.3 1.5-3 1.5-5.5 1.5z"/></svg></span>
+    </div><div class="ky">
+      <span style="display:flex;justify-content:space-between;align-items:center;font-size:15px"><span>DIM 13</span><i style="width:10px;height:10px;border-radius:5px;background:#BDBDB8"></i></span>
+      <span style="display:flex;align-items:center;gap:6px;font-size:15px"><svg class="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C1C1B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>13°<span style="color:#5C5C58">3°</span></span>
+      <span style="font-size:14px">21:05<br>MATCH</span>
+      <span style="margin-top:auto;display:flex;gap:6px"></span>
+    </div></span>
+  </div>
+
+  <div class="m" style="grid-column:1/4;gap:10px">
+    <span class="tt">07 SON</span>
+    <span style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:26px;font-weight:600;line-height:1.1">LUMIÈRE BLEUE</span><span class="tt">NUIT CLAIRE</span></span>
+    <span style="display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px"><span style="height:8px;background:#FF5A1F"></span><span style="height:8px;background:#FF5A1F"></span><span style="height:8px;background:#FF5A1F"></span><span style="height:8px;background:#FF5A1F"></span><span style="height:8px;background:#FF5A1F"></span><span style="height:8px;background:#FF5A1F"></span><span style="height:8px;background:#FF5A1F"></span><span style="height:8px;background:#FF5A1F"></span><span style="height:8px;background:#FF5A1F"></span><span style="height:8px;background:#BDBDB8"></span><span style="height:8px;background:#BDBDB8"></span><span style="height:8px;background:#BDBDB8"></span><span style="height:8px;background:#BDBDB8"></span><span style="height:8px;background:#BDBDB8"></span><span style="height:8px;background:#BDBDB8"></span><span style="height:8px;background:#BDBDB8"></span></span>
+    <span style="display:flex;justify-content:center;gap:28px;align-items:center;margin-top:auto">
+      <button class="b" aria-label="Précédent"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="#1C1C1B" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+      <button class="b" aria-label="Pause" style="background:#FF5A1F;width:76px;height:76px;border-radius:38px"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="#1C1C1B" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+      <button class="b" aria-label="Suivant"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="#1C1C1B" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+    </span>
+  </div>
+  <div class="m" style="justify-content:space-between"><span class="tt">08 KWH J-1</span>
+    <span><span style="font-size:48px;font-weight:500;line-height:1;letter-spacing:-2px">8,4</span><span style="display:block;font-size:15px;font-weight:600;margin-top:4px">−12 %</span></span></div>
+  <div class="m" style="grid-column:5/7;gap:8px">
+    <span class="tt">09 TOUCHES</span>
+    <span style="display:flex;gap:12px;align-items:center">
+      <button class="b" aria-label="Réveil de demain" style="width:auto;padding:0 14px;gap:8px;font-size:17px"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1C1C1B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.5 1.5M5 4.5L2.8 6.5M19 4.5l2.2 2"/></svg>7:15</button>
+      <button class="b" aria-label="Sortie AirPlay"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1C1C1B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M6 17H4.5A1.5 1.5 0 0 1 3 15.5v-9A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v9a1.5 1.5 0 0 1-1.5 1.5H18"/><path d="M12 14.5l5 6H7z"/></svg></button>
+      <button class="b" aria-label="Wi-Fi invités"><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1C1C1B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M2.5 9a14 14 0 0 1 19 0M5.8 12.6a9 9 0 0 1 12.4 0M9 16a4.4 4.4 0 0 1 6 0"/><circle cx="12" cy="19.3" r=".7" fill="currentColor"/></svg></button>
+    </span>
+    <span style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:600">
+      <span style="display:flex;align-items:center;gap:8px"><svg class="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C1C1B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M4 5.5h16V16H10l-4.5 3.5V16H4z"/></svg>JE RENTRE VERS 19 H</span>
+      <span aria-label="Bac jaune à sortir ce soir" style="display:flex;align-items:center;gap:6px"><svg class="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C1C1B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><i style="width:12px;height:12px;border-radius:6px;background:#F5C518;border:2px solid #1C1C1B"></i></span>
+    </span>
+  </div>
+</div>
+</body>
+</html>
