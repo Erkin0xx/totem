@@ -45,6 +45,9 @@ struct DemoSettings: Codable, Equatable, Sendable {
 
 /// Réglages non secrets, une section par domaine. Chaque section se décode de façon tolérante.
 struct TotemSettings: Codable, Equatable, Sendable {
+    /// Version des réglages enregistrés, pour les migrations uniques (`TotemSettingsMigration`). Des réglages neufs
+    /// sont à la dernière version ; des réglages enregistrés sans version sont à 0.
+    var version = TotemSettingsMigration.currentVersion
     var hue = HueSettings()
     var music = MusicSettings()
     var weather = WeatherSettings()
@@ -70,6 +73,7 @@ struct TotemSettings: Codable, Equatable, Sendable {
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = c.value(.version, default: 0)
         hue = c.value(.hue, default: HueSettings())
         music = c.value(.music, default: MusicSettings())
         weather = c.value(.weather, default: WeatherSettings())
@@ -106,9 +110,19 @@ final class SettingsStore {
         }
     }
 
+    /// La migration vient de couper la courbe de luminosité : le moteur remet une fois la luminosité du jour.
+    @ObservationIgnored let migrationTurnedOffBrightnessCurve: Bool
+
     init(store: any LocalStore) {
         self.store = store
-        value = store.load(TotemSettings.self, key: Self.key) ?? TotemSettings()
+        let loaded = store.load(TotemSettings.self, key: Self.key)
+        var settings = loaded ?? TotemSettings()
+        let curveWasOn = settings.automations.screenBrightnessEnabled
+        let migrated = TotemSettingsMigration.migrate(&settings)
+        migrationTurnedOffBrightnessCurve = loaded != nil && curveWasOn && !settings.automations.screenBrightnessEnabled
+        value = settings
+        // `didSet` ne joue pas dans l'initialiseur : la migration s'enregistre ici, une seule fois.
+        if loaded != nil, migrated { persist() }
     }
 
     private func persist() {
@@ -117,5 +131,23 @@ final class SettingsStore {
         } catch {
             Log.storage.error("Réglages non enregistrés : \(error.localizedDescription, privacy: .public)")
         }
+    }
+}
+
+/// Migrations uniques des réglages enregistrés, appliquées au chargement, dans l'ordre des versions.
+enum TotemSettingsMigration {
+    static let currentVersion = 1
+
+    /// Vrai si les réglages ont changé.
+    @discardableResult
+    static func migrate(_ settings: inout TotemSettings) -> Bool {
+        let before = settings
+        if settings.version < 1 {
+            // Décision 027 : la luminosité qui suit le soleil est coupée par défaut, et coupée une fois sur l'iPad
+            // déjà installé, où elle était allumée par défaut. Rallumée ensuite à la main, elle le reste.
+            settings.automations.screenBrightnessEnabled = false
+        }
+        settings.version = max(settings.version, currentVersion)
+        return settings != before
     }
 }

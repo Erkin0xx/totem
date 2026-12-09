@@ -161,7 +161,7 @@ struct EnergyDetailView: View {
                         .font(TotemFont.body)
                         .foregroundStyle(theme.colors.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Ouvrir les Réglages") { services.router.present(.settings) }
+                    Button("Ouvrir les Réglages") { services.router.presentSettings(.energy) }
                         .buttonStyle(PrimaryButtonStyle(minHeight: theme.space.minTouch))
                 case (_, .failed(let message)), (_, .stale(let message)):
                     ErrorNote(message: message) {

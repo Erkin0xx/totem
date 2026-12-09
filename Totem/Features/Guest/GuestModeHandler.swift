@@ -52,7 +52,7 @@ final class GuestModeHandler: HouseModeHandler {
     static func activateOrAskForCode(_ services: AppServices) async {
         switch GuestRules.activation(exitCode: services.environment.secrets.string(for: .guestExitCode)) {
         case .askForCode:
-            services.router.presentSettings(.guestMode)
+            services.router.presentSettings(SettingsRoute(.guests, target: .exitCode))
         case .activate:
             do {
                 try await services.house.activateMode(.guest)

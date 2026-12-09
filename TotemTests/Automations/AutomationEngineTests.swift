@@ -121,6 +121,58 @@ struct AutomationEngineTests {
         #expect(host.demoDevice.brightness == 0.25)
     }
 
+    @Test func brightnessIsLeftAloneByDefault() async {
+        #expect(!AutomationSettings().screenBrightnessEnabled)
+        let (engine, host, clock) = makeEngine(at: "2026-12-07T12:00:00+01:00") { $0.screenBrightnessEnabled = false }
+        host.demoDevice.setBrightness(0.6)
+        clock.set(iso("2026-12-07T22:00:00+01:00"))
+        await engine.tick()
+        #expect(host.demoDevice.brightness == 0.6)
+        #expect(engine.brightnessTarget(at: clock.now) == nil)
+    }
+
+    @Test func turningTheCurveOffRestoresTheDayBrightnessOnce() async {
+        let (engine, host, clock) = makeEngine(at: "2026-12-07T22:00:00+01:00")
+        await engine.tick()
+        #expect(host.demoDevice.brightness == 0.25)
+        host.settings.value.automations.screenBrightnessEnabled = false
+        clock.set(iso("2026-12-07T22:01:00+01:00"))
+        await engine.tick()
+        #expect(host.demoDevice.brightness == 1)
+        host.demoDevice.setBrightness(0.4)
+        clock.set(iso("2026-12-07T22:02:00+01:00"))
+        await engine.tick()
+        #expect(host.demoDevice.brightness == 0.4)
+    }
+
+    @Test func curveTurnedOffDuringBlackoutComesBackAtDayBrightness() async {
+        let (engine, host, clock) = makeEngine(at: "2026-12-07T22:00:00+01:00")
+        await engine.tick()
+        host.router.isBlackout = true
+        host.settings.value.automations.screenBrightnessEnabled = false
+        clock.set(iso("2026-12-07T22:01:00+01:00"))
+        await engine.tick()
+        #expect(engine.state.brightnessBeforeBlackout == 1)
+    }
+
+    @Test func migrationThatTurnsTheCurveOffRestoresTheDayBrightness() async throws {
+        let store = InMemoryLocalStore()
+        var old = TotemSettings()
+        old.version = 0
+        old.automations.screenBrightnessEnabled = true
+        old.automations.dayBrightness = 0.8
+        try store.save(old, key: "settings")
+        let settings = SettingsStore(store: store)
+        #expect(settings.migrationTurnedOffBrightnessCurve)
+        let clock = TestClock(iso("2026-12-07T22:00:00+01:00"))
+        let host = TestAutomationHost(clock: clock, settings: settings)
+        host.demoDevice.setBrightness(0.25)
+        let engine = AutomationEngine(host: host, clock: clock, time: .paris, store: InMemoryLocalStore())
+        await engine.tick()
+        #expect(host.demoDevice.brightness == 0.8)
+        #expect(!SettingsStore(store: store).migrationTurnedOffBrightnessCurve)
+    }
+
     @Test func weatherSunTimesAreUsedOnceKnown() async {
         let (engine, host, _) = makeEngine(at: "2026-12-07T12:00:00+01:00")
         let demo = DemoWeatherService(clock: TestClock(iso("2026-12-07T12:00:00+01:00")), time: .paris)

@@ -1,281 +1,257 @@
 import SwiftUI
 
-struct StyleSettingsView: View {
+/// Écran et style : verre, luminosité, retour à l'accueil, écran noir de la maison vide.
+struct DisplaySettingsView: View {
     @Environment(AppServices.self) private var services
-    @Environment(\.theme) private var theme
+
+    private static let homeReturnChoices = [0, 1, 2, 5, 10, 15, 30, 60]
 
     var body: some View {
-        let style = services.settings.value.style
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                ForEach(Theme.all) { option in
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(option.name)
-                                .font(TotemFont.sectionTitle)
-                                .foregroundStyle(theme.colors.text)
-                                .accessibilityAddTraits(.isHeader)
-                            if option.id == theme.id {
-                                Text("Actif")
-                                    .font(TotemFont.badge)
-                                    .foregroundStyle(theme.colors.positive)
-                            }
-                        }
-                        Text(option.summary)
-                            .font(TotemFont.status)
-                            .foregroundStyle(theme.colors.textMuted)
-                        Picker("Verre", selection: Binding(
-                            get: { style.glass },
-                            set: { choice in
-                                services.settings.value.style.themeId = option.id
-                                services.settings.value.style.glass = choice
-                            }
-                        )) {
-                            ForEach(GlassChoice.allCases) { choice in
-                                Text(choice.label).tag(choice)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(minHeight: theme.space.minTouchFloor)
-                        Text(glassDetail(style.glass))
-                            .font(TotemFont.status)
-                            .foregroundStyle(theme.colors.textMuted)
-                        HStack(alignment: .top, spacing: 16) {
-                            rendering(option, choice: .frosted, title: "Verre dépoli",
-                                      detail: "Flou d'arrière-plan et ombres. Le rendu prévu.")
-                            rendering(option, choice: .flat, title: "Aplat translucide",
-                                      detail: "Sans flou ni ombre, plus léger si l'iPad rame.")
-                        }
-                    }
-                }
-                Text("D'autres styles viendront, chacun avec sa palette et sa mise en page.")
-                    .font(TotemFont.caption)
-                    .foregroundStyle(theme.colors.textMuted)
-            }
-            .padding(24)
-        }
-    }
-
-    private func glassDetail(_ choice: GlassChoice) -> String {
-        switch choice {
-        case .automatic: "Dépoli, sauf si Réduire la transparence, l'économie d'énergie ou une surchauffe demandent l'aplat."
-        case .frosted: "Toujours dépoli."
-        case .flat: "Toujours en aplat."
-        }
-    }
-
-    /// Le rendu en vigueur est entouré ; un toucher fixe ce rendu.
-    private func rendering(_ option: Theme, choice: GlassChoice, title: String, detail: String) -> some View {
-        let flat = choice == .flat
-        let isSelected = option.id == theme.id && theme.materials.usesBlur == !flat
-        return Button {
-            services.settings.value.style.themeId = option.id
-            services.settings.value.style.glass = choice
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                StylePreview()
-                    .environment(\.theme, option.flattened(flat))
-                    .environment(\.isInsideGlass, false)
-                    .frame(height: 190)
-                    .clipShape(.rect(cornerRadius: theme.shape.controlRadius, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: theme.shape.controlRadius, style: .continuous)
-                            .strokeBorder(isSelected ? theme.colors.primary : theme.colors.border,
-                                          lineWidth: isSelected ? 3 : 1)
-                    }
-                HStack(spacing: 8) {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 22))
-                        .foregroundStyle(isSelected ? theme.colors.primary : theme.colors.textMuted)
-                    Text(title)
-                        .font(TotemFont.tileName)
-                        .foregroundStyle(theme.colors.text)
-                }
-                Text(detail)
-                    .font(TotemFont.status)
-                    .foregroundStyle(theme.colors.textMuted)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-/// Aperçu figé d'un style : fond, une carte, une lampe allumée et le bouton principal.
-private struct StylePreview: View {
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        ZStack {
-            ThemeBackdrop(fullScreen: false)
-            HStack(spacing: 12) {
-                Card(padding: 14) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("18:38")
-                            .font(.system(size: 34, weight: .bold).monospacedDigit())
-                            .foregroundStyle(theme.colors.text)
-                        HStack(spacing: 8) {
-                            IconCircle(systemImage: "lightbulb.fill", fill: Color(hex: 0xFFC46B),
-                                       foreground: theme.colors.inkDark, diameter: 32, glows: true)
-                            Text("Salon")
-                                .font(TotemFont.captionBold)
-                                .foregroundStyle(theme.colors.text)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(8)
-                        .glass(RoundedRectangle(cornerRadius: 14, style: .continuous), role: .control)
-                    }
-                }
-                VStack(spacing: 10) {
-                    Text("Scène")
-                        .font(TotemFont.captionBold)
-                        .foregroundStyle(theme.colors.text)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .glass(RoundedRectangle(cornerRadius: 14, style: .continuous), role: .control)
-                    Text("Tout éteindre")
-                        .font(TotemFont.captionBold)
-                        .foregroundStyle(theme.colors.primaryText)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(theme.colors.primary, in: .rect(cornerRadius: 14, style: .continuous))
-                }
-                .frame(width: 110)
-            }
-            .padding(16)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-struct DemoSettingsView: View {
-    @Environment(AppServices.self) private var services
-    @Environment(\.theme) private var theme
-    @State private var modeError: String?
-
-    var body: some View {
+        @Bindable var settings = services.settings
+        let automations = $settings.value.automations
         Form {
             Section {
-                ForEach(ServiceDomain.allCases) { domain in
-                    Picker(domain.label, selection: Binding(
-                        get: { services.requestedMode(for: domain) },
-                        set: { mode in Task { await services.setMode(mode, for: domain) } }
-                    )) {
-                        ForEach(ServiceMode.allCases, id: \.self) { mode in
-                            Text(mode.label).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(minHeight: 44)
+                Picker("Verre", selection: $settings.value.style.glass) {
+                    ForEach(GlassChoice.allCases) { Text($0.label).tag($0) }
                 }
+            } header: {
+                Text("Style")
             } footer: {
-                Text("En Démo, le service montre des données factices, signalées par un badge. Le simulateur démarre tout en Démo.")
+                Text(glassFooter(settings.value.style.glass))
             }
-            if let presence = services.supabase.presence as? any PresenceSimulating {
-                Section("Simuler la présence") {
-                    Button("Simuler une arrivée") { Task { await presence.simulate(.arrive) } }
-                    Button("Simuler un départ") { Task { await presence.simulate(.leave) } }
-                }
-            }
+
             Section {
-                ForEach(HouseMode.allCases) { mode in
-                    Button("Activer le mode \(mode.label)") {
-                        Task {
-                            do {
-                                modeError = nil
-                                try await services.house.activateMode(mode)
-                                services.router.dismiss(.settings)
-                            } catch {
-                                modeError = error.localizedDescription
-                            }
-                        }
+                Toggle("Suivre le soleil", isOn: automations.screenBrightnessEnabled)
+                    .onChange(of: settings.value.automations.screenBrightnessEnabled) { services.automations?.wake() }
+                if settings.value.automations.screenBrightnessEnabled {
+                    SettingsPercentSlider(title: "Le jour", value: automations.dayBrightness)
+                    SettingsPercentSlider(title: "La nuit", value: automations.nightBrightness)
+                    Stepper(value: automations.brightnessTransitionMinutes, in: 0...180, step: 15) {
+                        LabeledContent("Fondu", value: "\(settings.value.automations.brightnessTransitionMinutes) min")
                     }
                 }
             } header: {
-                Text("Modes")
+                Text("Luminosité")
             } footer: {
-                if let modeError {
-                    Text(modeError).foregroundStyle(theme.colors.danger)
-                }
+                Text(settings.value.automations.screenBrightnessEnabled
+                     ? "Le fondu est centré sur le lever et sur le coucher du soleil."
+                     : "Coupé : Totem remet l'écran à la luminosité du jour, puis n'y touche plus.")
             }
+
+            Section {
+                Picker("Après", selection: $settings.value.screens.homeReturnAfterMinutes) {
+                    ForEach(Self.homeReturnChoices, id: \.self) { minutes in
+                        Text(minutes == 0 ? "Jamais" : "\(minutes) min").tag(minutes)
+                    }
+                }
+            } header: {
+                Text("Retour à l'accueil")
+            } footer: {
+                Text("Sans toucher l'écran, Totem ferme tout et revient à l'accueil, sauf en cuisine, devant la cheminée et en Bonne nuit ou Invité.")
+            }
+
+            Section {
+                Toggle("Écran noir quand la maison est vide", isOn: automations.absenceBlackoutEnabled)
+                if settings.value.automations.absenceBlackoutEnabled {
+                    Stepper(value: automations.blackoutRelockMinutes, in: 1...30) {
+                        LabeledContent("Noir de nouveau après", value: "\(settings.value.automations.blackoutRelockMinutes) min")
+                    }
+                }
+            } header: {
+                Text("Inactivité")
+            } footer: {
+                Text("Un toucher rallume l'écran un instant.")
+            }
+        }
+    }
+
+    private func glassFooter(_ choice: GlassChoice) -> String {
+        switch choice {
+        case .automatic: "Dépoli, sauf si Réduire la transparence, l'économie d'énergie ou la chaleur demandent l'aplat."
+        case .frosted: "Flou et ombres, toujours."
+        case .flat: "Sans flou ni ombre, plus léger pour l'iPad."
         }
     }
 }
 
-struct ServiceStatusView: View {
+/// Pourcentage réglé au curseur, valeur affichée à droite du titre.
+struct SettingsPercentSlider: View {
+    let title: String
+    @Binding var value: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            LabeledContent(title, value: FrenchFormat.paris.percent(value * 100))
+            TotemSlider(value: $value, range: 0.05...1, accessibilityLabel: title)
+        }
+    }
+}
+
+/// Lumières : le pont, ce que montre l'accueil, les ambiances et les accessoires de l'app Maison.
+struct LightsSettingsView: View {
+    @Environment(AppServices.self) private var services
+
+    var body: some View {
+        let hue = services.hue
+        Form {
+            Section {
+                SettingsLink(subpage: .hueBridge, value: bridgeText(hue))
+                SettingsLink(subpage: .roomsScenes)
+                SettingsLink(subpage: .ambiance)
+            }
+            Section {
+                SettingsLink(subpage: .homeKit)
+            } footer: {
+                Text("En lecture seule : Totem ne commande que les lampes Hue.")
+            }
+        }
+    }
+
+    private func bridgeText(_ hue: any HueService) -> String {
+        if hue.mode == .demo { return "Démo" }
+        return switch hue.connection {
+        case .connected: "Relié"
+        case .connecting: "Connexion"
+        case .notConfigured: "Non relié"
+        case .unreachable: "Injoignable"
+        }
+    }
+}
+
+/// Vie pratique : poubelles, minuteurs, vie administrative, partage et dates.
+struct DailySettingsView: View {
     @Environment(AppServices.self) private var services
 
     var body: some View {
         Form {
             Section {
-                ForEach(ServiceDomain.allCases) { domain in
-                    let status = self.status(for: domain)
-                    HStack(spacing: 12) {
-                        Circle()
-                            .fill(status.mode == .demo ? Color.orange : (status.health == .ok ? Color.green : Color.red))
-                            .frame(width: 10, height: 10)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(domain.label)
-                            if let detail = status.detail {
-                                Text(detail).font(.footnote).foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
-                        Text(status.mode == .demo ? "Démo" : status.health.summary)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(minHeight: 44)
-                    .accessibilityElement(children: .combine)
-                }
+                SettingsLink(subpage: .bins)
+                SettingsLink(subpage: .kitchen, value: "\(services.settings.value.kitchen.timerPresets.count)")
+            }
+            Section {
+                SettingsLink(subpage: .admin)
+                SettingsLink(subpage: .sharing)
+            }
+        }
+    }
+}
+
+/// iPhone : notifications, raccourcis et réveils de demain.
+struct IPhoneSettingsView: View {
+    @Environment(AppServices.self) private var services
+
+    var body: some View {
+        let settings = services.settings.value
+        let links = ShortcutCatalog.all.filter { settings.shortcuts.link(for: $0.id) != nil }.count
+        Form {
+            Section {
+                SettingsLink(subpage: .notifications, value: settings.notifications.channel.label)
+                SettingsLink(subpage: .iPhoneShortcuts, value: "\(links) sur \(ShortcutCatalog.all.count)")
+                SettingsLink(subpage: .wakeAlarms, value: settings.wakeAlarms.alarms.isEmpty ? "Aucun" : "\(settings.wakeAlarms.alarms.count)")
             } footer: {
-                Text("Point orange : Démo. Vert : réel et fonctionnel. Rouge : réel avec un problème.")
+                Text("Ce que Totem envoie à l'iPhone, et ce que l'iPhone lui envoie.")
+            }
+        }
+    }
+}
+
+/// Avancé : démo, essais, journaux, Supabase, signature et clés de notification. Rien qu'on règle souvent.
+struct AdvancedSettingsView: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
+    @State private var showsServices = false
+    @State private var isSwitching = false
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Données de démonstration", isOn: demoEverywhere)
+                    .disabled(isSwitching)
+                DisclosureGroup("Par service", isExpanded: $showsServices) {
+                    ForEach(ServiceDomain.allCases) { domain in
+                        let choice = choice(for: domain)
+                        Toggle(domain.label, isOn: demo(domain))
+                            .disabled(isSwitching || !choice.isLiveAvailable)
+                            .accessibilityValue(choice.effective == .demo ? "Démo" : "Réel")
+                    }
+                }
+            } header: {
+                Text("Démo")
+            } footer: {
+                Text("Données factices, signalées par un badge « Démo ».")
+            }
+
+            DemoTrialsSection()
+
+            Section("Journaux") {
+                SettingsLink(subpage: .journal)
+                SettingsLink(subpage: .sentMessages)
+            }
+
+            Section {
+                SettingsLink(subpage: .supabase, value: services.supabase.auth.mode == .demo ? "Démo" : services.supabase.auth.health.summary)
+                SettingsLink(subpage: .signing)
+            }
+
+            PushKeysRegenerationSection()
+        }
+    }
+
+    private func choice(for domain: ServiceDomain) -> DomainModeChoice {
+        DomainModeChoice(requested: services.requestedMode(for: domain), isLiveAvailable: AppServices.isLiveAvailable(domain))
+    }
+
+    private var demoEverywhere: Binding<Bool> {
+        Binding {
+            SettingsStatusRules.isDemoEverywhere(ServiceDomain.allCases.map(choice(for:)))
+        } set: { demo in
+            // Une bascule à la fois : la suivante attend que tous les services aient changé de mode.
+            guard !isSwitching else { return }
+            isSwitching = true
+            Task {
+                for domain in ServiceDomain.allCases {
+                    let mode = SettingsStatusRules.modeForAll(demo: demo, isLiveAvailable: AppServices.isLiveAvailable(domain))
+                    await services.setMode(mode, for: domain)
+                }
+                isSwitching = false
             }
         }
     }
 
-    private func status(for domain: ServiceDomain) -> (mode: ServiceMode, health: ServiceHealth, detail: String?) {
-        let service: any TotemService = switch domain {
-        case .hue: services.hue
-        case .music: services.music
-        case .airplay: services.airplay
-        case .weather: services.weather
-        case .calendar: services.calendar
-        case .contacts: services.contacts
-        case .holidays: services.holidays
-        case .supabase: services.supabase.auth
-        case .energy: services.energy
-        case .notifications: services.notifier
-        case .device: services.device
-        case .signing: services.signing
-        case .trips: services.transit
-        case .sport: services.sport
-        case .sites: services.sites
-        case .schoolHolidays: services.schoolHolidays
-        case .outings: services.outings
-        case .health: services.health
-        case .homeKit: services.homeKit
-        }
-        var health = service.health
-        var detail = service.health.message
-        if domain == .trips {
-            // Deux services : Tisséo et les temps de trajet. Le moins bon des deux donne la couleur.
-            let travel = services.travelTimes.health
-            if health == .ok { health = travel }
-            detail = [service.health.message, travel.message.map { "Temps de trajet : \($0)" }]
-                .compactMap { $0 }.joined(separator: " ").nonEmptyTrimmed
-        }
-        if !AppServices.isLiveAvailable(domain) {
-            detail = switch domain {
-            case .health: "HealthKit n'est pas signable par SideStore avec le compte gratuit (décision 016)."
-            case .homeKit: "HomeKit n'est pas signable par SideStore avec le compte gratuit (décision 018)."
-            default: "Version réelle pas encore livrée."
+    /// Un service sans version réelle montre la démo qui tourne, pas le mode demandé.
+    private func demo(_ domain: ServiceDomain) -> Binding<Bool> {
+        Binding {
+            choice(for: domain).effective == .demo
+        } set: { demo in
+            guard !isSwitching else { return }
+            isSwitching = true
+            Task {
+                await services.setMode(demo ? .demo : .live, for: domain)
+                isSwitching = false
             }
         }
-        return (service.mode, health, detail)
+    }
+}
+
+/// Essais en démo : simuler une arrivée ou un départ, vérifier les lampes oubliées sans attendre.
+private struct DemoTrialsSection: View {
+    @Environment(AppServices.self) private var services
+
+    var body: some View {
+        if let presence = services.supabase.presence as? any PresenceSimulating {
+            Section {
+                Button("Simuler une arrivée") { Task { await presence.simulate(.arrive) } }
+                Button("Simuler un départ") { Task { await presence.simulate(.leave) } }
+                if let engine = services.automationEngine {
+                    Button("Vérifier les lampes oubliées") { Task { await engine.checkForgottenLightsNow() } }
+                        .disabled(services.supabase.presence.state != .absent)
+                    Button("Évaluer les automatisations") { engine.wake() }
+                }
+            } header: {
+                Text("Essais")
+            } footer: {
+                Text("Les réactions s'inscrivent dans le journal des automatisations.")
+            }
+        }
     }
 }

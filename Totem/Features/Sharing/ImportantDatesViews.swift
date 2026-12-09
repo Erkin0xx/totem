@@ -39,7 +39,7 @@ struct ImportantDatesLifeCard: View {
                 VStack(alignment: .leading, spacing: 14) {
                     SectionTitle("Dates importantes")
                     if items.isEmpty {
-                        Text("Aucune date. Les ajouter dans Réglages > Partage et dates.")
+                        Text("Aucune date. Les ajouter dans Réglages, Vie pratique.")
                             .font(TotemFont.body)
                             .foregroundStyle(theme.colors.textMuted)
                     } else {
@@ -159,7 +159,7 @@ struct SharingSettingsView: View {
                                 .font(.footnote)
                                 .foregroundStyle(theme.colors.textMuted)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -171,21 +171,17 @@ struct SharingSettingsView: View {
             } header: {
                 Text("Dates importantes")
             } footer: {
-                Text("Rappel sur l'accueil la semaine avant, et notification iPhone 7 jours avant à 9 h. Si Supabase est branché, une idée est demandée à Claude ; elle s'affiche ici et arrive sur l'iPhone. Toucher une date pour la modifier.")
+                Text("Rappel sur l'accueil et sur l'iPhone une semaine avant. Toucher une date pour la modifier.")
             }
 
             Section {
                 TextField("Libellé (Anniversaire de rencontre...)", text: $label)
-                    .frame(minHeight: 44)
                 DatePicker("Date", selection: $day, displayedComponents: .date)
                     .environment(\.timeZone, time.timeZone)
                     .environment(\.calendar, time.calendar)
                     .environment(\.locale, Locale(identifier: "fr_FR"))
-                    .frame(minHeight: 44)
                 Toggle("Chaque année", isOn: $isYearly)
-                    .frame(minHeight: 44)
                 TextField("Personne concernée (facultatif)", text: $person)
-                    .frame(minHeight: 44)
                 HStack {
                     Button(editingId == nil ? "Ajouter" : "Enregistrer") { save() }
                         .disabled(label.nonEmptyTrimmed == nil)
@@ -194,18 +190,17 @@ struct SharingSettingsView: View {
                         Button("Annuler", role: .cancel) { resetForm() }
                     }
                 }
-                .frame(minHeight: 44)
                 if let error {
                     Text(error).foregroundStyle(theme.colors.danger)
                 }
             } header: {
                 Text(editingId == nil ? "Nouvelle date" : "Modifier la date")
             } footer: {
-                Text("Pour une date annuelle, l'année est celle d'origine : elle sert à compter les années. Un 29 février annuel est fêté le 28 février les autres années.")
+                Text("Pour une date annuelle, saisir l'année d'origine : elle sert à compter les années.")
             }
 
             Section {
-                Text("Sa copine peut envoyer un mot, affiché 24 h sur l'accueil, et ajouter des articles à la liste de courses depuis ses raccourcis iPhone « Mot pour Totem » et « Ajouter aux courses ». Son prénom vient de son jeton, créé dans Supabase : voir le guide des raccourcis, paragraphe 10.")
+                Text("Avec « Mot pour Totem » et « Ajouter aux courses », sa copine écrit sur l'accueil et remplit les courses.")
                     .font(.footnote)
                     .foregroundStyle(theme.colors.textMuted)
             } header: {

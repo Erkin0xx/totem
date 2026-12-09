@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Notifications iPhone : choix du canal, appairage de la PWA (QR code, texte d'appairage, clés),
-/// sujet ntfy de secours, envoi d'essai, raccourci « Éteindre », derniers envois.
+/// Notifications iPhone : choix du canal, appairage de la PWA (QR code, texte d'appairage), sujet ntfy de secours,
+/// envoi d'essai, raccourci « Éteindre ». Derniers envois et régénération des clés : Réglages, Avancé.
 struct PushSettingsView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -10,7 +10,6 @@ struct PushSettingsView: View {
     @State private var stored: StoredPushSubscription?
     @State private var pairingText = ""
     @State private var pairingFeedback: (text: String, isError: Bool)?
-    @State private var isConfirmingRegeneration = false
     @State private var shortcutName = ""
     @State private var feedback: String?
     @State private var isSending = false
@@ -22,30 +21,19 @@ struct PushSettingsView: View {
         let notifier = services.notifier
         Form {
             Section {
-                LabeledContent("Mode", value: notifier.mode.label)
-                LabeledContent("Canal", value: channel.label)
+                Picker("Canal", selection: channelBinding) {
+                    ForEach(PushChannel.allCases) { Text($0.label).tag($0) }
+                }
                 LabeledContent("État", value: notifier.mode == .demo ? "Démo" : notifier.health.summary)
                 if let message = notifier.health.message {
                     Text(message).foregroundStyle(theme.colors.textMuted)
                 }
             } header: {
-                Text("État")
-            } footer: {
-                if notifier.mode == .demo {
-                    Text("En Démo, rien ne part vers l'iPhone : les messages restent listés plus bas. L'appairage, lui, est bien enregistré.")
-                }
-            }
-
-            Section {
-                Picker("Canal", selection: channelBinding) {
-                    ForEach(PushChannel.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(minHeight: 44)
-            } header: {
                 Text("Canal")
             } footer: {
-                Text("La PWA reçoit les notifications par le service push d'Apple, sans service tiers. ntfy reste disponible en secours.")
+                Text(notifier.mode == .demo
+                     ? "En démo, rien ne part vers l'iPhone ; les messages sont listés dans Avancé."
+                     : "La PWA passe par le service push d'Apple ; ntfy reste en secours.")
             }
 
             switch channel {
@@ -58,50 +46,27 @@ struct PushSettingsView: View {
                     Task { await sendTest() }
                 }
                 .disabled(isSending)
-                .frame(minHeight: 44)
                 if let feedback {
                     Text(feedback).foregroundStyle(theme.colors.textMuted)
                 }
+            } header: {
+                Text("Essai")
             }
 
             Section {
                 TextField(ScreensSettings.defaultAllOffShortcutName, text: $shortcutName)
                     .autocorrectionDisabled()
-                    .frame(minHeight: 44)
                     .onChange(of: shortcutName) { _, name in
                         services.settings.value.screens.allOffShortcutName = name.nonEmptyTrimmed ?? ScreensSettings.defaultAllOffShortcutName
                     }
             } header: {
                 Text("Bouton « Éteindre » des lampes oubliées")
             } footer: {
-                Text("Nom exact du raccourci iPhone qui appelle request_all_off (voir docs/raccourcis.md). Si la PWA a ses réglages Supabase, elle appelle la RPC elle-même ; sinon elle ouvre ce raccourci. Aucun jeton ne quitte l'iPhone.")
-            }
-
-            if !notifier.recentMessages.isEmpty {
-                Section("Derniers envois") {
-                    ForEach(Array(notifier.recentMessages.prefix(10).enumerated()), id: \.offset) { _, message in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(message.title).font(TotemFont.bodyBold)
-                            Text(message.body)
-                                .font(TotemFont.status)
-                                .foregroundStyle(theme.colors.textMuted)
-                                .lineLimit(3)
-                        }
-                        .frame(minHeight: 44, alignment: .leading)
-                        .accessibilityElement(children: .combine)
-                    }
-                }
+                Text("Nom exact du raccourci iPhone ouvert par ce bouton, quand la PWA ne peut pas éteindre elle-même.")
             }
         }
         .onAppear(perform: load)
         .onChange(of: notifier.health) { _, _ in stored = keys.subscription() }
-        .confirmationDialog("Régénérer les clés ?", isPresented: $isConfirmingRegeneration, titleVisibility: .visible) {
-            Button("Régénérer", role: .destructive) { regenerate() }
-            Button("Annuler", role: .cancel) {}
-        } message: {
-            Text("L'iPhone appairé ne recevra plus rien : il faudra rescanner le QR code, réactiver les notifications dans la PWA et recoller le texte d'appairage.")
-        }
-        .onHomeReturnOrCover { isConfirmingRegeneration = false }
     }
 
     // MARK: PWA
@@ -141,7 +106,7 @@ struct PushSettingsView: View {
         } header: {
             Text("Installer la PWA sur l'iPhone")
         } footer: {
-            Text("Le lien ne contient que la clé publique de l'iPad, dans la partie de l'adresse que le navigateur n'envoie jamais au serveur.")
+            Text("Le lien ne porte que la clé publique de l'iPad, jamais envoyée au serveur.")
         }
 
         Section {
@@ -150,16 +115,13 @@ struct PushSettingsView: View {
                 .font(.caption.monospaced())
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .frame(minHeight: 44)
             // Bouton système : coller sans l'alerte d'autorisation du presse-papiers d'iPadOS.
             PasteButton(payloadType: String.self) { strings in
                 let text = strings.first ?? ""
                 Task { @MainActor in pairingText = text }
             }
-            .frame(minHeight: 44)
             Button("Enregistrer l'appairage") { pair() }
                 .disabled(pairingText.nonEmptyTrimmed == nil)
-                .frame(minHeight: 44)
             if let pairingFeedback {
                 Text(pairingFeedback.text)
                     .foregroundStyle(pairingFeedback.isError ? theme.colors.danger : theme.colors.textMuted)
@@ -167,7 +129,7 @@ struct PushSettingsView: View {
         } header: {
             Text("Texte d'appairage")
         } footer: {
-            Text("Copié dans la PWA, il arrive ici par le presse-papiers universel ou par AirDrop. Il reste dans le trousseau de l'iPad.")
+            Text("Copié dans la PWA, il arrive par le presse-papiers universel ou AirDrop, et reste dans le trousseau.")
         }
 
         Section {
@@ -175,16 +137,12 @@ struct PushSettingsView: View {
             if let stored {
                 LabeledContent("Service push", value: stored.subscription.endpoint.host ?? "?")
                 if stored.expiredAt != nil {
-                    Text("Apple ne reconnaît plus cet abonnement : réactive les notifications dans la PWA, puis recolle le texte d'appairage.")
+                    Text("Abonnement expiré : réactive les notifications dans la PWA, puis recolle le texte d'appairage.")
                         .foregroundStyle(theme.colors.warning)
                 }
             }
-            Button("Régénérer les clés", role: .destructive) { isConfirmingRegeneration = true }
-                .frame(minHeight: 44)
         } header: {
             Text("Abonnement")
-        } footer: {
-            Text("La clé privée VAPID est née sur l'iPad et n'en sort pas. La régénérer invalide l'appairage en cours.")
         }
     }
 
@@ -232,17 +190,6 @@ struct PushSettingsView: View {
         }
     }
 
-    private func regenerate() {
-        do {
-            publicKey = VAPID.publicKey(of: try keys.regenerateVAPIDKey())
-            services.rebuildNotifier()
-            stored = keys.subscription()
-            pairingFeedback = ("Nouvelles clés : rescanne le QR code avec l'iPhone.", false)
-        } catch {
-            pairingFeedback = (error.localizedDescription, true)
-        }
-    }
-
     private func sendTest() async {
         isSending = true
         defer { isSending = false }
@@ -272,14 +219,11 @@ private struct NtfyTopicSection: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .font(.body.monospaced())
-                .frame(minHeight: 44)
             Button("Générer un sujet aléatoire") {
                 topic = NtfyTopic.generate()
             }
-            .frame(minHeight: 44)
             Button("Enregistrer le sujet") { save() }
                 .disabled(trimmed == storedTopic || (!trimmed.isEmpty && !NtfyTopic.isValid(trimmed)))
-                .frame(minHeight: 44)
             if !trimmed.isEmpty && !NtfyTopic.isValid(trimmed) {
                 Text(NtfyError.invalidTopic.localizedDescription).foregroundStyle(theme.colors.danger)
             } else if !trimmed.isEmpty && NtfyTopic.isWeak(trimmed) {
@@ -292,7 +236,7 @@ private struct NtfyTopicSection: View {
         } header: {
             Text("Sujet ntfy")
         } footer: {
-            Text("Dans l'app ntfy de l'iPhone : « + », serveur ntfy.sh, puis ce sujet exact. Le sujet sert de mot de passe : il reste dans le trousseau de l'iPad.")
+            Text("Dans ntfy sur l'iPhone, abonne-toi à ce sujet exact ; il sert de mot de passe.")
         }
         .onAppear { topic = storedTopic }
     }
@@ -309,6 +253,76 @@ private struct NtfyTopicSection: View {
             feedback = topic.isEmpty ? "Sujet effacé." : "Sujet enregistré dans le trousseau."
         } catch {
             feedback = error.localizedDescription
+        }
+    }
+}
+
+/// Régénération des clés VAPID (Réglages, Avancé) : rare, et elle oblige à appairer l'iPhone de nouveau.
+struct PushKeysRegenerationSection: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
+    @State private var isConfirming = false
+    @State private var feedback: (text: String, isError: Bool)?
+
+    var body: some View {
+        Section {
+            Button("Régénérer les clés de notification", role: .destructive) { isConfirming = true }
+        } footer: {
+            if let feedback {
+                Text(feedback.text).foregroundStyle(feedback.isError ? theme.colors.danger : theme.colors.textMuted)
+            } else {
+                Text("La clé privée ne quitte pas l'iPad. La changer coupe l'iPhone appairé.")
+            }
+        }
+        .confirmationDialog("Régénérer les clés ?", isPresented: $isConfirming, titleVisibility: .visible) {
+            Button("Régénérer", role: .destructive) { regenerate() }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("L'iPhone appairé ne recevra plus rien : il faudra rescanner le QR code et recoller le texte d'appairage.")
+        }
+        .onHomeReturnOrCover { isConfirming = false }
+    }
+
+    private func regenerate() {
+        do {
+            _ = try WebPushKeyStore(secrets: services.environment.secrets).regenerateVAPIDKey()
+            services.rebuildNotifier()
+            feedback = ("Nouvelles clés : appaire de nouveau l'iPhone dans iPhone, Notifications.", false)
+        } catch {
+            feedback = (error.localizedDescription, true)
+        }
+    }
+}
+
+/// Derniers messages envoyés à l'iPhone (Réglages, Avancé). En démo, rien ne part : ils ne sont que listés ici.
+struct SentMessagesView: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let messages = services.notifier.recentMessages
+        Form {
+            Section {
+                if messages.isEmpty {
+                    Text("Aucun envoi pour l'instant.").foregroundStyle(theme.colors.textMuted)
+                }
+                ForEach(Array(messages.prefix(20).enumerated()), id: \.offset) { _, message in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(message.title).font(TotemFont.bodyBold)
+                        Text(message.body)
+                            .font(.footnote)
+                            .foregroundStyle(theme.colors.textMuted)
+                            .lineLimit(3)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } header: {
+                Text("Derniers envois")
+            } footer: {
+                if services.notifier.mode == .demo {
+                    Text("En démo, rien ne part vers l'iPhone.")
+                }
+            }
         }
     }
 }

@@ -38,7 +38,7 @@ enum GuestRules {
 
 enum GuestActivation: Equatable, Sendable {
     case activate
-    /// Ouvrir les Réglages sur la section Mode invité, pour saisir le code.
+    /// Ouvrir les Réglages sur l'entrée Invités, pour saisir le code.
     case askForCode
 }
 
@@ -48,7 +48,7 @@ enum GuestModeError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .noExitCode:
-            "Mode Invité impossible sans code de sortie : règle-le dans Réglages, Mode invité."
+            "Mode Invité impossible sans code de sortie : règle-le dans Réglages, Invités."
         }
     }
 }

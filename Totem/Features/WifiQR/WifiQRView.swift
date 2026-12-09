@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// QR code du Wi-Fi invités en plein écran, ouvert depuis Réglages, Wi-Fi invités. Depuis les pages, c'est
+/// QR code du Wi-Fi invités en plein écran, ouvert depuis Réglages, Invités. Depuis les pages, c'est
 /// la fenêtre surgissante `WifiQRPopup`.
 struct WifiQRView: View {
     @Environment(AppServices.self) private var services

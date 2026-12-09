@@ -81,7 +81,7 @@ struct HomeEnergyCard: View {
             Text("À configurer")
                 .font(TotemFont.bodyBold)
                 .foregroundStyle(theme.colors.text)
-            Text("Jeton Conso API et PRM dans Réglages")
+            Text("Jeton Conso API et PRM dans Réglages, Énergie")
                 .font(TotemFont.caption)
                 .foregroundStyle(theme.colors.textMuted)
         case (_, .failed(let message)), (_, .stale(let message)):
@@ -101,7 +101,7 @@ struct HomeEnergyCard: View {
 
     private func spokenSummary(_ energy: any EnergyService, now: Date, format: EnergyFormat) -> String {
         guard let summary = energy.summary else {
-            if case .notConfigured = energy.health { return "Électricité : à configurer dans les Réglages" }
+            if case .notConfigured = energy.health { return "Électricité : à configurer dans Réglages, Énergie" }
             return "Électricité : " + (energy.status.energyMessage ?? "chargement")
         }
         var parts = ["Électricité, \(format.dayLabel(summary.day.date, now: now).lowercased()) : \(format.format.decimal(summary.day.totalKWh)) kilowattheures"]

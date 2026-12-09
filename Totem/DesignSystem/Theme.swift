@@ -95,8 +95,8 @@ struct Theme: Identifiable, Sendable {
     var space = ThemeSpacing()
     let knobShadow: ThemeShadow
 
-    /// Styles proposés dans les Réglages. Maison claire en est sortie le 8 décembre : un choix
-    /// enregistré « maison-claire » retombe sur la base.
+    /// Thème unique depuis le 8 décembre : un choix enregistré « maison-claire » retombe sur la base. Les
+    /// Réglages (Écran et style) ne proposent plus que le verre.
     static let all: [Theme] = [.base]
 
     static func resolve(_ id: String) -> Theme {

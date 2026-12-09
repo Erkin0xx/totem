@@ -19,26 +19,21 @@ struct WeatherSettingsView: View {
         Form {
             Section {
                 TextField("Nom du lieu", text: $placeName)
-                    .frame(minHeight: theme.space.minTouch)
                 LabeledContent("Latitude") {
                     TextField("43,5975", text: $latitude)
                         .keyboardType(.numbersAndPunctuation)
                         .multilineTextAlignment(.trailing)
                 }
-                .frame(minHeight: theme.space.minTouch)
                 LabeledContent("Longitude") {
                     TextField("1,4122", text: $longitude)
                         .keyboardType(.numbersAndPunctuation)
                         .multilineTextAlignment(.trailing)
                 }
-                .frame(minHeight: theme.space.minTouch)
                 Button("Enregistrer et actualiser") { save() }
-                    .frame(minHeight: theme.space.minTouch)
                 Button("Revenir au quartier Hippodrome") {
                     fill(WeatherSettings())
                     save()
                 }
-                .frame(minHeight: theme.space.minTouch)
             } header: {
                 Text("Lieu")
             } footer: {
@@ -58,7 +53,7 @@ struct WeatherSettingsView: View {
                                                                            now: services.environment.clock.now, format: format))
                 }
                 if let detail = weather.health.message {
-                    Text(detail).foregroundStyle(.secondary)
+                    Text(detail).foregroundStyle(theme.colors.textMuted)
                 }
                 Button("Actualiser maintenant") {
                     retryNote = WeatherFreshness.retryText(retryAt: weather.retryAt, now: services.environment.clock.now)
@@ -68,14 +63,14 @@ struct WeatherSettingsView: View {
                         retryNote = nil
                     }
                 }
-                .frame(minHeight: theme.space.minTouch)
                 if let retryNote {
-                    Text(retryNote).foregroundStyle(.secondary)
+                    Text(retryNote).foregroundStyle(theme.colors.textMuted)
                 }
             } header: {
                 Text("Données")
             } footer: {
-                Text("Prévisions toutes les 15 minutes, pluie dans l'heure toutes les 5 minutes. Weather data by Open-Meteo.com.")
+                // Attribution exigée par la licence d'Open-Meteo (CC BY 4.0).
+                Text("Actualisées toutes les 15 minutes. Weather data by Open-Meteo.com.")
             }
         }
         .onAppear { fill(services.settings.value.weather) }
@@ -129,11 +124,9 @@ private struct ExtraPlaceSection: View {
         Section {
             if let place = services.settings.value.weather.extraPlace {
                 LabeledContent("Ville suivie", value: place.name)
-                    .frame(minHeight: theme.space.minTouch)
                 Button("Ne plus suivre \(place.name)", role: .destructive) {
                     services.settings.value.weather.extraPlace = nil
                 }
-                .frame(minHeight: theme.space.minTouch)
             }
             HStack {
                 TextField("Nom de la ville", text: $query)
@@ -144,7 +137,6 @@ private struct ExtraPlaceSection: View {
                     .buttonStyle(.borderless)
                     .disabled(query.trimmingCharacters(in: .whitespaces).count < 2)
             }
-            .frame(minHeight: theme.space.minTouch)
             ForEach(Array(results.enumerated()), id: \.offset) { _, place in
                 Button {
                     services.settings.value.weather.extraPlace = place
@@ -159,12 +151,11 @@ private struct ExtraPlaceSection: View {
                         }
                     }
                 }
-                .frame(minHeight: theme.space.minTouch)
             }
         } header: {
             Text("Ville en plus")
         } footer: {
-            Text(message ?? services.settings.value.weather.extraPlace.flatMap(exclusionNote) ?? "Prévisions du jour et du lendemain, à côté des destinations Waze, dans l'onglet Radar et destinations.")
+            Text(message ?? services.settings.value.weather.extraPlace.flatMap(exclusionNote) ?? "Ses prévisions s'ajoutent aux destinations Waze, dans l'onglet Radar et destinations.")
         }
     }
 

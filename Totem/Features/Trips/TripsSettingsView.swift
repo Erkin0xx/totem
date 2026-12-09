@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Réglages Trajets : clé Tisséo (trousseau) et test, un ou deux arrêts avec leurs lignes et
-/// directions, cadence de rafraîchissement.
+/// directions, cadence de rafraîchissement, et le lien vers les destinations Waze.
 struct TripsSettingsView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -22,7 +22,6 @@ struct TripsSettingsView: View {
                 Section {
                     Label(warning, systemImage: "exclamationmark.octagon")
                         .foregroundStyle(theme.colors.danger)
-                        .frame(minHeight: theme.space.minTouch, alignment: .leading)
                 } header: {
                     Text("État")
                 }
@@ -47,7 +46,6 @@ struct TripsSettingsView: View {
                                 .font(.footnote)
                                 .foregroundStyle(theme.colors.textMuted)
                         }
-                        .frame(minHeight: theme.space.minTouch, alignment: .leading)
                     }
                 }
                 .onDelete { offsets in
@@ -65,7 +63,7 @@ struct TripsSettingsView: View {
                     if stops.count > 1 { EditButton() }
                 }
             } footer: {
-                Text("Deux arrêts au plus. Le premier alimente la carte de l'accueil. Toucher un arrêt pour choisir ses lignes et directions.")
+                Text("Deux arrêts au plus, le premier sur l'accueil. Toucher un arrêt pour choisir ses lignes.")
             }
 
             if TransitSettingsRules.canAddStop(stops) {
@@ -77,11 +75,16 @@ struct TripsSettingsView: View {
                     Text("Toutes les \(services.settings.value.trips.refreshSeconds) s")
                         .monospacedDigit()
                 }
-                .frame(minHeight: theme.space.minTouch)
             } header: {
                 Text("Rafraîchissement")
             } footer: {
-                Text("Seulement quand la page Trajets ou la carte d'accueil est à l'écran ; jamais en Bonne nuit, absence ou arrière-plan. Les messages de perturbation sont relus toutes les 5 minutes.")
+                Text("Seulement quand la page Trajets ou la carte d'accueil est à l'écran.")
+            }
+
+            Section {
+                SettingsLink(subpage: .waze, value: "\(services.settings.value.screens.wazeDestinations.count)")
+            } header: {
+                Text("Voiture")
             }
         }
         .onAppear { hasKey = services.environment.secrets.string(for: .tisseoKey) != nil }
@@ -98,28 +101,27 @@ struct TripsSettingsView: View {
                     Spacer()
                     if hasKey {
                         Button("Effacer", role: .destructive) { saveKey(nil) }
-                            .frame(minHeight: theme.space.minTouch)
+                            .buttonStyle(.borderless)
                     }
                 }
-                .frame(minHeight: theme.space.minTouch)
                 HStack {
                     SecureField(hasKey ? "Remplacer la clé" : "Coller la clé", text: $keyInput)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .submitLabel(.done)
                         .onSubmit { saveKey(keyInput) }
+                    // Sans ce style, toucher le champ déclencherait le bouton de la même ligne.
                     Button("Enregistrer") { saveKey(keyInput) }
+                        .buttonStyle(.borderless)
                         .disabled(keyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .frame(minHeight: theme.space.minTouch)
                 }
-                .frame(minHeight: theme.space.minTouch)
                 if let saveError {
                     Text(saveError).foregroundStyle(theme.colors.danger)
                 }
             } header: {
                 Text("Clé Tisséo")
             } footer: {
-                Text("Demandée par mail à opendata@tisseo.fr (nom, adresse mail, usage prévu). Rangée dans le trousseau de l'iPad, jamais réaffichée.")
+                Text("À demander par mail à opendata@tisseo.fr. Rangée dans le trousseau, jamais réaffichée.")
             }
 
             Section {
@@ -131,7 +133,6 @@ struct TripsSettingsView: View {
                         Spacer()
                         if isTesting { ProgressView() }
                     }
-                    .frame(minHeight: theme.space.minTouch)
                 }
                 .disabled(isTesting || (!hasKey && services.transit.mode == .live))
                 if let outcome {
@@ -156,11 +157,10 @@ struct TripsSettingsView: View {
                     .submitLabel(.search)
                     .onSubmit { Task { await search() } }
                 Button("Chercher") { Task { await search() } }
+                    .buttonStyle(.borderless)
                     .disabled(TransitSettingsRules.searchTerm(searchText) == nil || isSearching)
-                    .frame(minHeight: theme.space.minTouch)
                 if isSearching { ProgressView() }
             }
-            .frame(minHeight: theme.space.minTouch)
             if let searchError {
                 Text(searchError).foregroundStyle(theme.colors.danger)
             }
@@ -180,14 +180,13 @@ struct TripsSettingsView: View {
                         Image(systemName: already ? "checkmark" : "plus.circle")
                             .foregroundStyle(already ? theme.colors.positive : theme.colors.accent)
                     }
-                    .frame(minHeight: theme.space.minTouch)
                 }
                 .disabled(already)
             }
         } header: {
             Text("Ajouter un arrêt")
         } footer: {
-            Text("Trois lettres au moins. Chaque recherche est un appel à Tisséo, compté dans la limite du jour.")
+            Text("Trois lettres au moins. Chaque recherche compte dans la limite d'appels du jour.")
         }
     }
 
@@ -233,11 +232,11 @@ struct TripsSettingsView: View {
     }
 
     private var testFooter: String {
-        var text = "Fait un vrai appel à Tisséo (messages du réseau)."
+        var text = "Un vrai appel à Tisséo."
         if let live = services.transit as? LiveTransitService {
             text += " \(live.requestsToday) appels aujourd'hui sur \(TransitPolicy.dailyRequestCap) au plus."
         } else {
-            text += " Trajets est en mode Démo : le passer en Réel dans Réglages, Démo pour utiliser la clé."
+            text += " En démo : passer Trajets en réel dans Avancé pour utiliser la clé."
         }
         return text
     }
@@ -320,7 +319,6 @@ private struct TransitRoutesView: View {
                                 Image(systemName: "checkmark").foregroundStyle(theme.colors.accent)
                             }
                         }
-                        .frame(minHeight: theme.space.minTouch)
                     }
                 }
             } header: {

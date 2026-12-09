@@ -1,6 +1,6 @@
 import Foundation
 
-/// Verre des cartes, choisi dans Réglages, Style.
+/// Verre des cartes, choisi dans Réglages, Écran et style.
 enum GlassChoice: String, Codable, CaseIterable, Sendable, Identifiable {
     /// Dépoli, sauf si l'appareil réclame l'aplat (voir `GlassRules`).
     case automatic

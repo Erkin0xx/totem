@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Réglages Musique : nom du Mac récepteur, playlists favorites et leur ordre, scène du mode cinéma.
+/// Réglages Musique et télé : Mac récepteur, playlists favorites et leur ordre, mode cinéma, Totem sur la télé.
 struct MusicSettingsView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -20,9 +20,8 @@ struct MusicSettingsView: View {
                         Button("Autoriser l'accès à Musique") {
                             Task { await music.requestAuthorization() }
                         }
-                        .frame(minHeight: 44)
                     } else {
-                        Text("Accès refusé. Réglages de l'iPad, Confidentialité, Médias et Apple Music, puis activer Totem.")
+                        Text("Accès refusé : à rétablir dans les Réglages de l'iPad, Confidentialité, Médias et Apple Music.")
                             .foregroundStyle(theme.colors.textMuted)
                     }
                 }
@@ -37,7 +36,8 @@ struct MusicSettingsView: View {
                         .onChange(of: receiverName) { _, name in saveReceiver(name) }
                     GenevaStatusPill(visible: airplay.receiverVisible, configured: settings.airplayReceiverName.nonEmptyTrimmed != nil)
                 }
-                .frame(minHeight: 44)
+                // Sans ce guide, le filet s'aligne sur le texte de la pastille, au milieu de la ligne.
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 ForEach(airplay.visibleReceivers, id: \.self) { name in
                     Button {
                         receiverName = name
@@ -50,7 +50,6 @@ struct MusicSettingsView: View {
                                 Image(systemName: "checkmark").foregroundStyle(theme.colors.accent)
                             }
                         }
-                        .frame(minHeight: 44)
                     }
                     .accessibilityAddTraits(AirPlayNames.key(name) == AirPlayNames.key(settings.airplayReceiverName) ? .isSelected : [])
                 }
@@ -58,8 +57,8 @@ struct MusicSettingsView: View {
                 Text("Mac relié à Geneva")
             } footer: {
                 Text(airplay.visibleReceivers.isEmpty
-                     ? "Aucun récepteur AirPlay vu sur le réseau pour l'instant. \(airplay.health.message ?? "")"
-                     : "Récepteurs AirPlay vus sur le réseau : touche le Mac pour le choisir. La pastille « Geneva prête » passe au vert quand il est visible.")
+                     ? (airplay.health.message ?? "Aucun récepteur AirPlay vu sur le réseau pour l'instant.")
+                     : "Touche le Mac relié à Geneva pour le choisir.")
             }
 
             Section {
@@ -77,7 +76,7 @@ struct MusicSettingsView: View {
             } header: {
                 Text("Playlists favorites")
             } footer: {
-                Text("Dans l'ordre des affiches. « Modifier » permet de les déplacer.")
+                Text("Dans l'ordre des affiches ; « Modifier » change l'ordre.")
             }
 
             if !others.isEmpty {
@@ -95,12 +94,13 @@ struct MusicSettingsView: View {
                         Text(scene.roomName.map { "\(scene.name), \($0)" } ?? scene.name).tag(Optional(scene.id))
                     }
                 }
-                .frame(minHeight: 44)
             } header: {
                 Text("Mode cinéma")
             } footer: {
                 Text("Les lampes de la pièce de la scène retrouvent leur état à « Fin du film ».")
             }
+
+            TVSettingsSection()
         }
         .toolbar {
             if !favorites.isEmpty { EditButton() }
@@ -126,7 +126,6 @@ struct MusicSettingsView: View {
                 Image(systemName: isFavorite ? "star.fill" : "star")
                     .foregroundStyle(isFavorite ? theme.colors.warning : theme.colors.textMuted)
             }
-            .frame(minHeight: 44)
         }
         .accessibilityLabel(isFavorite ? "Retirer \(playlist.name) des favorites" : "Ajouter \(playlist.name) aux favorites")
     }

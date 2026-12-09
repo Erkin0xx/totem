@@ -12,37 +12,32 @@ struct AdminSettingsView: View {
                 Section {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(theme.colors.danger)
-                        .frame(minHeight: theme.space.minTouch, alignment: .leading)
                 }
             }
             Section {
                 NavigationLink { SubscriptionsEditor() } label: {
                     LabeledContent("Abonnements", value: "\(data.subscriptions.count)")
                 }
-                .frame(minHeight: theme.space.minTouch)
                 NavigationLink { DeadlinesEditor() } label: {
                     LabeledContent("Échéances administratives", value: "\(data.deadlines.count)")
                 }
-                .frame(minHeight: theme.space.minTouch)
                 NavigationLink { SavingsEditor() } label: {
                     LabeledContent("Objectifs d'épargne", value: "\(data.goals.count)")
                 }
-                .frame(minHeight: theme.space.minTouch)
             } header: {
                 Text("Saisie")
             } footer: {
-                Text("Enregistré sur l'iPad seulement. Les cartes de la page Quotidien ouvrent aussi ces listes.")
+                Text("Enregistré sur l'iPad seulement, aussi modifiable depuis la page Quotidien.")
             }
 
             Section {
                 Picker("Zone", selection: zone) {
                     ForEach(SchoolZone.all, id: \.self) { Text($0).tag($0) }
                 }
-                .frame(minHeight: theme.space.minTouch)
             } header: {
                 Text("Vacances scolaires")
             } footer: {
-                Text("Calendrier officiel de l'Éducation nationale (data.education.gouv.fr, sans clé), relu une fois par semaine au plus. Toulouse est en zone C.")
+                Text("Toulouse est en zone C.")
             }
         }
     }
@@ -74,6 +69,8 @@ struct AdminEditorSheet: View {
                 }
         }
         .tint(theme.colors.accent)
+        // Hors des Réglages : mêmes lignes de 60 pt que dans leur pile.
+        .environment(\.defaultMinListRowHeight, theme.space.minTouch)
     }
 
     @ViewBuilder
@@ -126,9 +123,8 @@ struct SubscriptionsEditor: View {
         List {
             Section {
                 LabeledContent("Total mensuel équivalent", value: format.euros(SubscriptionRules.monthlyTotal(subscriptions), alwaysCents: true))
-                    .frame(minHeight: theme.space.minTouch)
             } footer: {
-                Text("Un abonnement annuel compte pour un douzième, un trimestriel pour un tiers. Les résiliés n'y entrent pas.")
+                Text("Un abonnement annuel compte pour un douzième. Les résiliés n'y entrent pas.")
             }
             ForEach([true, false], id: \.self) { active in
                 let items = subscriptions.filter { $0.isActive == active }
@@ -146,7 +142,7 @@ struct SubscriptionsEditor: View {
                 }
             }
             if subscriptions.isEmpty {
-                Text("Aucun abonnement. Touchez « Ajouter » pour en saisir un.")
+                Text("Aucun abonnement. Touche « Ajouter » pour en saisir un.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -177,7 +173,6 @@ struct SubscriptionsEditor: View {
                 .font(TotemFont.body.monospacedDigit())
                 .foregroundStyle(.secondary)
         }
-        .frame(minHeight: theme.space.minTouch)
     }
 }
 
@@ -216,34 +211,25 @@ struct SubscriptionForm: View {
         Form {
             Section("Abonnement") {
                 TextField("Nom (Netflix, box internet...)", text: $draft.name)
-                    .font(TotemFont.tileName)
-                    .frame(minHeight: theme.space.minTouch)
                 HStack {
                     TextField("Montant à chaque échéance", text: $amountText)
                         .keyboardType(.decimalPad)
                     Text("€").foregroundStyle(.secondary)
                 }
-                .font(TotemFont.tileName)
-                .frame(minHeight: theme.space.minTouch)
                 Picker("Catégorie", selection: $draft.category) {
                     ForEach(SubscriptionCategory.allCases) { category in
                         Label(category.label, systemImage: category.systemImage).tag(category)
                     }
                 }
-                .frame(minHeight: theme.space.minTouch)
             }
             Section {
                 Picker("Périodicité", selection: $draft.period) {
                     ForEach(BillingPeriod.allCases) { Text($0.label).tag($0) }
                 }
-                .pickerStyle(.segmented)
-                .frame(minHeight: theme.space.minTouch)
                 if draft.period == .custom {
                     Stepper("Tous les \(draft.intervalMonths) mois", value: $draft.intervalMonths, in: 2...24)
-                        .frame(minHeight: theme.space.minTouch)
                 }
                 DatePicker("Prochaine échéance", selection: $draft.nextDue, displayedComponents: .date)
-                    .frame(minHeight: theme.space.minTouch)
             } header: {
                 Text("Prélèvement")
             } footer: {
@@ -253,14 +239,14 @@ struct SubscriptionForm: View {
             }
             Section {
                 Toggle("Abonnement actif", isOn: $draft.isActive)
-                    .frame(minHeight: theme.space.minTouch)
+            } header: {
+                Text("Statut")
             } footer: {
                 Text("Un abonnement résilié reste dans la liste pour mémoire, hors du total.")
             }
             if !isNew {
                 Section {
                     Button("Supprimer l'abonnement", role: .destructive) { confirmsDelete = true }
-                        .frame(minHeight: theme.space.minTouch)
                 }
             }
         }
@@ -331,7 +317,7 @@ struct DeadlinesEditor: View {
                 }
             }
             if deadlines.isEmpty {
-                Text("Aucune échéance. Touchez « Ajouter » : assurance, contrôle technique, impôts, passeport...")
+                Text("Aucune échéance. Touche « Ajouter » : assurance, contrôle technique, impôts, passeport...")
                     .foregroundStyle(.secondary)
             }
         }
@@ -351,7 +337,6 @@ struct DeadlinesEditor: View {
                 .font(TotemFont.caption)
                 .foregroundStyle(.secondary)
         }
-        .frame(minHeight: theme.space.minTouch, alignment: .leading)
     }
 }
 
@@ -379,8 +364,6 @@ struct DeadlineForm: View {
         Form {
             Section("Échéance") {
                 TextField("Libellé", text: $draft.title)
-                    .font(TotemFont.tileName)
-                    .frame(minHeight: theme.space.minTouch)
                 if isNew {
                     ScrollView(.horizontal) {
                         HStack(spacing: 10) {
@@ -401,9 +384,7 @@ struct DeadlineForm: View {
                     .scrollIndicators(.hidden)
                 }
                 DatePicker("Date", selection: $draft.date, displayedComponents: .date)
-                    .frame(minHeight: theme.space.minTouch)
                 Toggle("Revient chaque année", isOn: $draft.recursYearly)
-                    .frame(minHeight: theme.space.minTouch)
             }
             Section {
                 Picker("Premier rappel", selection: $draft.reminderDaysBefore) {
@@ -411,16 +392,14 @@ struct DeadlineForm: View {
                         Text(Self.reminderLabel(days)).tag(days)
                     }
                 }
-                .frame(minHeight: theme.space.minTouch)
             } header: {
                 Text("Rappel sur l'iPhone")
             } footer: {
-                Text("Une notification le jour du rappel et une la veille, une seule fois chacune, à partir de 9 h.")
+                Text("Une notification le jour du rappel et une la veille, à partir de 9 h.")
             }
             if !isNew {
                 Section {
                     Button("Supprimer l'échéance", role: .destructive) { confirmsDelete = true }
-                        .frame(minHeight: theme.space.minTouch)
                 }
             }
         }
@@ -492,17 +471,18 @@ struct SavingsEditor: View {
                                 .font(TotemFont.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        .frame(minHeight: theme.space.minTouch, alignment: .leading)
                     }
                 }
                 .onDelete { offsets in
                     for index in offsets { services.admin.deleteGoal(goals[index].id) }
                 }
+            } header: {
+                Text("Objectifs")
             } footer: {
                 Text("Montants tenus à la main, sans lien bancaire.")
             }
             if goals.isEmpty {
-                Text("Aucun objectif. Touchez « Ajouter » : un voyage, un achat, une réserve.")
+                Text("Aucun objectif. Touche « Ajouter » : un voyage, un achat, une réserve.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -547,8 +527,6 @@ struct SavingsGoalForm: View {
         Form {
             Section("Objectif") {
                 TextField("Nom (voyage, vélo...)", text: $draft.name)
-                    .font(TotemFont.tileName)
-                    .frame(minHeight: theme.space.minTouch)
                 amountField("Montant visé", text: $targetText)
             }
             Section {
@@ -569,11 +547,11 @@ struct SavingsGoalForm: View {
             }
             Section {
                 Toggle("Date cible", isOn: $hasDate)
-                    .frame(minHeight: theme.space.minTouch)
                 if hasDate {
                     DatePicker("Pour le", selection: $date, displayedComponents: .date)
-                        .frame(minHeight: theme.space.minTouch)
                 }
+            } header: {
+                Text("Échéance")
             } footer: {
                 if let target, let current {
                     let goal = SavingsGoal(name: draft.name, target: target, current: current, targetDate: hasDate ? date : nil)
@@ -584,7 +562,6 @@ struct SavingsGoalForm: View {
             if !isNew {
                 Section {
                     Button("Supprimer l'objectif", role: .destructive) { confirmsDelete = true }
-                        .frame(minHeight: theme.space.minTouch)
                 }
             }
         }
@@ -611,8 +588,6 @@ struct SavingsGoalForm: View {
                 .keyboardType(.decimalPad)
             Text("€").foregroundStyle(.secondary)
         }
-        .font(TotemFont.tileName)
-        .frame(minHeight: theme.space.minTouch)
     }
 
     private func save(target: Double?, current: Double?) {

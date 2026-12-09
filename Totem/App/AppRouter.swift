@@ -101,21 +101,32 @@ final class AppRouter {
     /// pendant les premières images, avant que l'écran Invité ne soit présenté.
     var isRestoringGuest = false
 
-    /// Section à montrer à la prochaine ouverture des Réglages, lue une seule fois par `SettingsView`.
-    private(set) var requestedSettingsSection: SettingsSection?
+    /// Endroit à montrer à la prochaine ouverture des Réglages, lu une seule fois par `SettingsView`.
+    private(set) var requestedSettingsRoute: SettingsRoute?
 
-    /// Ouvre les Réglages sur une section (code du mode Invité à saisir, Wi-Fi à renseigner).
+    /// Ouvre les Réglages sur une entrée (code du mode Invité à saisir, Wi-Fi à renseigner).
     @discardableResult
     func presentSettings(_ section: SettingsSection) -> Bool {
+        presentSettings(SettingsRoute(section))
+    }
+
+    /// Ouvre les Réglages sur une sous-page (réveils à déclarer).
+    @discardableResult
+    func presentSettings(_ subpage: SettingsSubpage) -> Bool {
+        presentSettings(SettingsRoute(subpage))
+    }
+
+    @discardableResult
+    func presentSettings(_ route: SettingsRoute) -> Bool {
         guard present(.settings) else { return false }
-        requestedSettingsSection = section
+        requestedSettingsRoute = route
         return true
     }
 
-    func takeRequestedSettingsSection() -> SettingsSection? {
-        guard let section = requestedSettingsSection else { return nil }
-        requestedSettingsSection = nil
-        return section
+    func takeRequestedSettingsRoute() -> SettingsRoute? {
+        guard let route = requestedSettingsRoute else { return nil }
+        requestedSettingsRoute = nil
+        return route
     }
 
     func dismiss(_ target: Screen? = nil) {

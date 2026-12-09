@@ -4,7 +4,7 @@ extension View {
     /// En Debug, ouvre une page ou un écran passé en argument de lancement, pour les captures du simulateur :
     /// `-TotemPage weather`, `-TotemScreen settings` (ou `energy`, `shopping`, `goodNight`, `guest`, `wakeAlarms`,
     /// `fireplace`, `cooking` sur la recette la plus récente),
-    /// `-TotemSettingsSection style`, `-TotemPlanPlacing YES`. Sans effet en Release.
+    /// `-TotemSettingsSection display` (entrée ou sous-page des Réglages), `-TotemPlanPlacing YES`. Sans effet en Release.
     /// Voir aussi `DebugLaunch`.
     /// L'heure murale se change avec `-TotemTimeZone` (voir `ServiceEnvironment.live()`).
     func debugLaunchRoute() -> some View {
@@ -39,7 +39,7 @@ enum DebugLaunch {
         #endif
     }
 
-    /// `-TotemDemoShortcuts YES` : Réglages, Raccourcis iPhone montre des liens factices, sans les enregistrer.
+    /// `-TotemDemoShortcuts YES` : Réglages, iPhone, Raccourcis montre des liens factices, sans les enregistrer.
     static var demoShortcuts: Bool {
         #if DEBUG
         UserDefaults.standard.bool(forKey: "TotemDemoShortcuts")
@@ -48,7 +48,7 @@ enum DebugLaunch {
         #endif
     }
 
-    /// `-TotemShortcutQR mot` : Réglages, Raccourcis iPhone s'ouvre sur le QR de ce raccourci en grand, s'il a un lien.
+    /// `-TotemShortcutQR mot` : Réglages, iPhone, Raccourcis s'ouvre sur le QR de ce raccourci en grand, s'il a un lien.
     static var shortcutQR: String? {
         #if DEBUG
         UserDefaults.standard.string(forKey: "TotemShortcutQR")
@@ -67,7 +67,7 @@ enum DebugLaunch {
         #endif
     }
 
-    /// `-TotemSettingsWifiQR YES` : Réglages, Wi-Fi invités ouvre le QR en grand, si un réseau est réglé.
+    /// `-TotemSettingsWifiQR YES` : Réglages, Invités ouvre le QR en grand, si un réseau est réglé.
     static var opensSettingsWifiQR: Bool {
         #if DEBUG
         UserDefaults.standard.bool(forKey: "TotemSettingsWifiQR")
@@ -100,11 +100,13 @@ enum DebugLaunch {
 }
 
 extension SettingsView {
-    static var initialSection: SettingsSection {
+    /// `-TotemSettingsSection display` ouvre une entrée, `-TotemSettingsSection iPhoneShortcuts` une sous-page (avec
+    /// son entrée) ; les anciens noms (`style`, `guestMode`, `demo`...) mènent à l'entrée qui les a repris.
+    static var initialRoute: SettingsRoute {
         #if DEBUG
-        UserDefaults.standard.string(forKey: "TotemSettingsSection").flatMap(SettingsSection.init(rawValue:)) ?? .status
+        UserDefaults.standard.string(forKey: "TotemSettingsSection").flatMap(SettingsRoute.init(name:)) ?? SettingsRoute(.status)
         #else
-        .status
+        SettingsRoute(.status)
         #endif
     }
 }

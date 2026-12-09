@@ -73,7 +73,7 @@ final class LiveSiteMonitorService: SiteMonitorService {
     func reconfigure() {
         SiteRules.prune(&memory, sites: sites)
         publishStatuses()
-        let newHealth: ServiceHealth = sites.isEmpty ? .notConfigured("Ajouter des sites dans Réglages, Travail.") : .ok
+        let newHealth: ServiceHealth = sites.isEmpty ? .notConfigured("Ajouter des sites dans Réglages, Agenda et travail.") : .ok
         if health != newHealth { health = newHealth }
     }
 

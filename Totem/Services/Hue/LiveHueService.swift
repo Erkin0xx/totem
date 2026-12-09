@@ -62,7 +62,7 @@ final class LiveHueService: HueService {
         guard host != nil, applicationKey != nil else {
             cancelLoop()
             connection = .notConfigured
-            health = .notConfigured("Pont Hue à relier dans les Réglages.")
+            health = .notConfigured("Pont Hue à relier dans Réglages, Lumières.")
             return
         }
         // Retour au premier plan : le flux a pu mourir en silence pendant la veille, on relit tout et on le rouvre.
@@ -537,7 +537,7 @@ final class LiveHueService: HueService {
         overlay.removeAll()
         publish()
         connection = .notConfigured
-        health = .notConfigured("Pont Hue à relier dans les Réglages.")
+        health = .notConfigured("Pont Hue à relier dans Réglages, Lumières.")
         Log.hue.info("Pont Hue oublié")
     }
 

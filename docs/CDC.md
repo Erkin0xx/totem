@@ -124,7 +124,7 @@ Chaque bloc donne le comportement attendu et les critères d'acceptation. Les co
 Moteur unique, piloté par une horloge injectable (testable), qui évalue les règles à chaque minute tant que l'app est au premier plan :
 
 - Lumière du matin : jours au bureau seulement (pas de statut RTT, CP, JTT ou Limoges, pas de jour férié, du lundi au vendredi), la chambre s'allume à 8 h 40 et s'éteint à 9 h 10. Heures et pièce réglables.
-- Luminosité de l'écran selon l'heure : pleine le jour, basse la nuit (courbe calée sur lever et coucher du soleil, réglable). `UIScreen.main.brightness`.
+- Luminosité de l'écran selon l'heure : pleine le jour, basse la nuit (courbe calée sur lever et coucher du soleil, réglable). Coupée par défaut depuis le 9 décembre (Erki n'aime pas que l'écran baisse) : elle s'allume dans Réglages, Écran et style (décision 027).
 - Écran éteint en absence : luminosité minimale et écran noir quand l'état de présence est « absent », rallumé à l'arrivée ou au toucher.
 - Batterie de l'iPad : avec une prise Hue sur le chargeur, coupure à 80 % et remise sous tension à 30 % (`UIDevice.batteryLevel`, surveillance activée). Prise choisie dans les Réglages. Si la prise est injoignable, alerte.
 - Écran toujours allumé : `isIdleTimerDisabled = true` tant que l'app est affichée.
@@ -171,21 +171,22 @@ Moteur unique, piloté par une horloge injectable (testable), qui évalue les r�
 
 ### 5.11 Écrans dédiés
 
-- Pas d'écran de veille : l'accueil reste affiché en permanence et sert de vue de repos, heure en haut à gauche (mise en page Pont · Accueil). Après N minutes sans interaction (réglable), l'app revient seule sur l'accueil ; seule la luminosité change (selon l'heure et en absence).
+- Pas d'écran de veille : l'accueil reste affiché en permanence et sert de vue de repos, heure en haut à gauche (mise en page Pont · Accueil). Après N minutes sans interaction (réglable), l'app revient seule sur l'accueil ; seule la luminosité change (en absence, et selon l'heure si Erki l'a allumée).
 - Bonne nuit : routine en étapes (fondu des lumières, chevet, musique en pause, écran sombre) et résumé du lendemain (agenda, météo, bac).
 - Mode invité : deux profils, Erki et Invité. Le mode invité s'active depuis les Réglages du profil Erki et se désactive depuis les Réglages du profil Invité, avec un code à 4 chiffres (choisi par Erki, gardé dans le trousseau). Sans code réglé, l'activation renvoie vers sa saisie (décision 024). En mode invité : QR code du Wi-Fi visible à l'écran, 2 scènes, lecteur simplifié, infos pratiques ; agenda, messages, énergie, statut du jour, santé et épargne masqués ; Réglages réduits à la sortie du mode invité. Le mode invité survit à un redémarrage de l'app.
 - QR code du Wi-Fi : en mode Erki, bouton Wi-Fi qui ouvre le QR code dans une fenêtre surgissante (fermée d'un toucher à côté). Format `WIFI:T:WPA;S:<ssid>;P:<mot de passe>;;`, généré par Core Image, mot de passe dans le trousseau.
 
 ### 5.12 Réglages et styles
 
-- Engrenage dans la barre de navigation, sur chaque page. Les sections sont rangées par thème ; les groupes et leur ordre peuvent encore bouger, les voici par thème :
-  - maison : Pont Hue, Pièces et scènes, Automatisations, Présence, Inactivité et Bonne nuit (délai du retour à l'accueil), Ambiances, Maison connectée ;
-  - musique et télé : Musique (nom du Mac, playlists favorites), Télé ;
-  - informations : Météo (coordonnées), Agenda (calendriers), Poubelles, Cuisine (minuteurs), Énergie (jeton, PRM, prix du kWh), Trajets, Sport, Travail, Vie administrative, Partage et dates ;
-  - iPhone et Supabase : Supabase (URL, clé publishable, connexion), Notifications iPhone (appairage de la PWA), Raccourcis iPhone (liens iCloud et QR codes), Réveils (alarmes déclarées, réveil habituel), Destinations Waze ;
-  - invités : Mode invité (activation, code à 4 chiffres, scènes, infos pratiques), Wi-Fi invités ;
-  - système : Style, Démo, État des services, Signature (date d'expiration du profil, lue dans `embedded.mobileprovision`, bandeau d'alerte à J-2).
-- Style : liste des styles réalisés avec aperçu, changement immédiat, choix gardé sur l'iPad. Un seul style pour l'instant : « Verre noir », le « liquid glass noir » de la section 8, avec un rendu du verre au choix : Automatique, Dépoli ou Aplat (décision 019). Le système de thèmes porte couleurs, typographie et mise en page, pour que chaque style futur ait sa propre disposition.
+- Engrenage dans la barre de navigation, sur chaque page. Les Réglages ressemblent à ceux d'iPadOS (décision 027) : une barre latérale courte, visible sans défiler, chaque entrée avec son icône blanche dans un carré de couleur, et un bouton « OK » toujours visible en haut de la barre latérale pour sortir tout de suite (le retour automatique à l'accueil reste en plus). Inaccessibles en mode Invité.
+- Entrées, dans l'ordre :
+  - État : services et signature, avec le nombre de choses à vérifier ;
+  - maison : Lumières (pont Hue, pièces et scènes, ambiances, accessoires de l'app Maison), Musique et télé, Automatisations (dont Bonne nuit et la présence), Énergie ;
+  - quotidien : Agenda et travail (calendriers, puis congés et sites), Vie pratique (poubelles, minuteurs, vie administrative, partage et dates), Météo, Trajets (dont les destinations Waze), Sport ;
+  - écran et appareils : Écran et style (verre, luminosité, retour à l'accueil, écran noir en absence), iPhone (notifications, raccourcis, réveils), Invités (mode invité et Wi-Fi des invités, une seule page) ;
+  - Avancé : données de démonstration (un interrupteur général, le détail par service replié), essais en démo, journaux, Supabase, signature et version, régénération des clés de notification.
+- Pages au style uniforme : sections titrées, pied de section d'une phrase, un seul type de contrôle par usage (interrupteur, sélecteur, ligne qui mène plus loin), lignes de 60 pt, aplat sans verre.
+- Style : un seul style pour l'instant, « Verre noir », le « liquid glass noir » de la section 8, avec un rendu du verre au choix : Automatique, Dépoli ou Aplat (décision 019), changement immédiat, choix gardé sur l'iPad. Le système de thèmes porte couleurs, typographie et mise en page, pour que chaque style futur ait sa propre disposition.
 
 ## 6. V1 bis : le chat
 

@@ -7,7 +7,7 @@ enum CinemaModeError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .noScene: "Aucune scène Cinéma. Choisis-en une dans Réglages, Musique."
+        case .noScene: "Aucune scène Cinéma. Choisis-en une dans Réglages, Musique et télé."
         case .partialRestore: "Film terminé, mais certaines lampes n'ont pas répondu."
         }
     }

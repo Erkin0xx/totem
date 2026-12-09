@@ -48,7 +48,9 @@ enum HomeReturnRules {
 /// confirmations : si Bonne nuit ou Invité les remplacent d'un coup, SwiftUI retire la vue des Réglages sans fermer
 /// ce qu'elle présente, et le QR reste par-dessus tout, Bonne nuit ou Invité jamais affiché. L'écran qui présente
 /// d'autres vues est donc d'abord fermé, avec tout ce qu'il présente, puis le suivant est présenté à la fin de la
-/// fermeture. Les autres passages (Bonne nuit vers Invité, sans image intermédiaire) restent directs.
+/// fermeture. Les autres passages (Bonne nuit vers Invité) restent directs : pas d'étape où aucun écran n'est présenté.
+/// Sous iOS 17.5, la présentation d'Invité s'anime malgré `disablesAnimations` et laisse voir le fond environ 0,4 s
+/// (fond seul : `GuestRules.hidesPages` cache les pages), ce n'est pas une fuite.
 enum ScreenSwap {
     /// Écran à présenter tout de suite ; nil le temps de fermer l'écran affiché.
     static func next(presented: Screen?, requested: Screen?) -> Screen? {
@@ -58,6 +60,9 @@ enum ScreenSwap {
         return nil
     }
 
+    /// Tout écran qui gagne une feuille, une confirmation ou un plein écran doit passer à `true` ici (décision 023) :
+    /// sinon Bonne nuit ou Invité le remplacent sans fermer ce qu'il présente. Le `switch` sans `default` force à
+    /// trancher pour chaque nouvel écran.
     static func hostsPresentations(_ screen: Screen) -> Bool {
         switch screen {
         case .settings: true

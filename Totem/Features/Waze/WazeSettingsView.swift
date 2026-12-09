@@ -35,31 +35,27 @@ struct WazeSettingsView: View {
                     if !destinations.isEmpty { EditButton() }
                 }
             } footer: {
-                Text("Dans l'ordre des boutons de l'accueil. Un toucher envoie une notification à l'iPhone ; la toucher lance Waze.")
+                Text("Dans l'ordre des boutons de l'accueil. Un toucher envoie la destination à l'iPhone.")
             }
 
             Section {
                 TextField("Nom (Limoges, Bureau...)", text: $name)
-                    .frame(minHeight: 44)
                 TextField("Latitude (43.5975)", text: $latitude)
                     .keyboardType(.numbersAndPunctuation)
                     .autocorrectionDisabled()
-                    .frame(minHeight: 44)
                     .onChange(of: latitude) { _, text in splitPastedPair(text) }
                 TextField("Longitude (1.4122)", text: $longitude)
                     .keyboardType(.numbersAndPunctuation)
                     .autocorrectionDisabled()
-                    .frame(minHeight: 44)
                 Button("Ajouter") { add() }
                     .disabled(name.nonEmptyTrimmed == nil || latitude.isEmpty || longitude.isEmpty)
-                    .frame(minHeight: 44)
                 if let error {
                     Text(error).foregroundStyle(theme.colors.danger)
                 }
             } header: {
                 Text("Nouvelle destination")
             } footer: {
-                Text("Coordonnées en degrés décimaux, point ou virgule. Dans Plans, un appui long sur le lieu les affiche ; coller « 43.5975, 1.4122 » dans Latitude remplit les deux champs.")
+                Text("Degrés décimaux. Coller « 43.5975, 1.4122 » dans Latitude remplit les deux champs.")
             }
         }
     }
@@ -114,7 +110,6 @@ private struct DestinationRow: View {
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(theme.colors.textMuted)
         }
-        .frame(minHeight: 44)
         .onAppear { name = destination.name }
     }
 

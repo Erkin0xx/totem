@@ -25,10 +25,13 @@ struct HueBridgeSettingsView: View {
         Form {
             if hue.mode == .demo {
                 Section {
-                    Text("Les lumières tournent en démo : le pont est simulé. Passe en réel pour relier le vrai pont.")
                     Button("Passer les lumières en réel") {
                         Task { await services.setMode(.live, for: .hue) }
                     }
+                } header: {
+                    Text("Démo")
+                } footer: {
+                    Text("Le pont est simulé : passe en réel pour relier le vrai pont.")
                 }
             }
 
@@ -58,28 +61,26 @@ struct HueBridgeSettingsView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(candidate.name)
-                                Text(candidate.host).font(.footnote).foregroundStyle(.secondary)
+                                Text(candidate.host).font(.footnote).foregroundStyle(theme.colors.textMuted)
                             }
                             Spacer()
                             if HueHost.normalize(hostText) == candidate.host {
                                 Image(systemName: "checkmark").foregroundStyle(theme.colors.accent)
                             }
                         }
-                        .frame(minHeight: 44)
                     }
                 }
                 if searched, !isSearching, candidates.isEmpty {
-                    Text("Aucun pont trouvé. Saisis son adresse IP ci-dessous.").foregroundStyle(.secondary)
+                    Text("Aucun pont trouvé. Saisis son adresse IP ci-dessous.").foregroundStyle(theme.colors.textMuted)
                 }
                 TextField("Adresse IP du pont, par exemple 192.168.1.20", text: $hostText)
                     .keyboardType(.numbersAndPunctuation)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .frame(minHeight: 44)
             } header: {
                 Text("Trouver le pont")
             } footer: {
-                Text("Totem cherche le pont par Bonjour sur le Wi-Fi de la maison. Sinon, l'adresse se lit dans l'app Hue : Réglages, Ponts Hue, bouton i.")
+                Text("Sinon, l'adresse se lit dans l'app Hue : Réglages, Ponts Hue, bouton i.")
             }
 
             Section {
@@ -96,14 +97,14 @@ struct HueBridgeSettingsView: View {
             } header: {
                 Text("Appairage")
             } footer: {
-                Text("La clé du pont et l'empreinte de son certificat sont rangées dans le trousseau de l'iPad. Totem refuse ensuite tout appareil qui présenterait un autre certificat.")
+                Text("La clé du pont reste dans le trousseau de l'iPad.")
             }
 
             if isPaired {
                 Section {
                     Button("Oublier le pont", role: .destructive) { confirmForget = true }
                 } footer: {
-                    Text("Efface la clé et l'empreinte du certificat. Il faudra appuyer de nouveau sur le bouton du pont.")
+                    Text("Il faudra appuyer de nouveau sur le bouton du pont.")
                 }
             }
         }
@@ -208,14 +209,14 @@ struct RoomsScenesSettingsView: View {
                     Text("Aucune pièce choisie : l'accueil les montre toutes.").foregroundStyle(.secondary)
                 }
                 ForEach(chosenRooms) { room in
-                    Text(room.name).frame(minHeight: 44)
+                    Text(room.name)
                 }
                 .onMove { settings.value.hue.homeRoomIds.move(fromOffsets: $0, toOffset: $1) }
                 .onDelete { settings.value.hue.homeRoomIds.remove(atOffsets: $0) }
             } header: {
                 Text("Pièces sur l'accueil")
             } footer: {
-                Text("Touche « Modifier » pour changer l'ordre ou retirer une pièce.")
+                Text("« Modifier » change l'ordre ou retire une pièce.")
             }
             if !otherRooms.isEmpty {
                 Section("Autres pièces") {
@@ -223,7 +224,7 @@ struct RoomsScenesSettingsView: View {
                         Button {
                             settings.value.hue.homeRoomIds.append(room.id)
                         } label: {
-                            Label(room.name, systemImage: "plus.circle").frame(minHeight: 44)
+                            Label(room.name, systemImage: "plus.circle")
                         }
                     }
                 }
@@ -234,7 +235,7 @@ struct RoomsScenesSettingsView: View {
                     Text("Aucune scène choisie : l'accueil les montre toutes.").foregroundStyle(.secondary)
                 }
                 ForEach(chosenScenes) { scene in
-                    sceneRow(scene).frame(minHeight: 44)
+                    sceneRow(scene)
                 }
                 .onMove { settings.value.hue.homeSceneIds.move(fromOffsets: $0, toOffset: $1) }
                 .onDelete { settings.value.hue.homeSceneIds.remove(atOffsets: $0) }
@@ -248,7 +249,6 @@ struct RoomsScenesSettingsView: View {
                             settings.value.hue.homeSceneIds.append(scene.id)
                         } label: {
                             Label { sceneRow(scene) } icon: { Image(systemName: "plus.circle") }
-                                .frame(minHeight: 44)
                         }
                     }
                 }
@@ -270,7 +270,7 @@ struct RoomsScenesSettingsView: View {
             } header: {
                 Text("Lampes particulières")
             } footer: {
-                Text("La lampe de la cuisine clignote à la fin d'un minuteur. La prise du chargeur alimente l'iPad : « Tout éteindre » la laisse allumée.")
+                Text("La lampe de la cuisine clignote à la fin d'un minuteur ; « Tout éteindre » laisse la prise du chargeur allumée.")
             }
 
             Section {
@@ -283,7 +283,7 @@ struct RoomsScenesSettingsView: View {
             } header: {
                 Text("Plan de l'appartement")
             } footer: {
-                Text("Rectangle qui contient l'appartement, mesuré depuis le coin de l'entrée. Les lampes se placent sur la page Plan.")
+                Text("Mesuré depuis le coin de l'entrée. Les lampes se placent sur la page Plan.")
             }
         }
         .toolbar { EditButton() }

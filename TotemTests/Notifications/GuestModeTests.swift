@@ -32,7 +32,7 @@ struct GuestModeTests {
         await #expect(throws: GuestModeError.noExitCode) { try await services.house.activateMode(.guest) }
         await GuestModeHandler.activateOrAskForCode(services)
         #expect(services.router.screen == .settings)
-        #expect(services.router.requestedSettingsSection == .guestMode)
+        #expect(services.router.requestedSettingsRoute == SettingsRoute(.guests, target: .exitCode))
     }
 
     // MARK: Pages d'Erki cachées
@@ -99,9 +99,9 @@ struct GuestModeTests {
         await GuestModeHandler.activateOrAskForCode(services)
         #expect(!services.modes.isActive(.guest))
         #expect(services.router.screen == .settings)
-        #expect(services.router.requestedSettingsSection == .guestMode)
-        #expect(services.router.takeRequestedSettingsSection() == .guestMode)
-        #expect(services.router.takeRequestedSettingsSection() == nil)
+        #expect(services.router.requestedSettingsRoute == SettingsRoute(.guests, target: .exitCode))
+        #expect(services.router.takeRequestedSettingsRoute() == SettingsRoute(.guests, target: .exitCode))
+        #expect(services.router.takeRequestedSettingsRoute() == nil)
     }
 
     @Test func activatingWithACodeShowsTheGuestScreen() async {
@@ -109,12 +109,12 @@ struct GuestModeTests {
         await GuestModeHandler.activateOrAskForCode(services)
         #expect(services.modes.isActive(.guest))
         #expect(services.router.screen == .guest)
-        #expect(services.router.requestedSettingsSection == nil)
+        #expect(services.router.requestedSettingsRoute == nil)
     }
 
     @Test func activatingFromTheSettingsReplacesThem() async {
         let services = makeServices()
-        services.router.presentSettings(.guestMode)
+        services.router.presentSettings(.guests)
         #expect(services.router.screen == .settings)
         await GuestModeHandler.activateOrAskForCode(services)
         #expect(services.router.screen == .guest)
@@ -123,8 +123,8 @@ struct GuestModeTests {
     @Test func settingsCannotOpenOverTheGuestScreen() async throws {
         let services = makeServices()
         try await services.house.activateMode(.guest)
-        #expect(!services.router.presentSettings(.guestMode))
-        #expect(services.router.requestedSettingsSection == nil)
+        #expect(!services.router.presentSettings(.guests))
+        #expect(services.router.requestedSettingsRoute == nil)
         #expect(services.router.screen == .guest)
         for screen in [Screen.energy, .shopping, .fireplace, .cooking(UUID())] {
             #expect(!services.router.present(screen))
@@ -159,7 +159,7 @@ struct GuestModeTests {
 
     @Test func noCodeErrorPointsToTheGuestModeSettings() {
         #expect(GuestModeError.noExitCode.localizedDescription
-            == "Mode Invité impossible sans code de sortie : règle-le dans Réglages, Mode invité.")
+            == "Mode Invité impossible sans code de sortie : règle-le dans Réglages, Invités.")
     }
 
     // MARK: Redémarrage

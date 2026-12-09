@@ -42,33 +42,31 @@ struct SigningSettingsView: View {
                 } else {
                     Text("Date d'expiration inconnue")
                         .font(TotemFont.bodyBold)
-                        .frame(minHeight: theme.space.minTouch)
                 }
                 if let message = signing.health.message {
                     Text(message).foregroundStyle(theme.colors.textMuted)
                 }
                 Button("Relire le profil") { services.signing.refresh() }
-                    .frame(maxWidth: .infinity, minHeight: theme.space.minTouch, alignment: .leading)
             } header: {
                 HStack(spacing: 8) {
                     Text("Profil de signature")
                     DemoBadgeIfNeeded(mode: signing.mode)
                 }
             } footer: {
-                Text("Avec un compte Apple gratuit, le profil dure 7 jours. Un bandeau prévient deux jours avant.")
+                Text("Avec un compte Apple gratuit, le profil dure 7 jours ; un bandeau prévient deux jours avant.")
             }
 
             Section {
-                step("Installée par SideStore, recommandé pour la borne",
-                     "Ouvrir SideStore sur l'iPad, onglet « My Apps », toucher « Refresh All » (ou le compteur de jours de Totem). Le VPN local de SideStore doit être actif.")
+                step("Installée par SideStore",
+                     "Dans SideStore, onglet « My Apps », toucher « Refresh All ». Le VPN local doit être actif.")
                 step("Installée par Xcode",
-                     "Brancher l'iPad au Mac, ouvrir le projet dans Xcode et relancer Totem sur l'iPad.")
+                     "Brancher l'iPad au Mac et relancer Totem depuis Xcode.")
                 step("Ensuite",
-                     "Toucher « Relire le profil » : la nouvelle date doit apparaître.")
+                     "Toucher « Relire le profil » : la nouvelle date apparaît.")
             } header: {
                 Text("Renouveler")
             } footer: {
-                Text("SideStore ajoute l'identifiant de l'équipe à celui de l'app : les copies installées par SideStore et par Xcode sont deux apps distinctes, avec leurs propres réglages et leur propre trousseau, et chacune prend une des 3 places du compte gratuit. Chaque copie ne se renouvelle que par l'outil qui l'a installée. Les nouvelles versions arrivent dans SideStore par la source Totem.")
+                Text("Chaque copie ne se renouvelle que par l'outil qui l'a installée : SideStore et Xcode font deux apps distinctes.")
             }
 
             Section("Application") {
@@ -86,8 +84,6 @@ struct SigningSettingsView: View {
 
     private func row(_ label: String, _ value: String?) -> some View {
         LabeledContent(label, value: value ?? "Inconnu")
-            .font(TotemFont.body)
-            .frame(minHeight: 44)
     }
 
     private func step(_ title: String, _ text: String) -> some View {

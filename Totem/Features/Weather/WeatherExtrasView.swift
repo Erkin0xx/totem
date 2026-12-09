@@ -303,11 +303,11 @@ private struct DestinationsCard: View {
             Text("Aucune destination")
                 .font(TotemFont.body)
                 .foregroundStyle(theme.colors.textTertiary)
-            Button { services.router.present(.settings) } label: {
+            Button { services.router.presentSettings(.weather) } label: {
                 Label("Réglages", systemImage: "gearshape.fill")
             }
             .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
-            .accessibilityLabel("Ajouter une destination dans les Réglages")
+            .accessibilityLabel("Ajouter une ville dans Réglages, Météo")
         } else if service.forecasts == nil, case .failed(let message) = service.status {
             ErrorNote(message: "Prévisions indisponibles. \(message)" + (retryNote.map { " \($0)." } ?? "")) {
                 retry()
