@@ -8,7 +8,8 @@ struct HueHomeRulesTests {
               supportsColor: false, supportsTemperature: false, supportsDimming: true, isReachable: reachable)
     }
 
-    private let rooms = [Room(id: "salon", name: "Salon"), Room(id: "bureau", name: "Bureau"),
+    private let rooms = [Room(id: "salon", name: "Salon", groupedLightId: "g-salon"),
+                         Room(id: "bureau", name: "Bureau", groupedLightId: "g-bureau"),
                          Room(id: "cave", name: "Cave")]
 
     // MARK: Tuile
@@ -73,16 +74,15 @@ struct HueHomeRulesTests {
     }
 
     @Test func turningAllOnGoesLampByLampWhenItIsQuicker() {
-        // Deux pièces : un groupe de plus coûte une seconde, trois lampes partent en 0,2 s.
+        // Deux groupes partent à 150 ms d'écart ; deux lampes à 100 ms.
         let lights = [
-            lamp("a", on: false), lamp("b", on: false), lamp("c", on: true),
-            lamp("d", room: "bureau", on: false), lamp("prise", room: "bureau", on: false),
-            lamp("e", room: "bureau", on: false, reachable: false),
+            lamp("a", on: false), lamp("c", on: true),
+            lamp("d", room: "bureau", on: false), lamp("e", room: "bureau", on: false, reachable: false),
             lamp("seule", room: nil, on: false),
         ]
-        let plan = HueHomeRules.allOnPlan(rooms: rooms, lights: lights, chargerId: "prise")
-        #expect(plan == HueOnPlan(lightIds: ["a", "b", "d"]))
-        #expect(abs(plan.duration - 0.2) < 1e-9)
+        let plan = HueHomeRules.allOnPlan(rooms: rooms, lights: lights, chargerId: nil)
+        #expect(plan == HueOnPlan(lightIds: ["a", "d"]))
+        #expect(abs(plan.duration - 0.1) < 1e-9)
     }
 
     @Test func turningAllOnGoesRoomByRoomWithManyLamps() {
@@ -90,7 +90,7 @@ struct HueHomeRulesTests {
         let lights = salon + [lamp("b", room: "bureau", on: false)]
         let plan = HueHomeRules.allOnPlan(rooms: rooms, lights: lights, chargerId: nil)
         #expect(plan == HueOnPlan(roomIds: ["salon", "bureau"]))
-        #expect(plan.requestCount == 2)
+        #expect(abs(plan.duration - 0.15) < 1e-9)
     }
 
     @Test func aSingleRoomUsesItsGroup() {
@@ -98,6 +98,19 @@ struct HueHomeRulesTests {
                                           chargerId: nil)
         #expect(plan == HueOnPlan(roomIds: ["salon"]))
         #expect(HueHomeRules.allOnPlan(rooms: rooms, lights: [lamp("a", on: true)], chargerId: nil) == HueOnPlan())
+    }
+
+    /// Une pièce sans groupe, ou qui tient la prise du chargeur, compte lampe par lampe dans la durée du plan.
+    @Test func roomsWithoutAGroupOrWithTheChargerGoLampByLamp() {
+        let salon = (1...6).map { lamp("s\($0)", on: false) }
+        let lights = salon + [
+            lamp("b1", room: "bureau", on: false), lamp("b2", room: "bureau", on: false),
+            lamp("prise", room: "bureau", on: false),
+            lamp("k", room: "cave", on: false),
+        ]
+        let plan = HueHomeRules.allOnPlan(rooms: rooms, lights: lights, chargerId: "prise")
+        #expect(plan == HueOnPlan(roomIds: ["salon"], lightIds: ["b1", "b2", "k"]))
+        #expect(abs(plan.duration - 0.2) < 1e-9)
     }
 
     // MARK: Messages d'échec

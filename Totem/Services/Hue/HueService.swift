@@ -18,6 +18,8 @@ protocol HueService: TotemService {
     func setLight(_ id: Light.ID, _ patch: LightPatch) async throws
     func setRoom(_ id: Room.ID, _ patch: LightPatch) async throws
     func allOff() async throws
+    /// Rallume chaque pièce qui a une lampe éteinte, sans la prise du chargeur.
+    func allOn() async throws
     func activateScene(_ id: HueScene.ID) async throws
     func playEffect(_ effect: LightEffect, on lightId: Light.ID) async throws
     /// Arrête l'effet en cours sur la lampe.

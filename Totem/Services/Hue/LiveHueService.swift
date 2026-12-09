@@ -243,9 +243,12 @@ final class LiveHueService: HueService {
         let sequence = overlay.push(patch, for: id)
         publishLights()
         do {
-            try await lightLane.run(key: "light/\(id)", patch: patch) { [weak self] merged in
+            try await lightLane.run(key: Self.lightKey(id), patch: patch) { [weak self] merged in
                 try await self?.putLight(id, merged)
             }
+            overlay.settle(id, sequence: sequence)
+            publishLights()
+        } catch is HueCommandSuperseded {
             overlay.settle(id, sequence: sequence)
             publishLights()
         } catch {
@@ -302,16 +305,19 @@ final class LiveHueService: HueService {
         }
     }
 
+    /// Plan calculé sur l'état affiché (optimiste) : une pièce dont l'allumage attend encore son tour est éteinte
+    /// aussi, sa commande de groupe fusionnant avec l'extinction ou partant avant elle.
     func allOff() async throws {
         try ensureConfigured()
         let off = LightPatch(on: false)
-        let plan = HueOffPlan.make(lights: baseLights, rooms: rooms, chargerId: chargerPlugId, homeGroupId: homeGroupId)
+        let shown = lights
+        let plan = HueOffPlan.make(lights: shown, rooms: rooms, chargerId: chargerPlugId, homeGroupId: homeGroupId)
         var tasks: [Task<Bool, Never>] = []
         for group in plan.groups {
-            let members = baseLights.filter { group.memberIds.contains($0.id) }
+            let members = shown.filter { group.memberIds.contains($0.id) }
             tasks.append(Task { await Self.succeeds { try await self.sendGroup(group.groupId, off, members: members, failure: nil) } })
         }
-        for light in baseLights where plan.lightIds.contains(light.id) {
+        for light in shown where plan.lightIds.contains(light.id) {
             tasks.append(Task { await Self.succeeds { try await self.sendSingle(light, off) } })
         }
         var failed = false
@@ -322,12 +328,32 @@ final class LiveHueService: HueService {
         }
     }
 
-    /// Commande d'un `grouped_light`, avec réponse optimiste sur ses lampes.
+    /// « Tout allumer » : pièces par leur groupe, et lampe par lampe celles qui n'ont pas de groupe ou tiennent la
+    /// prise du chargeur (`HueHomeRules.allOnPlan`). Un seul message si des lampes ne répondent pas.
+    func allOn() async throws {
+        try ensureConfigured()
+        let shown = lights
+        let plan = HueHomeRules.allOnPlan(rooms: rooms, lights: shown, chargerId: chargerPlugId)
+        let on = LightPatch(on: true)
+        var tasks = plan.roomIds.map { id in Task { await Self.succeeds { try await self.setRoom(id, on) } } }
+        let singles = shown.filter { plan.lightIds.contains($0.id) }
+        if !singles.isEmpty {
+            tasks.append(Task { await Self.succeeds { try await self.sendSingles(singles, on) } })
+        }
+        var failed = false
+        for task in tasks where await !task.value { failed = true }
+        if failed { throw HueError.lightsDidNotRespond }
+    }
+
+    /// Commande d'un `grouped_light`, avec réponse optimiste sur ses lampes. Les commandes de ces lampes qui
+    /// attendent encore leur tour sont retirées : parties après, elles défairaient celle-ci (pièce éteinte pendant
+    /// que « Tout allumer » la rallumait lampe par lampe).
     private func sendGroup(_ groupId: String, _ patch: LightPatch, members: [Light], failure: HueError?) async throws {
         let sequences = members.map { light in
             (light.id, overlay.push(HueMapping.restricted(patch, to: light), for: light.id))
         }
         publishLights()
+        lightLane.drop(keys: Set(members.map { Self.lightKey($0.id) }))
         let memberIds = members.map(\.id)
         do {
             try await groupLane.run(key: "grouped_light/\(groupId)", patch: patch) { [weak self] merged in
@@ -362,16 +388,34 @@ final class LiveHueService: HueService {
             overlay.settle(light.id, sequence: sequence)
             publishLights()
         }
-        try await lightLane.run(key: "light/\(light.id)", patch: patch) { [weak self] merged in
-            try await self?.putLight(light.id, merged)
+        do {
+            try await lightLane.run(key: Self.lightKey(light.id), patch: patch) { [weak self] merged in
+                try await self?.putLight(light.id, merged)
+            }
+        } catch is HueCommandSuperseded {
         }
     }
 
+    private static func lightKey(_ id: Light.ID) -> String { "light/\(id)" }
+
+    /// Lampes qu'une scène règle : celles de sa pièce ou de sa zone, et celles que ses actions nomment.
+    private func sceneLightIds(_ scene: HueScene) -> Set<Light.ID> {
+        var ids = Set(HueMapping.sceneActions(scene.id, in: resources).map(\.lightId))
+        if let groupId = scene.roomId {
+            ids.formUnion(baseLights.filter { $0.roomId == groupId }.map(\.id))
+            ids.formUnion(zones.first { $0.id == groupId }?.lightIds ?? [])
+        }
+        return ids
+    }
+
+    /// Une scène par pièce dans la file : redemandée avant son départ, seule la dernière part. Les commandes de
+    /// ses lampes encore en attente sont retirées, comme pour une commande de pièce.
     func activateScene(_ id: HueScene.ID) async throws {
         try ensureConfigured()
-        guard scenes.contains(where: { $0.id == id }) else { throw HueError.sceneNotFound }
+        guard let scene = scenes.first(where: { $0.id == id }) else { throw HueError.sceneNotFound }
+        lightLane.drop(keys: Set(sceneLightIds(scene).map(Self.lightKey)))
         do {
-            try await groupLane.run { [weak self] in
+            try await groupLane.run(replacingKey: "scene/\(scene.roomId ?? id)") { [weak self] in
                 guard let self else { return }
                 try await self.put("scene", id, HueMapping.sceneRecallBody)
                 for (lightId, action) in HueMapping.sceneActions(id, in: self.resources) {
@@ -379,6 +423,7 @@ final class LiveHueService: HueService {
                 }
                 self.publish()
             }
+        } catch is HueCommandSuperseded {
         } catch is CancellationError {
             throw CancellationError()
         } catch {

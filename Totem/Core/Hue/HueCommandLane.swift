@@ -3,16 +3,19 @@ import Foundation
 /// Cadences d'envoi vers le pont.
 ///
 /// Le pont Hue encaisse environ 10 commandes par seconde sur les lampes ; au-delà il en perd.
-/// Une commande de groupe part en diffusion Zigbee vers toutes les lampes : Hue conseille au plus une par
-/// seconde, tous groupes confondus (la référence web tenait 1000 ms). À 300 ms, « Tout allumer » sur cinq
-/// pièces envoyait cinq diffusions en 1,2 s, au risque d'en perdre. Pour rester rapide, « Tout allumer » et
-/// « Tout éteindre » passent lampe par lampe quand c'est plus court (`HueOffPlan`, `HueOnPlan`), et les tuiles
-/// répondent tout de suite par l'état optimiste.
+/// Une commande de groupe part en diffusion Zigbee vers les lampes du groupe : un même `grouped_light` ne
+/// reçoit pas plus d'une commande par seconde (CDC 5.1), les commandes successives d'une même pièce fusionnent
+/// en attendant. Deux groupes différents ne sont espacés que de 150 ms, pour ne pas saturer le pont sans faire
+/// attendre une seconde pièce touchée juste après la première (moins de 500 ms, CDC 5.1).
 enum HueCadence {
     static let light: TimeInterval = 0.1
-    static let group: TimeInterval = 1
+    static let group: TimeInterval = 0.15
     static let sameGroup: TimeInterval = 1
 }
+
+/// Fin d'une commande retirée de la file avant son départ parce qu'une commande plus récente la remplace
+/// (pièce éteinte pendant que ses lampes attendaient, scène redemandée). Ce n'est pas un échec : rien à afficher.
+struct HueCommandSuperseded: Error, Equatable {}
 
 /// File de commandes vers le pont, à cadence limitée.
 ///
@@ -26,7 +29,7 @@ enum HueCadence {
 final class HueCommandLane {
     private final class Entry {
         let key: String?
-        let operation: @MainActor () async throws -> Void
+        var operation: @MainActor () async throws -> Void
         let payload: AnyObject?
         var waiters: [CheckedContinuation<Void, any Error>] = []
 
@@ -85,6 +88,30 @@ final class HueCommandLane {
         }
         let box = PayloadBox(patch)
         try await enqueue(Entry(key: key, payload: box) { try await perform(box.value) })
+    }
+
+    /// Commande qui remplace celle de même clé encore en attente (scène d'une pièce) : l'ancienne se termine en
+    /// `HueCommandSuperseded`, la nouvelle garde sa place dans la file.
+    func run(replacingKey key: String, _ operation: @escaping @MainActor () async throws -> Void) async throws {
+        if let entry = queue.first(where: { $0.key == key }), entry.payload == nil {
+            entry.operation = operation
+            entry.finish(HueCommandSuperseded())
+            try await withCheckedThrowingContinuation { continuation in
+                entry.waiters.append(continuation)
+            }
+            return
+        }
+        try await enqueue(Entry(key: key, payload: nil, operation: operation))
+    }
+
+    /// Retire de la file les commandes en attente de ces clés : une commande plus récente les remplace. Elles se
+    /// terminent en `HueCommandSuperseded` ; celles déjà parties ne sont pas rattrapées.
+    func drop(keys: Set<String>) {
+        guard !keys.isEmpty else { return }
+        let dropped = queue.filter { $0.key.map(keys.contains) == true }
+        guard !dropped.isEmpty else { return }
+        queue.removeAll { $0.key.map(keys.contains) == true }
+        for entry in dropped { entry.finish(HueCommandSuperseded()) }
     }
 
     /// Abandonne les commandes en attente (arrêt du service).
