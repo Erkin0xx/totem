@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Accueil : la mise en page appartient au socle, chaque carte à son domaine. L'ordre et la visibilité
 /// des cartes suivent le moment (`HomeLayoutRules`) ; leur place suit le gabarit (`HomeGridFit`, décision 029) :
-/// lampes dans l'emplacement large de la rangée 1, agenda en semaine sur toute la rangée 2 (ou en journée dans sa
-/// colonne principale, avec les messages), les autres cartes coulent dans les colonnes libres. Tout tient sur un
+/// lampes dans l'emplacement large de la rangée 1, agenda en semaine dans la rangée 2 avec la musique à sa droite (ou
+/// en journée dans sa colonne principale, avec les messages), les autres cartes coulent dans les colonnes libres. Tout tient sur un
 /// écran, sans défilement ; ce qui ne tient pas est replié derrière la pastille « N de plus » de l'en-tête.
 /// Pas de fondu entre deux moments : rien ne bouge dans le verre sur l'A10.
 struct HomePage: View {
@@ -31,8 +31,15 @@ struct HomePage: View {
                 }
                 ForEach(plan.side) { slot in
                     card(slot)
-                        .layoutValue(key: HomeGridRole.self, value: .flow)
+                        .layoutValue(key: HomeGridRole.self, value: slot == .music ? .music : .flow)
                         .layoutValue(key: HomeSlotPriority.self, value: isDatedToday(slot, now: context.date))
+                }
+                // En format Semaine, la musique accompagne la bande même aux moments où l'accueil ne la montre pas
+                // (la nuit) : la rangée 2 garde sa forme. Elle ne coule pas en format Journée.
+                if format == .week, plan.main.contains(.agenda), !plan.side.contains(.music) {
+                    card(.music)
+                        .layoutValue(key: HomeGridRole.self, value: .music)
+                        .layoutValue(key: HomeSlotShowsInDay.self, value: false)
                 }
             }
             .coordinateSpace(.named(HomeGridLayout.space))
@@ -182,7 +189,7 @@ private struct HomeSlotCard<Content: View>: View {
 
 /// Rôle d'une vue dans le gabarit de l'accueil.
 enum HomeGridRole: LayoutValueKey {
-    case header, wide, main, flow, week
+    case header, wide, main, flow, week, music
 
     static let defaultValue = HomeGridRole.flow
 }
@@ -194,6 +201,11 @@ private struct HomeSlotFlexible: LayoutValueKey {
 /// Carte datée du jour, placée avant les autres.
 private struct HomeSlotPriority: LayoutValueKey {
     static let defaultValue = false
+}
+
+/// Faux pour la musique émise seulement pour accompagner la bande de la semaine.
+private struct HomeSlotShowsInDay: LayoutValueKey {
+    static let defaultValue = true
 }
 
 /// Pose l'en-tête puis les deux rangées selon `HomeGridFit.layout`. Chaque carte est mesurée à la largeur de la
@@ -241,10 +253,12 @@ struct HomeGridLayout: Layout {
             case .wide: .wide
             case .main: .main
             case .week: .week
+            case .music: .music
             case .flow, .header: .flow
             }
             return HomeGridFit.Item(role: role, isFlexible: subviews[index][HomeSlotFlexible.self],
-                                    isPriority: subviews[index][HomeSlotPriority.self])
+                                    isPriority: subviews[index][HomeSlotPriority.self],
+                                    showsInDayFormat: subviews[index][HomeSlotShowsInDay.self])
         }
         let layout = HomeGridFit.layout(items: items, width: width, height: rowsHeight, spacing: spacing,
                                         preferred: preferred) { item, columnWidth in ideal(cards[item], columnWidth) }

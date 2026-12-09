@@ -18,15 +18,64 @@ struct AgendaWeekRulesTests {
                   isOwnedByTotem: true)
     }
 
-    @Test func sevenDaysFromToday() {
+    @Test func fourteenDaysFromTodayFiveAtATime() {
         let week = days()
-        #expect(week.count == 7)
+        #expect(AgendaWeekRules.dayCount == 14)
+        #expect(AgendaWeekRules.visibleDayCount == 5)
+        #expect(week.count == 14)
         #expect(week.first?.date == parisDay("2026-12-09"))
         #expect(week.first?.isToday == true)
         #expect(week.dropFirst().allSatisfy { !$0.isToday })
-        #expect(week.map(\.dayNumber) == [9, 10, 11, 12, 13, 14, 15])
-        #expect(week.map(\.isWeekend) == [false, false, false, true, true, false, false])
+        #expect(week.map(\.dayNumber) == [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22])
+        #expect(week.prefix(7).map(\.isWeekend) == [false, false, false, true, true, false, false])
         #expect(week[0].weekday == .wednesday)
+    }
+
+    @Test func theNextWeekIsAlwaysWithinReach() {
+        // Quel que soit le jour, le dimanche de la semaine suivante est dans la bande : un lundi, c'est son dernier jour.
+        for offset in 0..<7 {
+            let day = time.startOfDay(now, offsetDays: offset)
+            let band = AgendaWeekRules.days(now: day, events: [], statuses: [], holidays: [], birthdays: [],
+                                            bins: BinSettings(), forecasts: [], time: time)
+            // Dimanche de la semaine en cours, puis celui de la semaine suivante, sept jours plus loin.
+            let thisSunday = band.firstIndex { $0.weekday == .sunday } ?? band.count
+            #expect(thisSunday + 7 < band.count, "\(band[0].weekday)")
+            if band[0].weekday == .monday { #expect(band.last?.weekday == .sunday) }
+        }
+    }
+
+    @Test func theBandComesBackToTodayAfterAMinuteWithoutTouch() {
+        let today = parisDay("2026-12-09")
+        let later = parisDay("2026-12-14")
+        let touched = iso("2026-12-09T10:00:00+01:00")
+        // Sur aujourd'hui, ou jamais défilée : rien à faire.
+        #expect(!AgendaWeekRules.returnsToToday(leading: nil, today: today, lastActivity: touched,
+                                                now: touched.addingTimeInterval(3_600)))
+        #expect(!AgendaWeekRules.returnsToToday(leading: today, today: today, lastActivity: touched,
+                                                now: touched.addingTimeInterval(3_600)))
+        // Défilée : elle attend une minute pleine sans toucher.
+        #expect(!AgendaWeekRules.returnsToToday(leading: later, today: today, lastActivity: touched,
+                                                now: touched.addingTimeInterval(59)))
+        #expect(AgendaWeekRules.returnsToToday(leading: later, today: today, lastActivity: touched,
+                                               now: touched.addingTimeInterval(60)))
+        // Changement de jour : la tête de la bande est passée, retour tout de suite.
+        let tomorrow = parisDay("2026-12-10")
+        #expect(AgendaWeekRules.returnsToToday(leading: today, today: tomorrow, lastActivity: touched,
+                                               now: touched))
+    }
+
+    @Test func voiceOverTurnsFiveDaysAtATimeWithinTheBand() {
+        let today = parisDay("2026-12-09")
+        func leading(_ from: String, _ pages: Int) -> Date {
+            AgendaWeekRules.leadingDay(from: parisDay(from), pages: pages, today: today, time: time)
+        }
+        #expect(leading("2026-12-09", 1) == parisDay("2026-12-14"))
+        // La dernière tête possible garde cinq colonnes pleines : le 18, pour une bande du 9 au 22.
+        #expect(leading("2026-12-14", 1) == parisDay("2026-12-18"))
+        #expect(leading("2026-12-18", 1) == parisDay("2026-12-18"))
+        #expect(leading("2026-12-18", -1) == parisDay("2026-12-13"))
+        #expect(leading("2026-12-11", -1) == today)
+        #expect(leading("2026-12-09", -1) == today)
     }
 
     @Test func eventsGoToTheirDayWithoutStatusesAndPastOnes() {
@@ -145,13 +194,15 @@ struct AgendaWeekRulesTests {
         #expect(AgendaWeekRules.eventTime(holidays, on: week[6].date, time: time) == .allDay)
     }
 
-    @Test func daylightSavingChangeKeepsSevenCalendarDays() {
+    @Test func daylightSavingChangeKeepsCalendarDays() {
         // Passage à l'heure d'été le dimanche 28 mars 2027 : la journée dure 23 h.
         let saturday = iso("2027-03-26T10:00:00+01:00")
         let week = AgendaWeekRules.days(now: saturday, events: [], statuses: [], holidays: [], birthdays: [],
                                         bins: BinSettings(), forecasts: [], time: time)
-        #expect(week.count == 7)
-        #expect(week.map(\.dayNumber) == [26, 27, 28, 29, 30, 31, 1])
+        #expect(week.count == AgendaWeekRules.dayCount)
+        #expect(week.map(\.dayNumber) == [26, 27, 28, 29, 30, 31, 1, 2, 3, 4, 5, 6, 7, 8])
+        #expect(AgendaWeekRules.leadingDay(from: week[0].date, pages: 1, today: week[0].date, time: time)
+                == parisDay("2027-03-31"))
         #expect(week[3].date == parisDay("2027-03-29"))
         let evening = timedEvent("Dîner", "2027-03-29T20:00:00+02:00", hours: 2)
         let withEvent = AgendaWeekRules.days(now: saturday, events: [evening], statuses: [], holidays: [],

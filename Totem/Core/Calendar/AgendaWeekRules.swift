@@ -54,9 +54,22 @@ struct AgendaDay: Identifiable, Hashable, Sendable {
     var isWeekend: Bool { weekday.isWeekend }
 }
 
-/// Bande des sept jours de l'accueil (format Semaine, décision 029). Pure : horloge et fuseau injectés.
+/// Bande des jours de l'accueil (format Semaine, décision 029, révision « Agenda 5 jours + Musique »). Pure :
+/// horloge et fuseau injectés.
+///
+/// Cinq jours glissants à l'écran, aujourd'hui en premier, et la bande défile jusqu'à quatorze jours. Quatorze :
+/// quel que soit le jour, la semaine suivante entière est à portée (un lundi, elle finit au treizième jour), et
+/// c'est l'horizon où se posent RTT, congés et télétravail. Au-delà, les prévisions s'arrêtent (8 jours) et la page
+/// Agenda prend le relais.
 enum AgendaWeekRules {
-    static let dayCount = 7
+    /// Jours de la bande, aujourd'hui compris.
+    static let dayCount = 14
+    /// Jours visibles à la fois.
+    static let visibleDayCount = 5
+    /// Secondes sans toucher après lesquelles la bande revient sur aujourd'hui : le temps de lire les jours suivants.
+    /// Plus court que le retour à l'accueil (5 min par défaut) : c'est un écran mural, la vue de repos commence
+    /// aujourd'hui.
+    static let returnToTodayDelay: TimeInterval = 60
     /// Rendez-vous dont le titre prend deux lignes : heure, puis titre. Sert au seuil des titres sur deux lignes.
     static let twoLineHeight: CGFloat = 62
     static let lineSpacing: CGFloat = 6
@@ -87,6 +100,23 @@ enum AgendaWeekRules {
                 forecast: forecasts.first { time.isSameDay($0.date, day) }
             )
         }
+    }
+
+    /// Vrai si la bande, dont le premier jour visible est `leading`, doit revenir sur aujourd'hui : après
+    /// `returnToTodayDelay` sans toucher, ou tout de suite si `leading` est passé (changement de jour).
+    static func returnsToToday(leading: Date?, today: Date, lastActivity: Date, now: Date) -> Bool {
+        guard let leading, leading != today else { return false }
+        if leading < today { return true }
+        return now.timeIntervalSince(lastActivity) >= returnToTodayDelay
+    }
+
+    /// Premier jour visible après avoir avancé (ou reculé, `pages` négatif) d'autant de pages de cinq jours, borné à
+    /// la bande : de `today` au dernier jour où les cinq colonnes restent pleines. Pour VoiceOver.
+    static func leadingDay(from leading: Date, pages: Int, today: Date, time: TimeContext) -> Date {
+        let current = time.calendar.dateComponents([.day], from: today, to: leading).day ?? 0
+        let last = dayCount - visibleDayCount
+        let target = min(max(current + pages * visibleDayCount, 0), last)
+        return time.startOfDay(today, offsetDays: target)
     }
 
     /// Heure montrée devant un rendez-vous dans la colonne de `day` : un rendez-vous de plusieurs jours garde son
