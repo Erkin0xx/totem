@@ -178,7 +178,7 @@ private struct BridgesCard: View {
                         let partner = overview.partnerName ?? "ta copine"
                         Text(bridges.contains(where: { $0.partnerFree == false })
                              ? "En tête, avec son nom : les jours où \(partner) est libre aussi."
-                             : "\(partner) est libre aussi ces jours-là.")
+                             : "\(overview.partnerName ?? "Ta copine") est libre aussi ces jours-là.")
                             .font(TotemFont.caption)
                             .foregroundStyle(theme.colors.textMuted)
                             .fixedSize(horizontal: false, vertical: true)
