@@ -258,7 +258,8 @@ struct DemoWeatherServiceTests {
         let service = DemoWeatherService(clock: TestClock(WeatherFixtures.now), time: .paris, rain: rain)
         let snapshot = service.snapshot
         #expect(RainOutlook.evaluate(service.nowcast, now: WeatherFixtures.now) == nil)
-        let glance = RainGlance.evaluate(nowcast: service.nowcast, hours: snapshot?.hourly ?? [], now: WeatherFixtures.now)
+        let glance = RainGlance.evaluate(nowcast: service.nowcast, hours: snapshot?.hourly ?? [], now: WeatherFixtures.now,
+                                         threshold: AutomationSettings().rainThresholdPercent)
         if rain == .dry {
             #expect(glance == .dry)
         } else {

@@ -3,6 +3,10 @@ import Foundation
 /// Requêtes et décodage Open-Meteo. Toujours `timeformat=unixtime` : avec des heures ISO locales,
 /// Open-Meteo applique un décalage figé à toute la réponse, faux après un changement d'heure.
 enum OpenMeteo {
+    /// Mention exigée par la licence CC BY 4.0, sur les deux onglets de la page Météo.
+    static let attribution = "Données météo : Open-Meteo.com (licence CC BY 4.0)"
+    static let attributionURL = URL(string: "https://open-meteo.com/")!
+
     static let forecastEndpoint = "https://api.open-meteo.com/v1/forecast"
     static let timeZone = "Europe/Paris"
     static let requestTimeout: TimeInterval = 8

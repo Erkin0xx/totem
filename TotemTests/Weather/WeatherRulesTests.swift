@@ -69,6 +69,19 @@ struct OpenMeteoParserTests {
         #expect(days.count == 6)
     }
 
+    @Test func theSpareDayKeepsTenRowsPastMidnight() {
+        // Réponse reçue à 23 h 50 : `forecast_days` demande un jour de plus que la liste n'en montre.
+        let fetchedDay = iso("2026-12-07T00:00:00+01:00")
+        let fetched = (0..<(WeatherWindow.dayCount + 1)).map { offset in
+            DayForecast(date: paris.startOfDay(fetchedDay, offsetDays: offset), minC: 3, maxC: 9, weatherCode: 2)
+        }
+        let beforeMidnight = WeatherWindow.days(fetched, now: iso("2026-12-07T23:50:00+01:00"), time: paris)
+        #expect(beforeMidnight.count == WeatherWindow.dayCount)
+        let afterMidnight = WeatherWindow.days(fetched, now: iso("2026-12-08T00:20:00+01:00"), time: paris)
+        #expect(afterMidnight.count == WeatherWindow.dayCount)
+        #expect(afterMidnight.first?.date == iso("2026-12-08T00:00:00+01:00"))
+    }
+
     @Test func windowsMoveWithTimeEvenFromCache() throws {
         let data = try parsed()
         let later = WeatherFixtures.now.addingTimeInterval(24 * 3600)
@@ -324,9 +337,16 @@ struct WeatherGlanceTests {
                                weatherCode: 2)
         let wet = HourForecast(time: iso("2026-12-07T15:00:00+01:00"), temperatureC: 8, precipitationProbability: 60,
                                weatherCode: 61)
-        #expect(WeatherSpeech.hour(dry, format: format) == "14 h, 9°, nuageux")
-        #expect(WeatherSpeech.hour(wet, format: format) == "15 h, 8°, \(WeatherCode.label(61).lowercased()), pluie 60\u{00A0}%")
         let now = iso("2026-12-07T10:00:00+01:00")
+        #expect(WeatherSpeech.hour(dry, now: now, format: format) == "14 h, 9°, nuageux")
+        #expect(WeatherSpeech.hour(wet, now: now, format: format)
+            == "15 h, 8°, \(WeatherCode.label(61).lowercased()), pluie 60\u{00A0}%")
+        let night = HourForecast(time: iso("2026-12-08T02:00:00+01:00"), temperatureC: 7, weatherCode: 3)
+        #expect(WeatherSpeech.hour(night, now: now, format: format) == "Demain 2 h, 7°, couvert")
+        #expect(WeatherSpeech.currentHour(temperatureC: 8.6, code: 2, probability: 40, format: format)
+            == "Maintenant, 9°, nuageux, pluie 40\u{00A0}%")
+        #expect(WeatherSpeech.currentHour(temperatureC: 8.6, code: 2, probability: 10, format: format)
+            == "Maintenant, 9°, nuageux")
         let tomorrow = DayForecast(date: iso("2026-12-08T00:00:00+01:00"), minC: 6, maxC: 12, weatherCode: 2,
                                    precipitationProbabilityMax: 70)
         #expect(WeatherSpeech.day(tomorrow, now: now, format: format) == "Demain, nuageux, de 6° à 12°, pluie 70\u{00A0}%")

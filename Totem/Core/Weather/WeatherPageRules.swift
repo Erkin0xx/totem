@@ -57,10 +57,6 @@ enum HourStripRules {
         }.map(\.element)
     }
 
-    static func returnsToNow(lastMove: Date, now: Date) -> Bool {
-        now.timeIntervalSince(lastMove) >= returnDelay
-    }
-
     /// Première colonne visible après « Heures suivantes » (`pages` positif) ou « Heures précédentes » (négatif),
     /// bornée pour que la bande reste pleine.
     static func leadingIndex(from index: Int, pages: Int, count: Int) -> Int {
@@ -75,29 +71,39 @@ enum HourStripRules {
 /// sinon rien dans les heures de la bande. Toujours présente, pour que la page garde sa forme.
 enum RainGlance: Hashable, Sendable {
     case soon(RainOutlook)
+    /// `start` antérieur ou égal à maintenant : l'heure en cours, quand la pluie dans l'heure ne dit rien.
     case later(start: Date, probability: Int)
     case dry
 
-    /// À partir de cette probabilité, une heure est dite pluvieuse : en dessous, c'est le « peut-être » de la
-    /// bande des heures, pas une annonce.
-    static let likelyThreshold = 50
-
-    static func evaluate(nowcast: RainNowcast?, hours: [HourForecast], now: Date) -> RainGlance {
+    /// `threshold` : le réglage « Parapluie dès », pour que la carte et l'annonce de départ disent la même chose.
+    /// Des quarts d'heure frais et secs couvrent l'heure en cours, qui est alors écartée ; absents ou périmés,
+    /// ils ne disent rien, et l'heure en cours compte.
+    static func evaluate(nowcast: RainNowcast?, hours: [HourForecast], now: Date, threshold: Int) -> RainGlance {
         if let outlook = RainOutlook.evaluate(nowcast, now: now) { return .soon(outlook) }
+        let nowcastIsFresh = nowcast.map { now.timeIntervalSince($0.fetchedAt) <= RainOutlook.maxDataAge } ?? false
         let wet = hours.sorted { $0.time < $1.time }.first {
-            $0.time > now && ($0.precipitationProbability ?? 0) >= likelyThreshold
+            let counts = nowcastIsFresh ? $0.time > now : $0.time.addingTimeInterval(3600) > now
+            return counts && ($0.precipitationProbability ?? 0) >= threshold
         }
         guard let wet else { return .dry }
-        return .later(start: wet.time, probability: min(100, wet.precipitationProbability ?? likelyThreshold))
+        return .later(start: wet.time, probability: min(100, wet.precipitationProbability ?? threshold))
     }
 
-    /// « Pluie à 9 h 05 », « Pluie probable vers 18 h, 60 % », « Pas de pluie prévue d'ici 24 heures ».
-    func spoken(format: FrenchFormat, hours: Int) -> String {
+    /// Vrai quand l'heure annoncée est déjà commencée.
+    func isNow(_ now: Date) -> Bool {
+        if case .later(let start, _) = self { return start <= now }
+        return false
+    }
+
+    /// « Pluie à 9 h 05 », « Pluie probable vers 18 h, 60 % », « Pluie probable maintenant, 80 % »,
+    /// « Pas de pluie prévue d'ici 24 heures ».
+    func spoken(now: Date, format: FrenchFormat, hours: Int) -> String {
         switch self {
-        case .soon(let outlook): outlook.text(format: format)
+        case .soon(let outlook): return outlook.text(format: format)
         case .later(let start, let probability):
-            "Pluie probable vers \(format.spokenClock(start)), \(format.percent(Double(probability)))"
-        case .dry: "Pas de pluie prévue d'ici \(hours) heures"
+            let when = isNow(now) ? "maintenant" : "vers \(format.spokenClock(start))"
+            return "Pluie probable \(when), \(format.percent(Double(probability)))"
+        case .dry: return "Pas de pluie prévue d'ici \(hours) heures"
         }
     }
 }
@@ -176,10 +182,22 @@ enum WindRules {
         return gusts
     }
 
+    /// Provenance affichée : aucune sous 1 km/h, où la girouette ne dit plus rien.
+    static func origin(speed: Double, direction: Double?) -> CompassPoint? {
+        guard speed >= 1 else { return nil }
+        return direction.flatMap(CompassPoint.from(degrees:))
+    }
+
+    /// « Rafales 31 km/h », « Sans rafales » ; rien quand les rafales sont inconnues.
+    static func gustText(speed: Double, gusts: Double?) -> String? {
+        guard let gusts, gusts.isFinite else { return nil }
+        return shownGusts(speed: speed, gusts: gusts).map { "Rafales \(Int(jsRound($0))) km/h" } ?? "Sans rafales"
+    }
+
     /// « Vent d'ouest, 12 km/h, rafales à 31 km/h ».
     static func spoken(speed: Double, direction: Double?, gusts: Double?) -> String {
         var text = "Vent"
-        if speed >= 1, let point = direction.flatMap(CompassPoint.from(degrees:)) { text += " \(point.origin)" }
+        if let point = origin(speed: speed, direction: direction) { text += " \(point.origin)" }
         text += ", \(Int(jsRound(speed))) km/h"
         if let gusts = shownGusts(speed: speed, gusts: gusts) { text += ", rafales à \(Int(jsRound(gusts))) km/h" }
         return text
@@ -242,7 +260,7 @@ enum UVRules {
         let today = time.startOfDay(now)
         let tomorrow = time.startOfDay(now, offsetDays: 1)
         let strong = hours.filter {
-            $0.time.addingTimeInterval(3600) > now && $0.time < tomorrow && ($0.uvIndex ?? 0) >= protectionThreshold
+            $0.time.addingTimeInterval(3600) > now && $0.time < tomorrow && jsRound($0.uvIndex ?? 0) >= protectionThreshold
         }.sorted { $0.time < $1.time }
         if let first = strong.first, let last = strong.last {
             return .protection(start: first.time, end: last.time.addingTimeInterval(3600))

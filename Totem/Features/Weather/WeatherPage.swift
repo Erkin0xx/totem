@@ -112,9 +112,9 @@ private struct WeatherAttribution: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Text("Weather data by Open-Meteo.com")
+        Link(OpenMeteo.attribution, destination: OpenMeteo.attributionURL)
             .font(TotemFont.caption)
-            .foregroundStyle(theme.colors.textTertiary)
+            .foregroundStyle(theme.colors.textMuted)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .frame(height: DockMetrics.handleClearance)
     }
@@ -146,7 +146,9 @@ private struct ForecastLayout: View {
                 VStack(spacing: theme.space.gutter) {
                     HStack(alignment: .top, spacing: theme.space.gutter) {
                         NowHeader(current: snapshot.current, today: today, format: format)
-                        RainCard(glance: RainGlance.evaluate(nowcast: nowcast, hours: snapshot.hourly, now: now),
+                        RainCard(glance: RainGlance.evaluate(
+                                    nowcast: nowcast, hours: snapshot.hourly, now: now,
+                                    threshold: services.settings.value.automations.rainThresholdPercent),
                                  nowcast: nowcast, now: now, format: format)
                             .frame(width: Self.rainWidth)
                     }
@@ -247,8 +249,8 @@ private struct TileHeader: View {
 
 // MARK: Pluie
 
-/// Toujours là : la pluie dans l'heure au quart d'heure près, sinon la prochaine heure où elle est probable,
-/// sinon « Pas de pluie ».
+/// Toujours là : la pluie dans l'heure au quart d'heure près, sinon la prochaine heure où elle est probable
+/// (seuil « Parapluie dès » des Réglages), sinon « Pas de pluie ».
 private struct RainCard: View {
     @Environment(\.theme) private var theme
     let glance: RainGlance
@@ -272,7 +274,7 @@ private struct RainCard: View {
                     Spacer(minLength: 0)
                     if !slots.isEmpty { bars }
                 case .later(let start, let probability):
-                    value("Vers \(format.spokenClock(start))")
+                    value(glance.isNow(now) ? "Maintenant" : "Vers \(format.spokenClock(start))")
                     Text("Probabilité \(format.percent(Double(probability)))")
                         .font(TotemFont.body.monospacedDigit())
                         .foregroundStyle(theme.colors.textMuted)
@@ -299,7 +301,7 @@ private struct RainCard: View {
     }
 
     private var spoken: String {
-        var text = glance.spoken(format: format, hours: WeatherWindow.hourCount)
+        var text = glance.spoken(now: now, format: format, hours: WeatherWindow.hourCount)
         if case .soon = glance, !slots.isEmpty {
             text += ". " + slots.map { WeatherSpeech.rainSlot($0, format: format) }.joined(separator: ", ")
         }
@@ -354,11 +356,14 @@ private struct HourStrip: View {
     let now: Date
     let format: FrenchFormat
     @State private var leading: HourStripItem.ID?
-    @State private var lastMove = Date.distantPast
     @State private var motion = PagerMotion()
 
-    /// Toutes les cinq secondes, tant que la bande a quitté maintenant, regarde s'il est temps d'y revenir.
-    private static let returnPoll: Duration = .seconds(5)
+    /// Colonne de tête et première colonne : la tâche de retour repart à chaque mouvement, et quand l'heure en
+    /// cours change, pour revenir sur la première colonne du moment.
+    private struct ReturnKey: Equatable {
+        let leading: HourStripItem.ID?
+        let first: HourStripItem.ID?
+    }
 
     var body: some View {
         let items = HourStripRules.items(hours: snapshot.hourly, days: snapshot.daily, now: now)
@@ -389,12 +394,12 @@ private struct HourStrip: View {
             .frame(maxHeight: .infinity)
         }
         .transformEnvironment(\.flattensGlass) { if motion.isMoving { $0 = true } }
-        // Le doigt, les actions VoiceOver et le défilement à trois doigts finissent tous sur une colonne : la date du
-        // dernier mouvement suit la colonne de tête, sans écrire un état à chaque image du défilement.
-        .onChange(of: leading) { lastMove = services.environment.clock.now }
-        .task(id: leading) {
-            guard let leading, leading != items.first?.id else { return }
-            await watchReturn(to: items.first?.id)
+        // Le doigt, les actions VoiceOver et le défilement à trois doigts finissent tous sur une colonne : chaque
+        // nouvelle colonne de tête relance l'attente, sans écrire un état à chaque image du défilement.
+        .task(id: ReturnKey(leading: leading, first: items.first?.id)) {
+            guard let first = items.first?.id, leading != nil, leading != first else { return }
+            do { try await services.environment.clock.sleep(for: .seconds(HourStripRules.returnDelay)) } catch { return }
+            show(first, animated: true)
         }
         .onChange(of: services.router.page) { _, page in
             if page != .weather { show(items.first?.id, animated: false) }
@@ -423,8 +428,9 @@ private struct HourStrip: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(isNow
-                ? "Maintenant, \(format.temperature(temperature)), \(WeatherCode.label(code).lowercased())"
-                : WeatherSpeech.hour(hour, format: format))
+                ? WeatherSpeech.currentHour(temperatureC: temperature, code: code,
+                                            probability: hour.precipitationProbability, format: format)
+                : WeatherSpeech.hour(hour, now: now, format: format))
         case .sunrise(let date), .sunset(let date):
             let isSunrise = if case .sunrise = item { true } else { false }
             HourColumn(label: format.clock(date), isEmphasized: false) {
@@ -457,16 +463,6 @@ private struct HourStrip: View {
             withAnimation(.smooth(duration: PageMotion.duration)) { leading = id }
         } else {
             leading = id
-        }
-    }
-
-    private func watchReturn(to first: HourStripItem.ID?) async {
-        while !Task.isCancelled {
-            guard (try? await Task.sleep(for: Self.returnPoll)) != nil else { return }
-            if HourStripRules.returnsToNow(lastMove: lastMove, now: services.environment.clock.now) {
-                show(first, animated: true)
-                return
-            }
         }
     }
 }
@@ -508,19 +504,20 @@ private struct WindTile: View {
     let current: CurrentWeather
 
     var body: some View {
-        let gusts = WindRules.shownGusts(speed: current.windKmh, gusts: current.gustsKmh)
-        let point = current.windDirection.flatMap(CompassPoint.from(degrees:))
+        let point = WindRules.origin(speed: current.windKmh, direction: current.windDirection)
         Card(padding: theme.space.cardPaddingCompact) {
             VStack(alignment: .leading, spacing: 8) {
                 TileHeader(systemImage: "wind", title: point.map { "Vent \($0.origin)" } ?? "Vent")
-                WindDial(speed: current.windKmh, direction: current.windKmh >= 1 ? current.windDirection : nil)
+                WindDial(speed: current.windKmh, direction: point == nil ? nil : current.windDirection)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Text(gusts.map { "Rafales \(Int(jsRound($0))) km/h" } ?? "Sans rafales")
-                    .font(TotemFont.body.monospacedDigit())
-                    .foregroundStyle(theme.colors.textMuted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity)
+                if let gusts = WindRules.gustText(speed: current.windKmh, gusts: current.gustsKmh) {
+                    Text(gusts)
+                        .font(TotemFont.body.monospacedDigit())
+                        .foregroundStyle(theme.colors.textMuted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                }
             }
         }
         .accessibilityElement(children: .ignore)

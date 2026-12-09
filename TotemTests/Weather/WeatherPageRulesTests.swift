@@ -44,12 +44,6 @@ struct HourStripRulesTests {
         #expect(HourStripRules.items(hours: [], days: [], now: now).isEmpty)
     }
 
-    @Test func theStripReturnsToNowAfterAMinuteWithoutMovement() {
-        let moved = iso("2026-12-07T16:20:00+01:00")
-        #expect(!HourStripRules.returnsToNow(lastMove: moved, now: moved.addingTimeInterval(59)))
-        #expect(HourStripRules.returnsToNow(lastMove: moved, now: moved.addingTimeInterval(60)))
-    }
-
     @Test func voiceOverTurnsEightColumnsAtATimeAndStaysFull() {
         #expect(HourStripRules.leadingIndex(from: 0, pages: 1, count: 26) == 8)
         #expect(HourStripRules.leadingIndex(from: 16, pages: 1, count: 26) == 18)
@@ -70,25 +64,52 @@ struct RainGlanceTests {
     @Test func rainInTheHourComesFirst() {
         let nowcast = RainNowcast(slots: [RainSlot(start: iso("2026-12-07T14:30:00+01:00"), precipitationMm: 0.4)],
                                   fetchedAt: now)
-        let glance = RainGlance.evaluate(nowcast: nowcast, hours: [hour("2026-12-07T15:00:00+01:00", 90)], now: now)
+        let glance = RainGlance.evaluate(nowcast: nowcast, hours: [hour("2026-12-07T15:00:00+01:00", 90)], now: now,
+                                         threshold: 50)
         #expect(glance == .soon(.startsAt(iso("2026-12-07T14:30:00+01:00"))))
-        #expect(glance.spoken(format: format, hours: 24) == "Pluie à 14 h 30")
+        #expect(glance.spoken(now: now, format: format, hours: 24) == "Pluie à 14 h 30")
     }
 
-    @Test func otherwiseTheNextLikelyHour() {
+    @Test func aFreshDryNowcastCoversTheCurrentHour() {
+        let nowcast = RainNowcast(slots: [RainSlot(start: iso("2026-12-07T14:00:00+01:00"), precipitationMm: 0),
+                                          RainSlot(start: iso("2026-12-07T14:15:00+01:00"), precipitationMm: 0)],
+                                  fetchedAt: now.addingTimeInterval(-10 * 60))
         let hours = [hour("2026-12-07T14:00:00+01:00", 80), hour("2026-12-07T15:00:00+01:00", 49),
                      hour("2026-12-07T18:00:00+01:00", 60), hour("2026-12-07T19:00:00+01:00", 90)]
-        let glance = RainGlance.evaluate(nowcast: nil, hours: hours, now: now)
-        // L'heure en cours relève de la pluie dans l'heure ; 49 % n'est pas une annonce.
+        let glance = RainGlance.evaluate(nowcast: nowcast, hours: hours, now: now, threshold: 50)
+        // Les quarts d'heure frais disent l'heure en cours sèche ; 49 % n'atteint pas le seuil.
         #expect(glance == .later(start: iso("2026-12-07T18:00:00+01:00"), probability: 60))
-        #expect(glance.spoken(format: format, hours: 24) == "Pluie probable vers 18 h, 60\u{00A0}%")
+        #expect(!glance.isNow(now))
+        #expect(glance.spoken(now: now, format: format, hours: 24) == "Pluie probable vers 18 h, 60\u{00A0}%")
+    }
+
+    @Test(arguments: [nil, 31.0 * 60])
+    func withoutUsableNowcastTheCurrentHourCounts(age: TimeInterval?) {
+        let nowcast = age.map {
+            RainNowcast(slots: [RainSlot(start: iso("2026-12-07T13:30:00+01:00"), precipitationMm: 0)],
+                        fetchedAt: now.addingTimeInterval(-$0))
+        }
+        let hours = [hour("2026-12-07T13:00:00+01:00", 95), hour("2026-12-07T14:00:00+01:00", 80),
+                     hour("2026-12-07T18:00:00+01:00", 60)]
+        let glance = RainGlance.evaluate(nowcast: nowcast, hours: hours, now: now, threshold: 50)
+        #expect(glance == .later(start: iso("2026-12-07T14:00:00+01:00"), probability: 80))
+        #expect(glance.isNow(now))
+        #expect(glance.spoken(now: now, format: format, hours: 24) == "Pluie probable maintenant, 80\u{00A0}%")
+    }
+
+    @Test func theUmbrellaSettingSetsTheThreshold() {
+        let hours = [hour("2026-12-07T15:00:00+01:00", 35), hour("2026-12-07T18:00:00+01:00", 60)]
+        #expect(RainGlance.evaluate(nowcast: nil, hours: hours, now: now, threshold: 30)
+            == .later(start: iso("2026-12-07T15:00:00+01:00"), probability: 35))
+        #expect(RainGlance.evaluate(nowcast: nil, hours: hours, now: now, threshold: 70) == .dry)
     }
 
     @Test func otherwiseNothing() {
         let glance = RainGlance.evaluate(nowcast: nil, hours: [hour("2026-12-07T15:00:00+01:00", nil),
-                                                              hour("2026-12-07T16:00:00+01:00", 30)], now: now)
+                                                              hour("2026-12-07T16:00:00+01:00", 30)], now: now,
+                                         threshold: 50)
         #expect(glance == .dry)
-        #expect(glance.spoken(format: format, hours: 24) == "Pas de pluie prévue d'ici 24 heures")
+        #expect(glance.spoken(now: now, format: format, hours: 24) == "Pas de pluie prévue d'ici 24 heures")
     }
 }
 
@@ -140,6 +161,12 @@ struct WindRulesTests {
         #expect(WindRules.shownGusts(speed: 12, gusts: 31) == 31)
         #expect(WindRules.shownGusts(speed: 12, gusts: 16) == nil)
         #expect(WindRules.shownGusts(speed: 12, gusts: nil) == nil)
+        #expect(WindRules.gustText(speed: 12, gusts: 31.2) == "Rafales 31 km/h")
+        #expect(WindRules.gustText(speed: 12, gusts: 16) == "Sans rafales")
+        #expect(WindRules.gustText(speed: 12, gusts: nil) == nil)
+        #expect(WindRules.origin(speed: 12, direction: 290) == .west)
+        #expect(WindRules.origin(speed: 0.4, direction: 290) == nil)
+        #expect(WindRules.origin(speed: 12, direction: nil) == nil)
     }
 
     @Test func windIsSpokenInFull() {
@@ -197,6 +224,18 @@ struct UVRulesTests {
         #expect(ongoing.map { UVRules.text($0, now: noon, format: format) } == "Protection jusqu'à 17 h")
         #expect(UVRules.spoken(index: 5.2, note: ongoing, now: noon, format: format)
                 == "Indice UV 5, modéré, protection jusqu'à 17 h")
+    }
+
+    @Test func theWindowUsesTheRoundedIndexShown() {
+        // 2,6 s'affiche 3 : la protection commence là ; 2,4 s'affiche 2 et reste dehors.
+        let hours = summerHours.map { hour in
+            var hour = hour
+            if hour.uvIndex == 2.4, format.time.wallClock(of: hour.time).hour == 10 { hour.uvIndex = 2.6 }
+            return hour
+        }
+        let morning = iso("2026-07-07T09:10:00+02:00")
+        let note = UVRules.note(hours: hours, days: days(), now: morning, time: time)
+        #expect(note == .protection(start: iso("2026-07-07T10:00:00+02:00"), end: iso("2026-07-07T17:00:00+02:00")))
     }
 
     @Test func afterTheStrongHoursItIsTodaysMaximum() {

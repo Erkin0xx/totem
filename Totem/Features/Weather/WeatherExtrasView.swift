@@ -83,8 +83,10 @@ struct WeatherExtrasView: View {
             HStack(spacing: 4) {
                 Link(RainViewer.attribution, destination: RainViewer.attributionURL)
                     .foregroundStyle(theme.colors.textMuted)
-                Text("· Weather data by Open-Meteo.com")
+                Text("·")
                     .foregroundStyle(theme.colors.textTertiary)
+                Link(OpenMeteo.attribution, destination: OpenMeteo.attributionURL)
+                    .foregroundStyle(theme.colors.textMuted)
             }
             .font(TotemFont.caption)
             .frame(maxWidth: .infinity, alignment: .center)
