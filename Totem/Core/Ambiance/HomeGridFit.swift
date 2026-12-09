@@ -23,7 +23,7 @@ enum HomeAgendaFormat: String, CaseIterable, Codable, Sendable, Identifiable {
 /// - Rangée 2, format Journée : trois colonnes égales, la première pour les messages et l'agenda du jour (colonne
 ///   principale), les deux autres pour les cartes qui coulent.
 /// - Rangée 2, format Semaine : la bande des jours (cinq visibles, qui défilent), puis la musique à droite, alignée
-///   sur la dernière colonne de la rangée 1. Les messages passent alors dans les colonnes de la rangée 1, avant les
+///   sur la dernière colonne occupée de la rangée 1. Les messages passent alors dans les colonnes de la rangée 1, avant les
 ///   autres cartes. Si la musique ne tient pas à la hauteur de la rangée, elle est repliée et la bande prend toute
 ///   la largeur.
 ///
@@ -340,13 +340,18 @@ enum HomeGridFit {
         let firstWidths = widths(total: width, fractions: firstRowFractions,
                                  used: [wide != nil, !flow.columns[0].isEmpty, !flow.columns[1].isEmpty],
                                  spacing: spacing)
+        // La musique prend la largeur de la dernière colonne occupée de la rangée 1 et s'aligne sur elle (la nuit, la
+        // rangée 1 n'a que les lampes et une colonne, en parts 1,35 et 1). Sans deux colonnes occupées, rien à quoi
+        // s'aligner : la largeur nominale d'une colonne.
+        let musicWidth = firstWidths.filter { $0 > 0 }.count >= 2
+            ? (firstWidths[2] > 0 ? firstWidths[2] : firstWidths[1]) : measured[4]
         let secondWidths: [CGFloat] = switch format {
         case .day:
             widths(total: width, fractions: secondRowFractions,
                    used: [!main.columns[0].isEmpty, !flow.columns[2].isEmpty, !flow.columns[3].isEmpty],
                    spacing: spacing)
         case .week:
-            showsMusic ? [measured[3], measured[4], 0] : [week == nil ? 0 : width, 0, 0]
+            showsMusic ? [width - musicWidth - spacing, musicWidth, 0] : [week == nil ? 0 : width, 0, 0]
         }
 
         var frames: [Int: CGRect] = [:]

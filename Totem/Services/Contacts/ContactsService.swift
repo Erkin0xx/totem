@@ -4,6 +4,8 @@ import Foundation
 protocol ContactsService: TotemService {
     /// Prochains anniversaires, du plus proche au plus lointain.
     var upcomingBirthdays: [Birthday] { get }
+    /// Tous les anniversaires des `days` prochains jours, aujourd'hui compris, sans limite de nombre.
+    func birthdays(withinDays days: Int) -> [Birthday]
 
     func requestAccess() async
     func refresh() async
@@ -27,6 +29,10 @@ final class DemoContactsService: ContactsService {
 
     var upcomingBirthdays: [Birthday] {
         BirthdayRules.upcoming(contacts, now: clock.now, time: time)
+    }
+
+    func birthdays(withinDays days: Int) -> [Birthday] {
+        BirthdayRules.upcoming(contacts, now: clock.now, time: time, withinDays: days)
     }
 
     func requestAccess() async {}

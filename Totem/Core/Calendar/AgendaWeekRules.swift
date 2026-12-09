@@ -103,11 +103,14 @@ enum AgendaWeekRules {
     }
 
     /// Vrai si la bande, dont le premier jour visible est `leading`, doit revenir sur aujourd'hui : après
-    /// `returnToTodayDelay` sans toucher, ou tout de suite si `leading` est passé (changement de jour).
-    static func returnsToToday(leading: Date?, today: Date, lastActivity: Date, now: Date) -> Bool {
+    /// `returnToTodayDelay` sans activité, ou tout de suite si `leading` est passé (changement de jour).
+    /// L'activité est la plus récente de `lastActivity` (touchers de la fenêtre) et de `lastBandMove` (dernier
+    /// déplacement de la bande) : les actions VoiceOver et le défilement à trois doigts ne passent pas par un toucher.
+    static func returnsToToday(leading: Date?, today: Date, lastActivity: Date, lastBandMove: Date = .distantPast,
+                               now: Date) -> Bool {
         guard let leading, leading != today else { return false }
         if leading < today { return true }
-        return now.timeIntervalSince(lastActivity) >= returnToTodayDelay
+        return now.timeIntervalSince(max(lastActivity, lastBandMove)) >= returnToTodayDelay
     }
 
     /// Premier jour visible après avoir avancé (ou reculé, `pages` négatif) d'autant de pages de cinq jours, borné à

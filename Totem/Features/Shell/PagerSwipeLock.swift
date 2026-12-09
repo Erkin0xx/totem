@@ -6,9 +6,11 @@ import UIKit
 /// `UIScrollView` imbriquées dans le même sens) et l'accueil change de page, vérifié au simulateur.
 ///
 /// À poser dans le contenu du défilement à protéger. Un glissement de suivi, posé sur ce défilement, reconnu en même
-/// temps que tous les autres gestes et sans annuler les touchers (les jours restent des boutons) ; le glissement des
-/// pages attend qu'il échoue, ce qui n'arrive pas tant que le doigt bouge sur la bande. Ailleurs, il ne reçoit aucun
-/// toucher et les pages défilent comme avant.
+/// temps que tous les autres gestes et sans annuler les touchers (les jours restent des boutons) ; par son délégué
+/// (`shouldBeRequiredToFailBy`), le glissement des pages attend qu'il échoue, ce qui n'arrive pas tant que le doigt
+/// bouge sur la bande. Ailleurs, il ne reçoit aucun toucher et les pages défilent comme avant. Le délégué plutôt que
+/// `require(toFail:)` : ce dernier s'ajouterait au glissement des pages à chaque reconstruction de la bande, sans
+/// API pour le retirer.
 struct PagerSwipeLock: UIViewRepresentable {
     func makeUIView(context: Context) -> LockView {
         LockView()
@@ -23,6 +25,7 @@ struct PagerSwipeLock: UIViewRepresentable {
     final class LockView: UIView, UIGestureRecognizerDelegate {
         private let tracker = UIPanGestureRecognizer()
         private weak var host: UIScrollView?
+        private weak var pager: UIScrollView?
         private var hasLoggedMiss = false
 
         override init(frame: CGRect) {
@@ -67,18 +70,25 @@ struct PagerSwipeLock: UIViewRepresentable {
                 return
             }
             inner.addGestureRecognizer(tracker)
-            pager.panGestureRecognizer.require(toFail: tracker)
             host = inner
+            self.pager = pager
         }
 
         func uninstall() {
             host?.removeGestureRecognizer(tracker)
             host = nil
+            pager = nil
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
             true
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            guard let pager else { return false }
+            return other === pager.panGestureRecognizer
         }
     }
 }

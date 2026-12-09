@@ -495,31 +495,59 @@ struct HomeGridFitTests {
     ]
 
     @Test func theMusicSitsRightOfTheWeekAlignedOnTheLastColumnOfTheFirstRow() throws {
-        let result = layout(eveningWithMusic, ideal: eveningIdeal)
+        // Anniversaires plus hauts (200) : ils ne tiennent plus sous les messages et ouvrent la dernière colonne.
+        let result = layout(eveningWithMusic) { item, width in
+            item == 5 ? 200 : eveningIdeal(item, width)
+        }
         #expect(result.format == .week)
         let first = HomeGridFit.widths(total: Self.size.width, fractions: HomeGridFit.firstRowFractions,
                                        used: [true, true, true], spacing: 16)
-        // Rangée 1 : lampes (232) ; messages et anniversaires (91 + 16 + 110 = 217). La musique n'y est plus.
+        // Rangée 1 : lampes (232), messages (91), anniversaires (200). La musique n'y est plus.
         #expect(result.firstRowHeight == 232)
         let top: CGFloat = 232 + 16
         let height = Self.rows - top
-        // Bord gauche de la musique sur celui de la dernière colonne de la rangée 1, à sa largeur.
+        // Bords de la musique sur ceux de la dernière colonne de la rangée 1.
         let music = try #require(result.frames[4])
-        #expect(music == CGRect(x: Self.size.width - first[2], y: top, width: first[2], height: height))
+        let birthdays = try #require(result.frames[5])
+        #expect(birthdays.minX == Self.size.width - first[2])
+        #expect(music == CGRect(x: birthdays.minX, y: top, width: birthdays.width, height: height))
         #expect(result.frames[2] == CGRect(x: 0, y: top, width: Self.size.width - first[2] - 16, height: height))
         #expect(result.folded.isEmpty)
         #expect(result.unused == [3])
     }
 
-    @Test func theMusicIsMeasuredAtTheWidthOfItsColumn() {
+    @Test func withTwoColumnsInTheFirstRowTheMusicTakesTheWidthOfTheSecond() throws {
+        // Messages et anniversaires empilés (91 + 16 + 110) : la dernière colonne reste vide et cède sa largeur.
+        let result = layout(eveningWithMusic, ideal: eveningIdeal)
+        let messages = try #require(result.frames[1])
+        let music = try #require(result.frames[4])
+        #expect(result.frames[5]?.minX == messages.minX)
+        #expect(abs(music.minX - messages.minX) < 0.001 && abs(music.width - messages.width) < 0.001)
+    }
+
+    @Test func atNightTheMusicAlignsOnTheOnlyColumnOfTheFirstRow() throws {
+        // La nuit : lampes et messages seuls dans la rangée 1 (parts 1,35 et 1), musique émise pour la bande.
+        var items = [Item(role: .wide), Item(role: .main), Item(role: .week), Item(role: .main, isFlexible: true),
+                     Item(role: .music)]
+        items[4].showsInDayFormat = false
+        let result = layout(items, ideal: eveningIdeal)
+        #expect(result.format == .week)
+        let messages = try #require(result.frames[1])
+        let music = try #require(result.frames[4])
+        // Au millième près : les deux bords viennent de sommes de flottants différentes.
+        #expect(abs(music.minX - messages.minX) < 0.001)
+        #expect(abs(music.width - messages.width) < 0.001)
+        #expect(music.maxX == Self.size.width)
+        #expect(result.frames[2]?.width == Self.size.width - music.width - 16)
+    }
+
+    @Test func theMusicIsMeasuredAtTheWidthItIsGiven() {
         var widths: [CGFloat] = []
-        _ = layout(eveningWithMusic) { item, width in
+        let result = layout(eveningWithMusic) { item, width in
             if item == 4 { widths.append(width) }
             return eveningIdeal(item, width)
         }
-        let first = HomeGridFit.widths(total: Self.size.width, fractions: HomeGridFit.firstRowFractions,
-                                       used: [true, true, true], spacing: 16)
-        #expect(!widths.isEmpty && widths.allSatisfy { $0 == first[2] })
+        #expect(widths.last == result.frames[4]?.width)
     }
 
     @Test func aMusicCardTallerThanTheWeekIsFoldedAndTheWeekTakesTheWholeRow() {

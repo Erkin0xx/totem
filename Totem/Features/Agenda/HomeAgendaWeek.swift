@@ -20,6 +20,9 @@ struct HomeAgendaWeek: View {
     @State private var revision = 0
     /// Premier jour visible, lié au défilement ; nil tant que la bande n'a pas bougé (aujourd'hui).
     @State private var leading: Date?
+    /// Dernier déplacement de la bande, quelle qu'en soit la cause (doigt, action VoiceOver, défilement à trois
+    /// doigts) : ces deux derniers ne passent pas par un toucher et ne comptent pas dans l'activité du routeur.
+    @State private var lastBandMove = Date.distantPast
     @State private var motion = PagerMotion()
 
     /// Entre deux colonnes. 6 pt, et 6 pt de marge dans la colonne : à cinq colonnes à côté de la musique, le texte
@@ -35,7 +38,8 @@ struct HomeAgendaWeek: View {
             let today = time.startOfDay(timeline.date)
             let days = AgendaWeekRules.days(
                 now: timeline.date, events: data.events, statuses: data.statuses, holidays: data.holidays,
-                birthdays: services.contacts.upcomingBirthdays, bins: services.settings.value.bins,
+                birthdays: services.contacts.birthdays(withinDays: AgendaWeekRules.dayCount),
+                bins: services.settings.value.bins,
                 forecasts: services.weather.snapshot?.daily ?? [], time: time
             )
             let padding = theme.space.cardPaddingCompact
@@ -63,6 +67,7 @@ struct HomeAgendaWeek: View {
                 data = await WeekData.load(from: services, now: timeline.date)
             }
             .onChange(of: today) { _, today in show(today, animated: false) }
+            .onChange(of: leading) { lastBandMove = services.environment.clock.now }
             .task(id: ReturnWatch(today: today, isAway: leading.map { $0 != today } ?? false)) {
                 guard let leading, leading != today else { return }
                 await watchReturn(today: today)
@@ -130,14 +135,14 @@ struct HomeAgendaWeek: View {
         }
     }
 
-    /// Tant que la bande a quitté aujourd'hui, regarde toutes les cinq secondes s'il est temps d'y revenir. La
-    /// dernière activité est celle que suit le retour à l'accueil (tout toucher dans la fenêtre).
+    /// Tant que la bande a quitté aujourd'hui, regarde toutes les cinq secondes s'il est temps d'y revenir : une
+    /// minute après le dernier toucher dans la fenêtre ou le dernier déplacement de la bande.
     private func watchReturn(today: Date) async {
         let clock = services.environment.clock
         let router = services.router
         while !Task.isCancelled {
             if AgendaWeekRules.returnsToToday(leading: leading, today: today, lastActivity: router.lastActivity,
-                                              now: clock.now) {
+                                              lastBandMove: lastBandMove, now: clock.now) {
                 show(today, animated: true)
                 return
             }
@@ -316,24 +321,40 @@ private struct DayColumn: View {
 
     /// Un cadeau par anniversaire, une poubelle les jours de ramassage : discrets et neutres, en bas de la colonne
     /// (le vert du bac ne doit pas se confondre avec le vert des états).
+    @ViewBuilder
     private var dots: some View {
-        HStack(alignment: .center, spacing: 6) {
-            ForEach(day.birthdays) { _ in
-                Image(systemName: "gift.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(theme.colors.textMuted)
+        if showsDemoBadge {
+            // Badge à côté des pictos s'ils tiennent ensemble, sinon au-dessus (colonne étroite, la nuit).
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 6) {
+                    pictos
+                    Spacer(minLength: 6)
+                    DemoBadge()
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    DemoBadge()
+                    HStack(spacing: 6) { pictos }
+                        .frame(height: 14, alignment: .leading)
+                }
             }
-            if !day.bins.isEmpty {
-                Image(systemName: "trash.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(theme.colors.textMuted)
-            }
-            if showsDemoBadge {
-                Spacer(minLength: 0)
-                DemoBadge()
-            }
+        } else {
+            HStack(spacing: 6) { pictos }
+                .frame(height: 14, alignment: .leading)
         }
-        .frame(height: showsDemoBadge ? 22 : 14, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var pictos: some View {
+        ForEach(day.birthdays) { _ in
+            Image(systemName: "gift.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(theme.colors.textMuted)
+        }
+        if !day.bins.isEmpty {
+            Image(systemName: "trash.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(theme.colors.textMuted)
+        }
     }
 
     private func spoken(format: FrenchFormat) -> String {
@@ -421,10 +442,14 @@ private struct WeekEventLine: View {
                         .foregroundStyle(theme.colors.textMuted)
                         .lineLimit(1)
                 }
+                // Rétréci plutôt que coupé au milieu d'un mot quand la colonne est étroite (la nuit, la bande cède
+                // de la largeur à la musique alignée sur la rangée 1).
                 Text(event.title)
                     .font(TotemFont.body)
                     .foregroundStyle(theme.colors.text)
                     .lineLimit(titleLines)
+                    .minimumScaleFactor(0.85)
+                    .allowsTightening(true)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

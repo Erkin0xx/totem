@@ -58,6 +58,15 @@ struct AgendaWeekRulesTests {
                                                 now: touched.addingTimeInterval(59)))
         #expect(AgendaWeekRules.returnsToToday(leading: later, today: today, lastActivity: touched,
                                                now: touched.addingTimeInterval(60)))
+        // VoiceOver : la bande a bougé par une action, sans toucher ; la minute part de ce déplacement.
+        let moved = touched.addingTimeInterval(600)
+        #expect(!AgendaWeekRules.returnsToToday(leading: later, today: today, lastActivity: touched,
+                                                lastBandMove: moved, now: moved.addingTimeInterval(59)))
+        #expect(AgendaWeekRules.returnsToToday(leading: later, today: today, lastActivity: touched,
+                                               lastBandMove: moved, now: moved.addingTimeInterval(60)))
+        // Un toucher plus récent que le déplacement compte aussi.
+        #expect(!AgendaWeekRules.returnsToToday(leading: later, today: today, lastActivity: moved.addingTimeInterval(30),
+                                                lastBandMove: moved, now: moved.addingTimeInterval(60)))
         // Changement de jour : la tête de la bande est passée, retour tout de suite.
         let tomorrow = parisDay("2026-12-10")
         #expect(AgendaWeekRules.returnsToToday(leading: today, today: tomorrow, lastActivity: touched,

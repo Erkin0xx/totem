@@ -42,7 +42,9 @@ struct HomeMusicCard: View {
     @ViewBuilder
     private func header(item: NowPlaying?, music: any MusicService, size: CGSize) -> some View {
         let title = item?.title ?? "Rien en lecture"
-        let subtitle = item?.artist ?? message.text ?? music.health.message ?? idleSubtitle(music: music)
+        // Pendant une lecture, l'artiste ou l'album ; le texte de repli ne sert qu'au repos.
+        let subtitle = item.map { $0.artist ?? $0.album ?? "" }
+            ?? message.text ?? music.health.message ?? idleSubtitle(music: music)
         // Au repos, le visuel de repli prend les couleurs de la playlist proposée, comme son affiche de la page Musique.
         let idleName = item == nil ? idlePlaylistName(music: music) : nil
         let seed = item?.title ?? idleName ?? ""

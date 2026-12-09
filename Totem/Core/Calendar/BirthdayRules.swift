@@ -39,6 +39,13 @@ enum BirthdayRules {
         }.prefix(limit))
     }
 
+    /// Tous les anniversaires des `days` jours qui commencent aujourd'hui, sans limite de nombre : la bande des jours
+    /// de l'accueil en montre un picto par anniversaire, deuxième semaine comprise.
+    static func upcoming(_ contacts: [ContactBirthday], now: Date, time: TimeContext, withinDays days: Int) -> [Birthday] {
+        let end = time.startOfDay(now, offsetDays: days)
+        return upcoming(contacts, now: now, time: time, limit: .max).filter { $0.date < end }
+    }
+
     private static func date(year: Int, month: Int, day: Int, time: TimeContext) -> Date? {
         guard (1...12).contains(month), (1...31).contains(day) else { return nil }
         var effectiveDay = day

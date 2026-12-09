@@ -2,9 +2,10 @@ import SwiftUI
 
 /// Accueil : la mise en page appartient au socle, chaque carte à son domaine. L'ordre et la visibilité
 /// des cartes suivent le moment (`HomeLayoutRules`) ; leur place suit le gabarit (`HomeGridFit`, décision 029) :
-/// lampes dans l'emplacement large de la rangée 1, agenda en semaine dans la rangée 2 avec la musique à sa droite (ou
-/// en journée dans sa colonne principale, avec les messages), les autres cartes coulent dans les colonnes libres. Tout tient sur un
-/// écran, sans défilement ; ce qui ne tient pas est replié derrière la pastille « N de plus » de l'en-tête.
+/// lampes dans l'emplacement large de la rangée 1, agenda en semaine dans la rangée 2 avec la musique à sa droite
+/// (ou en journée dans sa colonne principale, avec les messages), les autres cartes coulent dans les colonnes
+/// libres. Tout tient sur un écran, sans défilement ; ce qui ne tient pas est replié derrière la pastille
+/// « N de plus » de l'en-tête.
 /// Pas de fondu entre deux moments : rien ne bouge dans le verre sur l'A10.
 struct HomePage: View {
     @Environment(AppServices.self) private var services
