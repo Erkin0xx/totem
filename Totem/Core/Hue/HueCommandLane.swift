@@ -11,6 +11,21 @@ enum HueCadence {
     static let light: TimeInterval = 0.1
     static let group: TimeInterval = 0.15
     static let sameGroup: TimeInterval = 1
+    /// Attente au plus de la réponse d'une commande partie sur les mêmes lampes avant d'envoyer la suivante : deux
+    /// requêtes en vol en même temps peuvent être traitées par le pont dans le désordre.
+    static let answer: TimeInterval = 1
+}
+
+extension LightPatch {
+    /// Vrai si ce patch, appliqué après `other`, en efface tout l'effet : une extinction efface tout, sinon chaque
+    /// champ de `other` doit être repris (couleur et température comptent pour un seul champ).
+    func covers(_ other: LightPatch) -> Bool {
+        if on == false { return true }
+        if other.on != nil, on == nil { return false }
+        if other.brightness != nil, brightness == nil { return false }
+        if other.colorHex != nil || other.mirek != nil, colorHex == nil, mirek == nil { return false }
+        return true
+    }
 }
 
 /// Fin d'une commande retirée de la file avant son départ parce qu'une commande plus récente la remplace
@@ -19,22 +34,47 @@ struct HueCommandSuperseded: Error, Equatable {}
 
 /// File de commandes vers le pont, à cadence limitée.
 ///
-/// La file espace les **départs** (`attente = dernier départ + intervalle - maintenant`) : une commande
-/// lente ne bloque pas la suivante et un échec n'arrête pas la file. Deux commandes de même clé sont en
-/// plus espacées de `sameKeyInterval` ; part d'abord la commande prête au plus tôt, la plus ancienne à
-/// égalité, pour qu'un groupe qui attend sa seconde ne retienne pas les autres.
+/// Deux voies partagent la file, chacune avec sa cadence (`Pace`) : les lampes et les groupes (pièces, scènes).
+/// La file espace les **départs** de chaque voie (`attente = dernier départ + intervalle - maintenant`) : une
+/// commande lente ne bloque pas la suivante et un échec n'arrête pas la file. Deux commandes de même
+/// `spacingKey` sont en plus espacées de `sameKeyInterval` ; part d'abord la commande prête au plus tôt, la plus
+/// ancienne à égalité, pour qu'un groupe qui attend sa seconde ne retienne pas les autres.
+///
+/// **Le dernier geste gagne** : une commande ne part jamais avant une commande plus ancienne qui touche une de
+/// ses lampes (`scope`), et attend la réponse de celle-ci, au plus `HueCadence.answer`.
+///
 /// Une commande munie d'une clé qui attend encore son tour absorbe les suivantes de même clé
 /// (curseur qu'on fait glisser) : une seule requête part, avec l'état le plus récent.
 @MainActor
 final class HueCommandLane {
+    enum Channel: Hashable {
+        case light
+        case group
+    }
+
+    struct Pace {
+        var interval: TimeInterval
+        var sameKeyInterval: TimeInterval = 0
+    }
+
+    /// Ce qu'une commande touche. `key` : fusion ou remplacement ; `spacingKey` : seconde d'écart d'un même
+    /// groupe ; `scope` : ids des lampes concernées, pour l'ordre.
+    struct Slot {
+        var key: String?
+        var channel: Channel = .group
+        var spacingKey: String?
+        var scope: Set<String> = []
+    }
+
     private final class Entry {
-        let key: String?
+        var slot: Slot
         var operation: @MainActor () async throws -> Void
         let payload: AnyObject?
         var waiters: [CheckedContinuation<Void, any Error>] = []
+        var startedAt: Date?
 
-        init(key: String?, payload: AnyObject?, operation: @escaping @MainActor () async throws -> Void) {
-            self.key = key
+        init(slot: Slot, payload: AnyObject?, operation: @escaping @MainActor () async throws -> Void) {
+            self.slot = slot
             self.payload = payload
             self.operation = operation
         }
@@ -53,65 +93,93 @@ final class HueCommandLane {
         init(_ value: Payload) { self.value = value }
     }
 
-    let minInterval: TimeInterval
-    let sameKeyInterval: TimeInterval
+    private let paces: [Channel: Pace]
+    private let answerWait: TimeInterval
     private let clock: any AppClock
     private var queue: [Entry] = []
-    private var lastStart: Date?
+    private var running: [Entry] = []
+    private var lastStart: [Channel: Date] = [:]
     private var lastStartByKey: [String: Date] = [:]
     private var worker: Task<Void, Never>?
 
     /// Nombre de commandes parties (tests et journal).
     private(set) var startedCount = 0
 
-    init(minInterval: TimeInterval, sameKeyInterval: TimeInterval = 0, clock: any AppClock) {
-        self.minInterval = minInterval
-        self.sameKeyInterval = sameKeyInterval
+    init(paces: [Channel: Pace], answerWait: TimeInterval = HueCadence.answer, clock: any AppClock) {
+        self.paces = paces
+        self.answerWait = answerWait
         self.clock = clock
+    }
+
+    /// File à une seule cadence (les deux voies ont la même).
+    convenience init(minInterval: TimeInterval, sameKeyInterval: TimeInterval = 0, clock: any AppClock) {
+        let pace = Pace(interval: minInterval, sameKeyInterval: sameKeyInterval)
+        self.init(paces: [.light: pace, .group: pace], clock: clock)
     }
 
     var pendingCount: Int { queue.count }
 
     /// Commande simple, sans fusion.
     func run(_ operation: @escaping @MainActor () async throws -> Void) async throws {
-        try await enqueue(Entry(key: nil, payload: nil, operation: operation))
+        try await run(Slot(), operation)
+    }
+
+    func run(_ slot: Slot, _ operation: @escaping @MainActor () async throws -> Void) async throws {
+        try await enqueue(Entry(slot: slot, payload: nil, operation: operation))
     }
 
     /// Commande fusionnable : tant qu'elle attend, une commande de même clé fusionne son patch avec elle.
     func run(key: String, patch: LightPatch, perform: @escaping @MainActor (LightPatch) async throws -> Void) async throws {
-        if let entry = queue.first(where: { $0.key == key }), let box = entry.payload as? PayloadBox<LightPatch> {
+        try await run(Slot(key: key, spacingKey: key), patch: patch, perform: perform)
+    }
+
+    func run(_ slot: Slot, patch: LightPatch, perform: @escaping @MainActor (LightPatch) async throws -> Void) async throws {
+        if let key = slot.key, let entry = pendingEntry(key: key, scope: slot.scope),
+           let box = entry.payload as? PayloadBox<LightPatch> {
             box.value = box.value.merged(with: patch)
+            entry.slot.scope.formUnion(slot.scope)
             try await withCheckedThrowingContinuation { continuation in
                 entry.waiters.append(continuation)
             }
             return
         }
         let box = PayloadBox(patch)
-        try await enqueue(Entry(key: key, payload: box) { try await perform(box.value) })
+        try await enqueue(Entry(slot: slot, payload: box) { try await perform(box.value) })
     }
 
     /// Commande qui remplace celle de même clé encore en attente (scène d'une pièce) : l'ancienne se termine en
     /// `HueCommandSuperseded`, la nouvelle garde sa place dans la file.
     func run(replacingKey key: String, _ operation: @escaping @MainActor () async throws -> Void) async throws {
-        if let entry = queue.first(where: { $0.key == key }), entry.payload == nil {
+        try await run(replacing: Slot(key: key, spacingKey: key), operation)
+    }
+
+    func run(replacing slot: Slot, _ operation: @escaping @MainActor () async throws -> Void) async throws {
+        if let key = slot.key, let entry = pendingEntry(key: key, scope: slot.scope), entry.payload == nil {
             entry.operation = operation
+            entry.slot.scope.formUnion(slot.scope)
             entry.finish(HueCommandSuperseded())
             try await withCheckedThrowingContinuation { continuation in
                 entry.waiters.append(continuation)
             }
             return
         }
-        try await enqueue(Entry(key: key, payload: nil, operation: operation))
+        try await enqueue(Entry(slot: slot, payload: nil, operation: operation))
     }
 
-    /// Retire de la file les commandes en attente de ces clés : une commande plus récente les remplace. Elles se
+    /// Retire de la file les commandes en attente de ces clés que `covered` juge entièrement couvertes par une
+    /// commande plus récente (il reçoit la clé et le patch en attente, `nil` pour une commande sans patch). Elles se
     /// terminent en `HueCommandSuperseded` ; celles déjà parties ne sont pas rattrapées.
-    func drop(keys: Set<String>) {
+    func drop(keys: Set<String>, where covered: (String, LightPatch?) -> Bool = { _, _ in true }) {
         guard !keys.isEmpty else { return }
-        let dropped = queue.filter { $0.key.map(keys.contains) == true }
+        let dropped = queue.filter { entry in
+            guard let key = entry.slot.key, keys.contains(key) else { return false }
+            return covered(key, (entry.payload as? PayloadBox<LightPatch>)?.value)
+        }
         guard !dropped.isEmpty else { return }
-        queue.removeAll { $0.key.map(keys.contains) == true }
+        queue.removeAll { entry in dropped.contains { $0 === entry } }
         for entry in dropped { entry.finish(HueCommandSuperseded()) }
+        // Une commande qui attendait derrière une commande retirée peut partir plus tôt.
+        wake()
     }
 
     /// Abandonne les commandes en attente (arrêt du service).
@@ -123,23 +191,52 @@ final class HueCommandLane {
         for entry in pending { entry.finish(CancellationError()) }
     }
 
+    /// Dernière commande en attente de cette clé, si rien de plus récent qui touche les mêmes lampes n'attend
+    /// derrière elle : fusionner ferait sinon passer le nouveau geste avant un geste intermédiaire.
+    private func pendingEntry(key: String, scope: Set<String>) -> Entry? {
+        guard let index = queue.lastIndex(where: { $0.slot.key == key }) else { return nil }
+        let entry = queue[index]
+        let touched = scope.union(entry.slot.scope)
+        guard !queue[(index + 1)...].contains(where: { !$0.slot.scope.isDisjoint(with: touched) }) else { return nil }
+        return entry
+    }
+
     private func enqueue(_ entry: Entry) async throws {
         try await withCheckedThrowingContinuation { continuation in
             entry.waiters.append(continuation)
             queue.append(entry)
             // La nouvelle venue peut être prête avant celle que le travailleur attend : il réévalue.
-            worker?.cancel()
-            worker = Task { [weak self] in
-                await self?.drain()
-            }
+            wake()
         }
     }
 
-    private func readyTime(_ entry: Entry, now: Date) -> Date {
+    private func wake() {
+        guard !queue.isEmpty else { return }
+        worker?.cancel()
+        worker = Task { [weak self] in
+            await self?.drain()
+        }
+    }
+
+    private func pace(_ channel: Channel) -> Pace {
+        paces[channel] ?? Pace(interval: 0)
+    }
+
+    /// Instant de départ possible, ou `nil` tant qu'une commande plus ancienne sur les mêmes lampes attend.
+    private func readyTime(at index: Int, now: Date) -> Date? {
+        let entry = queue[index]
+        let scope = entry.slot.scope
+        if !scope.isEmpty, queue[..<index].contains(where: { !$0.slot.scope.isDisjoint(with: scope) }) { return nil }
+        let pace = pace(entry.slot.channel)
         var ready = now
-        if let lastStart { ready = max(ready, lastStart.addingTimeInterval(minInterval)) }
-        if let key = entry.key, let previous = lastStartByKey[key] {
-            ready = max(ready, previous.addingTimeInterval(sameKeyInterval))
+        if let last = lastStart[entry.slot.channel] { ready = max(ready, last.addingTimeInterval(pace.interval)) }
+        if let key = entry.slot.spacingKey, let previous = lastStartByKey[key] {
+            ready = max(ready, previous.addingTimeInterval(pace.sameKeyInterval))
+        }
+        if !scope.isEmpty {
+            for flying in running where !flying.slot.scope.isDisjoint(with: scope) {
+                if let started = flying.startedAt { ready = max(ready, started.addingTimeInterval(answerWait)) }
+            }
         }
         return ready
     }
@@ -147,44 +244,49 @@ final class HueCommandLane {
     private func drain() async {
         while !Task.isCancelled, !queue.isEmpty {
             let now = clock.now
-            var index = 0
-            var ready = readyTime(queue[0], now: now)
-            for candidate in queue.indices.dropFirst() {
-                let time = readyTime(queue[candidate], now: now)
-                if time < ready {
-                    index = candidate
-                    ready = time
-                }
+            var best: (index: Int, ready: Date)?
+            for index in queue.indices {
+                guard let ready = readyTime(at: index, now: now) else { continue }
+                if best.map({ ready < $0.ready }) ?? true { best = (index, ready) }
             }
+            // La plus ancienne n'a personne devant elle : `best` existe toujours.
+            guard let best else { break }
             // `sleep(until:)` arrondit à la milliseconde inférieure : sans tolérance, on bouclerait sans dormir.
-            if ready.timeIntervalSince(now) > 0.002 {
+            if best.ready.timeIntervalSince(now) > 0.002 {
                 do {
-                    try await clock.sleep(until: ready)
+                    try await clock.sleep(until: best.ready)
                 } catch {
                     return
                 }
                 continue
             }
-            let entry = queue.remove(at: index)
+            let entry = queue.remove(at: best.index)
             start(entry, at: now)
         }
         if !Task.isCancelled { worker = nil }
     }
 
     private func start(_ entry: Entry, at now: Date) {
-        lastStart = now
-        if let key = entry.key {
-            lastStartByKey = lastStartByKey.filter { now.timeIntervalSince($0.value) < sameKeyInterval }
+        lastStart[entry.slot.channel] = now
+        if let key = entry.slot.spacingKey {
+            let longest = paces.values.map(\.sameKeyInterval).max() ?? 0
+            lastStartByKey = lastStartByKey.filter { now.timeIntervalSince($0.value) < longest }
             lastStartByKey[key] = now
         }
+        entry.startedAt = now
+        if !entry.slot.scope.isEmpty { running.append(entry) }
         startedCount += 1
-        Task {
+        Task { [weak self] in
             do {
                 try await entry.operation()
                 entry.finish(nil)
             } catch {
                 entry.finish(error)
             }
+            guard let self else { return }
+            self.running.removeAll { $0 === entry }
+            // Les commandes qui attendaient sa réponse peuvent partir.
+            self.wake()
         }
     }
 }
