@@ -91,8 +91,8 @@ final class LiveReportsSupabaseService: ReportsSupabaseService, SupabaseSyncing 
     }
 
     var health: ServiceHealth {
-        guard let backend else { return .notConfigured("Renseigner l'URL et la clé publishable dans Réglages > Supabase.") }
-        guard backend.isSignedIn else { return .notConfigured("Se connecter dans Réglages > Supabase.") }
+        guard let backend else { return .notConfigured("Renseigner l'URL et la clé publishable dans Réglages, Avancé, Supabase.") }
+        guard backend.isSignedIn else { return .notConfigured("Se connecter dans Réglages, Avancé, Supabase.") }
         if let lastError { return .degraded(lastError) }
         return .ok
     }

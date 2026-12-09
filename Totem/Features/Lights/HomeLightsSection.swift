@@ -204,11 +204,11 @@ struct HueNotPairedCard: View {
     var body: some View {
         Card {
             HStack(spacing: 12) {
-                Text("Le pont Hue n'est pas encore relié. Rubrique Pont Hue des Réglages.")
+                Text("Le pont Hue n'est pas encore relié : Réglages, Lumières, Pont Hue.")
                     .font(TotemFont.body)
                     .foregroundStyle(theme.colors.textMuted)
                 Spacer(minLength: 8)
-                Button("Ouvrir les Réglages") { services.router.present(.settings) }
+                Button("Ouvrir les Réglages") { services.router.presentSettings(.hueBridge) }
                     .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: 60))
             }
         }

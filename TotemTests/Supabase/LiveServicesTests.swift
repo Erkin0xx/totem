@@ -18,7 +18,7 @@ struct LiveServicesTests {
         let settings = SettingsStore(store: InMemoryLocalStore())
         let services = SupabaseServicesFactory.make(mode: .live, environment: .preview(), settings: settings)
         #expect(services.auth.state == .notConfigured)
-        #expect(services.recipes.health == .notConfigured("Renseigner l'URL et la clé publishable dans Réglages > Supabase."))
+        #expect(services.recipes.health == .notConfigured("Renseigner l'URL et la clé publishable dans Réglages, Avancé, Supabase."))
         #expect(services.recipes.recipes.isEmpty)
         await #expect(throws: SupabaseServiceError.notConfigured) {
             try await services.recipes.addShoppingItem(label: "Pain", quantity: nil)
@@ -34,7 +34,7 @@ struct LiveServicesTests {
         let services = SupabaseServicesFactory.make(mode: .live, environment: .preview(), settings: settings)
         #expect(services.auth.mode == .live)
         #expect(services.auth.state == .signedOut)
-        #expect(services.recipes.health == .notConfigured("Se connecter dans Réglages > Supabase."))
+        #expect(services.recipes.health == .notConfigured("Se connecter dans Réglages, Avancé, Supabase."))
     }
 
     @Test func presenceEmitsOnlyRealChanges() async {

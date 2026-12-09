@@ -28,7 +28,7 @@ final class LiveNtfyNotifier: NotifierService {
     func reloadConfiguration() {
         topic = secrets.string(for: .ntfyTopic)?.nonEmptyTrimmed
         switch topic {
-        case nil: health = .notConfigured("Sujet ntfy à saisir dans les Réglages.")
+        case nil: health = .notConfigured("Sujet ntfy à saisir dans Réglages, iPhone, Notifications.")
         case let topic? where !NtfyTopic.isValid(topic): health = .notConfigured(NtfyError.invalidTopic.localizedDescription)
         default: health = .ok
         }
