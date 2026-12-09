@@ -142,7 +142,8 @@ private struct DockButtonLabel<Label: View>: View {
     }
 }
 
-/// Poignée du dock caché : un trait discret au bas de l'écran ; un toucher montre le dock.
+/// Poignée du dock caché : un trait discret au bas de l'écran ; un toucher, ou un glissement vers le haut
+/// (`DockSwipeGesture`), montre le dock.
 struct DockHandle: View {
     @Environment(\.theme) private var theme
     let reveal: () -> Void
@@ -163,7 +164,9 @@ struct DockHandle: View {
 }
 
 /// Dock et poignée posés en bas, par-dessus les pages. Le dock caché reste dans la hiérarchie, sous le bord de
-/// l'écran : un menu lune ouvert garde son ancrage.
+/// l'écran : un menu lune ouvert garde son ancrage. Pendant un glissement depuis le bas, il suit le doigt sans
+/// animation, puis finit sa course en ressort doux ; avec « Réduire les animations », il ne suit pas et apparaît en
+/// fondu au relâcher.
 struct DockOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let dock: DockController
@@ -173,25 +176,33 @@ struct DockOverlay: View {
 
     var body: some View {
         let isRevealed = dock.isRevealed
+        let progress = reduceMotion ? nil : dock.swipeProgress
+        let isFollowing = progress != nil
         ZStack(alignment: .bottom) {
             if dock.isAllowed {
                 DockHandle { dock.revealFromHandle() }
-                    .animation(.easeOut(duration: 0.2)) { $0.opacity(isRevealed ? 0 : 1) }
+                    .animation(.easeOut(duration: 0.2)) { $0.opacity(isRevealed || isFollowing ? 0 : 1) }
                     .allowsHitTesting(!isRevealed)
                     .accessibilityHidden(isRevealed)
             }
             Dock(current: current, select: select, showWifi: showWifi,
                  onPress: { dock.setTouching($0) }, onMenu: { dock.noteMenuOpened() })
-                .animation(dockAnimation(revealing: isRevealed)) { content in
+                .animation(isFollowing ? nil : dockAnimation(revealing: isRevealed)) { content in
                     content
-                        .offset(y: isRevealed || reduceMotion ? 0 : DockMetrics.hiddenOffset)
-                        .opacity(isRevealed ? 1 : 0)
+                        .offset(y: offset(isRevealed: isRevealed, progress: progress))
+                        .opacity(isRevealed || isFollowing ? 1 : 0)
                 }
                 .padding(.bottom, DockMetrics.bottomGap)
                 .allowsHitTesting(isRevealed)
                 .accessibilityHidden(!isRevealed)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+    }
+
+    private func offset(isRevealed: Bool, progress: CGFloat?) -> CGFloat {
+        if isRevealed || reduceMotion { return 0 }
+        guard let progress else { return DockMetrics.hiddenOffset }
+        return DockMetrics.hiddenOffset * (1 - progress)
     }
 
     private func dockAnimation(revealing: Bool) -> Animation {

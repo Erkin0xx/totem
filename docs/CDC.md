@@ -90,7 +90,7 @@ Chaque bloc donne le comportement attendu et les critères d'acceptation. Les co
 
 ### 5.2 Son
 
-- Volume : `MPVolumeView` intégré dans un composant au style de Totem. Les boutons + et - qui déplacent le curseur passent par le slider interne de `MPVolumeView` ; isoler ce contournement dans un seul fichier commenté.
+- Volume : `MPVolumeView` intégré dans un composant au style de Totem, un curseur à la manière d'Apple sans boutons + et - (décision 003, révision du 9 décembre 2026). Le curseur dessiné passe par le slider interne de `MPVolumeView` ; isoler ce contournement dans un seul fichier commenté.
 - Sortie : `AVRoutePickerView` habillé au style de Totem. L'app ne choisit pas la sortie elle-même (iOS l'interdit).
 - Pastille « Geneva prête » : navigation Bonjour sur `_airplay._tcp` et `_raop._tcp`, recherche du nom du Mac réglé dans les Réglages. Verte si visible, grise sinon.
 - Lecture : `MPMusicPlayerController.systemMusicPlayer` pour lecture, pause, suivante, précédente, titre et artiste en cours, pochette si fournie (souvent absente en streaming : prévoir un visuel de repli).

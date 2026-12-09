@@ -265,7 +265,7 @@ private struct GuestPlayerCard: View {
                         Task { await music.next() }
                     }
                 }
-                VolumeControl(showsValue: false)
+                VolumeControl()
             }
         }
     }
