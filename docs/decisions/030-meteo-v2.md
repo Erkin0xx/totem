@@ -24,7 +24,7 @@ Le 8 décembre, Erki avait écarté le ressenti, le vent, l'humidité et la desc
 
 ### 3. Gabarit fixe, sans défilement vertical
 
-La zone de contenu de l'iPad 6 fait 984 x 644 pt. La bande du bas, de la hauteur de la zone de la poignée du dock (40 pt), ne porte que la mention d'Open-Meteo, alignée à droite, loin de la poignée. Le reste se répartit ainsi :
+La zone de contenu de l'iPad 6 fait 984 x 644 pt. La bande du bas, de la hauteur de la zone de la poignée du dock (40 pt), ne porte que la mention « Données météo : Open-Meteo.com (licence CC BY 4.0) », un lien vers open-meteo.com comme celui de RainViewer sur l'onglet Radar, alignée à droite, loin de la poignée. Le reste se répartit ainsi :
 
 - **colonne de gauche** (596 pt) :
   - en haut (172 pt), le temps qu'il fait, posé sur le fond comme l'en-tête de l'app Météo : ciel, température en 64 pt, le ciel en mots, puis maximum, minimum et ressenti. À sa droite, la carte Pluie (300 pt) ;
@@ -39,7 +39,7 @@ Les cartes gardent leur vrai verre au repos : la page ne défile plus, elle ne p
 La carte est toujours là, pour que la page garde sa forme. Règle `RainGlance`, testée :
 
 1. de la pluie dans l'heure (`RainOutlook`) : l'heure de début en grand, ou « Maintenant », puis les cinq quarts d'heure en barres. C'est l'heure que reprend le parapluie de l'accueil ;
-2. sinon, la première heure à venir dont la probabilité atteint 50 % : « Vers 18 h », puis « Probabilité 60 % ». Sous 50 %, c'est le « peut-être » de la bande des heures (affiché dès 30 %), pas une annonce. L'heure en cours relève de la pluie dans l'heure ;
+2. sinon, la première heure dont la probabilité atteint le seuil du réglage « Parapluie dès » (50 % par défaut, le même que l'annonce de départ) : « Vers 18 h », puis « Probabilité 60 % ». Sous le seuil, c'est le « peut-être » de la bande des heures (affiché dès 30 %), pas une annonce. Des quarts d'heure frais et secs couvrent l'heure en cours, qui est alors écartée ; absents ou de plus de 30 minutes, ils ne disent rien, et l'heure en cours compte : « Maintenant », avec sa probabilité (correction de revue) ;
 3. sinon, « Pas de pluie d'ici 24 heures ».
 
 ### 5. Bande des heures
@@ -47,9 +47,9 @@ La carte est toujours là, pour que la page garde sa forme. Règle `RainGlance`,
 - 24 heures à partir de l'heure en cours, huit colonnes visibles d'environ 70 pt. La première se lit « Maint. » et montre les conditions actuelles.
 - Le lever et le coucher du soleil prennent une colonne à leur place, comme dans l'app Météo (`HourStripRules.items`, testée) : picto, heure, « Lever » ou « Coucher ».
 - Probabilité de pluie sous le ciel à partir de 30 %, la place restant gardée pour aligner les degrés.
-- **Défilement** : aimanté à la colonne, sans indicateur. `PagerSwipeLock`, réutilisé tel quel, garde le geste commencé sur la bande : elle ne change pas de page, même en butée. Pendant le mouvement et 0,15 s après, la carte passe en aplat (`PagerMotion`, `flattensGlass`), comme la bande des jours de l'accueil.
+- **Défilement** : aimanté à la colonne, sans indicateur. `PagerSwipeLock`, réutilisé (seul changement : son échec n'est plus journalisé avant une mise en page dimensionnée), garde le geste commencé sur la bande : elle ne change pas de page, même en butée. Pendant le mouvement et 0,15 s après, la carte passe en aplat (`PagerMotion`, `flattensGlass`), comme la bande des jours de l'accueil.
 - **Retour sur maintenant** une minute après le dernier mouvement (`HourStripRules.returnDelay` : une seule attente sur l'horloge injectée, relancée à chaque nouvelle colonne de tête), et en quittant la page.
-- **VoiceOver** : chaque colonne se lit en entier (« 18 h, 10°, nuageux, pluie 40 % », « Coucher du soleil à 17 h 21 »). Trois actions : « Heures suivantes », « Heures précédentes » (huit colonnes, bornées, `HourStripRules.leadingIndex`, testée) et « Revenir à maintenant ».
+- **VoiceOver** : chaque colonne se lit en entier (« Maintenant, 9°, nuageux, pluie 40 % », « 18 h, 10°, nuageux, pluie 40 % », « Demain 2 h, 7°, couvert », « Coucher du soleil à 17 h 21 »). Trois actions : « Heures suivantes », « Heures précédentes » (huit colonnes, bornées, `HourStripRules.leadingIndex`, testée) et « Revenir à maintenant ».
 - Données : `WeatherWindow.hourCount` passe de 12 à 24. La règle du parapluie du matin (`ArrivalDepartureRules.rainNote`) voit désormais toutes les heures jusqu'à 21 h, même tôt le matin.
 
 ### 6. Dix jours
@@ -61,9 +61,9 @@ La carte est toujours là, pour que la page garde sa forme. Règle `RainGlance`,
 
 ### 7. Tuiles
 
-- **Vent** (`WindRules`, `CompassPoint`, testées) : une rose fixe, avec la vitesse au centre et une flèche qui part d'où vient le vent et pointe où il va. En-tête « Vent d'ouest ». Dessous, les rafales, seulement si elles dépassent le vent moyen d'au moins 5 km/h ; sinon « Sans rafales ». Sous 1 km/h, pas de flèche.
+- **Vent** (`WindRules`, `CompassPoint`, testées) : une rose fixe, avec la vitesse au centre et une flèche qui part d'où vient le vent et pointe où il va. En-tête « Vent d'ouest ». Dessous, les rafales, seulement si elles dépassent le vent moyen d'au moins 5 km/h ; sinon « Sans rafales » ; rien si elles sont inconnues. Sous 1 km/h, ni flèche ni provenance dans l'en-tête.
 - **Indice UV** (`UVLevel`, `UVRules`, testées) : l'indice arrondi et son niveau sur l'échelle de l'OMS (Faible, Modéré, Élevé, Très élevé, Extrême), une jauge neutre de 0 à 11, puis la conduite à tenir :
-  - « Protection de 11 h à 16 h » quand des heures d'aujourd'hui atteignent 3 ;
+  - « Protection de 11 h à 16 h » quand des heures d'aujourd'hui atteignent 3 une fois arrondies, comme l'indice affiché ;
   - « Protection jusqu'à 16 h » quand la fenêtre est en cours ;
   - sinon « Maximum 2 aujourd'hui », puis « Maximum 1 demain » une fois le soleil couché.
 - **Lever ou Coucher** : le prochain des deux en grand (lever le matin, coucher l'après-midi, lever de demain le soir), puis l'arc du soleil de l'accueil (`SunArcView`). L'étincelle d'un beau coucher (`SunsetSparkle`) est gardée.
@@ -96,7 +96,7 @@ L'onglet reste tel quel. La carte n'existe que l'onglet ouvert, page visible, ho
 ## À vérifier sur l'iPad 6
 
 - Fluidité de la bande des heures (Instruments, Core Animation) et retour du verre à l'arrêt.
-- Le geste au doigt réel sur la bande en butée. Le simulateur ne sait pas faire glisser un doigt : seule la pose du verrou y est vérifiée, par un journal temporaire hors dépôt (verrou posé sur la bande de 564 pt, défilement des pages de 8 192 pt). Le message « Verrou du balayage : défilement des pages introuvable » paraît quand même à chaque lancement : c'est le premier essai, avant la mise en page, que le suivant rattrape.
+- Le geste au doigt réel sur l'iPad. Au simulateur, après la fusion du glissement du dock (`DockSwipeGesture`), un test d'interface jetable hors dépôt a vérifié que la bande défile, qu'elle ne change pas de page en butée de fin comme de début, et qu'un balayage hors de la bande change de page. Le verrou ne journalise plus son échec qu'après une mise en page dimensionnée : le premier essai, à l'entrée dans la fenêtre, échoue normalement.
 - VoiceOver : actions « Heures suivantes », « Heures précédentes », « Revenir à maintenant ».
 - Le retour de la bande sur maintenant en quittant la page.
 - Lisibilité à 2 m des en-têtes de carte en 13 pt, qui sont des légendes, pas des valeurs.
