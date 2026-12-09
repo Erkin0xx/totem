@@ -62,8 +62,8 @@ struct GoodNightView: View {
                         }
                         .buttonStyle(PrimaryButtonStyle(minHeight: theme.space.minTouch))
                     }
-                    .padding(.leading, 32)
-                    .padding(.top, 40)
+                    // Aligné sur la pastille de retour à gauche, et sur la première étape du panneau en haut.
+                    .padding(.top, theme.space.cardPadding)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
                     Card {

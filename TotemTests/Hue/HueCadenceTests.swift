@@ -86,6 +86,93 @@ struct HueCommandLaneTests {
         #expect(lane.startedCount == 2)
     }
 
+    /// CDC 5.1 : une commande par seconde et par `grouped_light`, deux groupes différents à 150 ms seulement.
+    @Test func cadenceIsPerGroupWithASmallGlobalGap() {
+        #expect(HueCadence.sameGroup == 1)
+        #expect(HueCadence.group == 0.15)
+        #expect(HueCadence.light == 0.1)
+    }
+
+    @Test func twoRoomsTouchedInARowLeaveWithinHalfASecond() async throws {
+        let lane = HueCommandLane(minInterval: HueCadence.group, sameKeyInterval: HueCadence.sameGroup, clock: clock)
+        var starts: [String: TimeInterval] = [:]
+        var tasks: [Task<Void, any Error>] = []
+        for key in ["grouped_light/salon", "grouped_light/chambre"] {
+            tasks.append(Task {
+                try await lane.run(key: key, patch: LightPatch(on: true)) { _ in starts[key] = clock.now.timeIntervalSince1970 }
+            })
+            await letTasksRun(5)
+        }
+        for _ in 0..<4 {
+            await letTasksRun()
+            clock.advance(by: 0.05)
+        }
+        for task in tasks { try await task.value }
+        #expect(abs(starts["grouped_light/salon"]! - 1.0) < 0.001)
+        #expect(abs(starts["grouped_light/chambre"]! - 1.15) < 0.001)
+    }
+
+    @Test func theSameRoomTwiceWaitsASecondAndMerges() async throws {
+        let lane = HueCommandLane(minInterval: HueCadence.group, sameKeyInterval: HueCadence.sameGroup, clock: clock)
+        var sent: [(LightPatch, TimeInterval)] = []
+        var tasks: [Task<Void, any Error>] = []
+        for on in [true, false, true, false] {
+            tasks.append(Task {
+                try await lane.run(key: "grouped_light/salon", patch: LightPatch(on: on)) {
+                    sent.append(($0, clock.now.timeIntervalSince1970))
+                }
+            })
+            await letTasksRun(5)
+        }
+        for _ in 0..<12 {
+            await letTasksRun()
+            clock.advance(by: 0.1)
+        }
+        for task in tasks { try await task.value }
+        #expect(sent.map(\.0) == [LightPatch(on: true), LightPatch(on: false)])
+        #expect(abs(sent[1].1 - 2.0) < 0.001)
+    }
+
+    @Test func droppedCommandsEndAsSupersededAndNeverLeave() async throws {
+        let lane = HueCommandLane(minInterval: 1, clock: clock)
+        var sent: [String] = []
+        let first = Task { try await lane.run(key: "light/a", patch: LightPatch(on: true)) { _ in sent.append("a") } }
+        await letTasksRun(5)
+        let waiting = Task { try await lane.run(key: "light/b", patch: LightPatch(on: true)) { _ in sent.append("b") } }
+        await letTasksRun(5)
+        let other = Task { try await lane.run(key: "light/c", patch: LightPatch(on: true)) { _ in sent.append("c") } }
+        await letTasksRun(5)
+        lane.drop(keys: ["light/a", "light/b"])
+        await #expect(throws: HueCommandSuperseded.self) { try await waiting.value }
+        for _ in 0..<3 {
+            await letTasksRun()
+            clock.advance(by: 1)
+        }
+        try await first.value
+        try await other.value
+        #expect(sent == ["a", "c"])
+        #expect(lane.pendingCount == 0)
+    }
+
+    @Test func aNewerSceneReplacesTheOneStillWaiting() async throws {
+        let lane = HueCommandLane(minInterval: 1, clock: clock)
+        var sent: [String] = []
+        let busy = Task { try await lane.run { sent.append("groupe") } }
+        await letTasksRun(5)
+        let older = Task { try await lane.run(replacingKey: "scene/salon") { sent.append("Soirée") } }
+        await letTasksRun(5)
+        let newer = Task { try await lane.run(replacingKey: "scene/salon") { sent.append("Lecture") } }
+        await letTasksRun(5)
+        await #expect(throws: HueCommandSuperseded.self) { try await older.value }
+        for _ in 0..<3 {
+            await letTasksRun()
+            clock.advance(by: 1)
+        }
+        try await busy.value
+        try await newer.value
+        #expect(sent == ["groupe", "Lecture"])
+    }
+
     @Test func groupsAreSpacedAndTheSameGroupWaitsASecond() async throws {
         let lane = HueCommandLane(minInterval: 0.3, sameKeyInterval: 1, clock: clock)
         var starts: [(String, TimeInterval)] = []
@@ -345,7 +432,7 @@ struct HueOffPlanTests {
         let plan = HueOffPlan.make(lights: lights, rooms: rooms, chargerId: "prise", homeGroupId: "g-maison")
         #expect(plan.groups.map(\.groupId) == ["g-salon", "g-chambre", "g-cuisine"])
         #expect(plan.lightIds == ["b1", "seule"])
-        #expect(abs(plan.duration - 0.6) < 1e-9)
+        #expect(abs(plan.duration - 0.3) < 1e-9)
     }
 
     @Test func fewLampsGoLampByLamp() {

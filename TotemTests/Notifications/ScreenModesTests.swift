@@ -40,7 +40,7 @@ struct ScreenModesTests {
         #expect(!services.music.isPlaying)
         #expect(handler.routine.state(of: .lights) == .done("3 lampes"))
         #expect(handler.routine.state(of: .bedside) == .done("Chevet"))
-        #expect(handler.routine.state(of: .music) == .done("En pause"))
+        #expect(handler.routine.state(of: .music) == .done("Lumière bleue"))
         #expect(handler.routine.summary?.day == iso("2026-12-08T00:00:00+01:00"))
         #expect(handler.routine.summary?.bins.map(\.label) == ["Bac vert"])
 
@@ -60,6 +60,23 @@ struct ScreenModesTests {
         #expect(services.router.screen == nil)
         #expect(services.device.brightness == 1)
         #expect(!services.modes.isActive(.goodNight))
+    }
+
+    @Test func goodNightNamesTheStoppedTrack() {
+        #expect(GoodNightRules.musicStepLabel(wasPlaying: true, title: " Lumière bleue ", stillPlaying: false) == "Lumière bleue")
+        #expect(GoodNightRules.musicStepLabel(wasPlaying: true, title: nil, stillPlaying: false) == "Lecture arrêtée")
+        #expect(GoodNightRules.musicStepLabel(wasPlaying: true, title: "  ", stillPlaying: false) == "Lecture arrêtée")
+        #expect(GoodNightRules.musicStepLabel(wasPlaying: false, title: "Lumière bleue", stillPlaying: false) == "Rien en lecture")
+        #expect(GoodNightRules.musicStepLabel(wasPlaying: true, title: "Lumière bleue", stillPlaying: true) == nil)
+    }
+
+    @Test func goodNightWithNothingPlaying() async throws {
+        let services = makeServices()
+        await services.music.pause()
+        try await services.house.activateMode(.goodNight)
+        let handler = try #require(GoodNightModeHandler.current(services))
+        await waitUntil { handler.routine.phase == .summary }
+        #expect(handler.routine.state(of: .music) == .done("Rien en lecture"))
     }
 
     @Test func goodNightEndsAtWakeTime() async throws {
@@ -83,7 +100,7 @@ struct ScreenModesTests {
         let handler = try #require(GoodNightModeHandler.current(services))
         await waitUntil { handler.routine.phase == .summary }
         #expect(handler.routine.state(of: .bedside) == .failed("Lampe introuvable"))
-        #expect(handler.routine.state(of: .music) == .done("En pause"))
+        #expect(handler.routine.state(of: .music) == .done("Lumière bleue"))
         if case .done = handler.routine.state(of: .lights) {} else { Issue.record("le fondu doit continuer") }
     }
 

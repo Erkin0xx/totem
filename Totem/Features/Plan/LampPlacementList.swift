@@ -52,15 +52,15 @@ private struct LampPlacementRowView: View {
                 Text(row.light.name)
                     .font(isSelected ? TotemFont.bodyStrong : TotemFont.body)
                     .foregroundStyle(theme.colors.text)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !row.isPlaced {
                     TagCapsule(text: "À placer")
                 }
             }
             .padding(.horizontal, theme.space.grid)
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: theme.space.minTouch, alignment: .leading)
             .background { if isSelected { shape.fill(theme.materials.control) } }
             .overlay { if isSelected { shape.strokeBorder(theme.colors.primary, lineWidth: 2) } }
             .contentShape(shape)

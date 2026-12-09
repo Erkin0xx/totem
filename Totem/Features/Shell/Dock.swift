@@ -89,7 +89,7 @@ struct Dock: View {
             onPress(isPressed)
             if !isPressed { onMenu() }
         })
-        .accessibilityLabel("Modes : Bonne nuit, Cheminée, Invité, et réveils de demain")
+        .accessibilityLabel("Modes : Bonne nuit, Cheminée, Invité et Réveils de demain")
     }
 
     private func activate(_ mode: HouseMode) {

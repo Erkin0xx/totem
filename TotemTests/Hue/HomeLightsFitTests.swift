@@ -57,4 +57,19 @@ struct HomeLightsFitTests {
         #expect(HomeLightsFit.visibleScenes(widths: widths, available: 450, spacing: 12, moreWidth: 96) == 3)
         #expect(HomeLightsFit.visibleScenes(widths: widths, available: 100, spacing: 12, moreWidth: 96) == 0)
     }
+
+    /// Tuiles de 64 pt (spécification, 5.6) : la carte des lampes d'une rangée de l'accueil garde deux rangées
+    /// entières sous le curseur et les scènes.
+    @MainActor @Test func sixtyFourPointTilesKeepTwoRowsInAHomeRow() {
+        let row = HomeGridFit.rowHeight(height: HomeGridFit.referenceSize.height, headerHeight: 96, spacing: 16)
+        let padding: CGFloat = 16
+        let tiles = row - padding * 2 - 12 - 44 - 12 - HomeLightsSection.controlHeight
+        let grid = HomeLightsFit.tileGrid(count: 6, width: 556 - padding * 2, height: tiles,
+                                          minWidth: HomeLightsSection.tileMinWidth,
+                                          tileHeight: HomeLightsSection.tileHeight, spacing: HomeLightsSection.tileSpacing)
+        #expect(HomeLightsSection.tileHeight == 64)
+        #expect(grid.visibleRows == 2)
+        #expect(grid.columns == 3)
+        #expect(grid.height <= tiles)
+    }
 }

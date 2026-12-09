@@ -382,7 +382,7 @@ struct LiveHueServiceTests {
         defer { service.stop() }
         try await service.allOff()
         #expect(HueHomeRules.allSwitch(lights: service.lights, rooms: service.rooms, chargerId: service.chargerPlugId) == .allOn)
-        // La file des groupes espace deux commandes de 300 ms : l'horloge de test doit avancer.
+        // Deux groupes différents partent à 150 ms d'écart (`HueCadence.group`) : l'horloge doit avancer.
         let task = Task { try await service.allOn() }
         await advance(0.5)
         try await task.value
@@ -391,6 +391,61 @@ struct LiveHueServiceTests {
         #expect(put.body == ["on": ["on": true]])
         #expect(service.light(F.colorLightId)?.isOn == true)
         #expect(HueHomeRules.allSwitch(lights: service.lights, rooms: service.rooms, chargerId: service.chargerPlugId) == .allOff)
+    }
+
+    /// « Tout allumer » part lampe par lampe (le Salon tient la prise du chargeur) ; la lampe attend son tour
+    /// derrière une autre commande quand la tuile est éteinte. L'allumage en attente est retiré : la pièce reste éteinte.
+    @Test func aRoomTurnedOffWhileAllOnWaitsStaysOff() async throws {
+        settings.value.hue.chargerPlugId = F.whiteLightId
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.allOff()
+        try await service.setLight(F.orphanLightId, LightPatch(on: false))
+        let allOn = Task { try await service.allOn() }
+        await letTasksRun()
+        #expect(service.light(F.colorLightId)?.isOn == true)
+        let tile = Task { try await service.setRoom(F.roomId, LightPatch(on: false)) }
+        await advance(1.2)
+        try await allOn.value
+        try await tile.value
+        #expect(service.light(F.colorLightId)?.isOn == false)
+        #expect(!transport.puts.contains { $0.path == "/clip/v2/resource/light/\(F.colorLightId)" })
+        #expect(transport.puts.last?.path == "/clip/v2/resource/grouped_light/\(F.roomGroupId)")
+        #expect(service.lastError == nil)
+    }
+
+    @Test func aSceneRequestedWhileAllOnWaitsWins() async throws {
+        settings.value.hue.chargerPlugId = F.whiteLightId
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.allOff()
+        try await service.setLight(F.orphanLightId, LightPatch(on: false))
+        let allOn = Task { try await service.allOn() }
+        await letTasksRun()
+        let scene = Task { try await service.activateScene(F.sceneId) }
+        await advance(1.2)
+        try await allOn.value
+        try await scene.value
+        #expect(!transport.puts.contains { $0.path == "/clip/v2/resource/light/\(F.colorLightId)" })
+        #expect(transport.puts.last?.path == "/clip/v2/resource/scene/\(F.sceneId)")
+        #expect(service.light(F.colorLightId)?.isOn == false)
+    }
+
+    /// « Tout éteindre » juste après l'allumage d'une pièce qui attend son tour : le plan part de l'état affiché,
+    /// la pièce s'éteint.
+    @Test func allOffRightAfterARoomTurnsOnTurnsItOff() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.allOff()
+        let on = Task { try await service.setRoom(F.roomId, LightPatch(on: true)) }
+        await letTasksRun()
+        #expect(service.light(F.colorLightId)?.isOn == true)
+        let off = Task { try await service.allOff() }
+        await advance(1.2)
+        try await on.value
+        try await off.value
+        #expect(service.light(F.colorLightId)?.isOn == false)
+        #expect(transport.puts.last?.body == ["on": ["on": false]])
     }
 
     @Test func aFailedGestureShowsItsMessage() async throws {
