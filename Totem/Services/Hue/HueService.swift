@@ -98,9 +98,11 @@ extension HueService {
     }
 
     /// Commande d'un curseur de luminosité de pièce (accueil, Plan, VoiceOver), lue sur l'état affiché au moment
-    /// de l'envoi.
+    /// de l'envoi. La pièce compte comme allumée si une lampe graduable, hors prise du chargeur, l'est : une pièce
+    /// où seule une prise est allumée s'allume au curseur, qui sinon n'y réglerait rien.
     func roomBrightnessPatch(_ roomId: Room.ID, level: Int) -> LightPatch {
-        PlanRules.roomPatch(level: level, isLit: isRoomOn(roomId))
+        let isLit = lights(in: roomId).contains { $0.isOn && $0.supportsDimming && $0.id != chargerPlugId }
+        return PlanRules.roomPatch(level: level, isLit: isLit)
     }
 
     /// Vrai s'il reste quelque chose à éteindre, prise du chargeur exclue.

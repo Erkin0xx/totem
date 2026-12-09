@@ -18,6 +18,8 @@ final class FakeHueTransport: HueTransport, @unchecked Sendable {
     private var _certificateRejected = false
     private var _failingPuts = false
     private var _failingPaths: Set<String> = []
+    private var _heldPaths: Set<String> = []
+    private var _held: [CheckedContinuation<Void, Never>] = []
     private var _pairing: [String] = []
     private var _streams: [AsyncThrowingStream<Data, any Error>.Continuation] = []
     private var _activeStreams = 0
@@ -42,6 +44,17 @@ final class FakeHueTransport: HueTransport, @unchecked Sendable {
     func setOffline(_ value: Bool) { lock.withLock { _offline = value } }
     func setCertificateRejected(_ value: Bool) { lock.withLock { _certificateRejected = value } }
     func setFailingPuts(_ value: Bool) { lock.withLock { _failingPuts = value } }
+    /// Retient la réponse des PUT de ce chemin (requête enregistrée, pont lent) jusqu'à `releaseHeld()`.
+    func hold(_ path: String) { lock.withLock { _ = _heldPaths.insert(path) } }
+
+    func releaseHeld() {
+        let held = lock.withLock {
+            defer { _held = []; _heldPaths = [] }
+            return _held
+        }
+        held.forEach { $0.resume() }
+    }
+
     /// Fait échouer les PUT de ce chemin seulement, les autres réussissent.
     func setFailingPath(_ path: String, _ value: Bool = true) {
         lock.withLock { if value { _failingPaths.insert(path) } else { _failingPaths.remove(path) } }
@@ -88,6 +101,11 @@ final class FakeHueTransport: HueTransport, @unchecked Sendable {
             return .success(_responses[path] ?? (404, #"{"errors":[{"description":"not found"}],"data":[]}"#))
         }
         let (status, text) = try outcome.get()
+        if method == "PUT", lock.withLock({ _heldPaths.contains(path) }) {
+            await withCheckedContinuation { continuation in
+                lock.withLock { _held.append(continuation) }
+            }
+        }
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!
         return (Data(text.utf8), response)
     }

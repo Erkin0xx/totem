@@ -26,6 +26,8 @@ struct ChargeState: Codable, Hashable, Sendable {
     var lastAlertAt: Date?
     /// Début de la période où il fallait basculer la prise sans pouvoir la joindre.
     var unreachableSince: Date?
+    /// Tics consécutifs « prise allumée, batterie basse, iPad pas en charge ».
+    var notChargingTicks = 0
 
     init() {}
 
@@ -36,6 +38,7 @@ struct ChargeState: Codable, Hashable, Sendable {
         lastAlert = c.value(.lastAlert, default: nil)
         lastAlertAt = c.value(.lastAlertAt, default: nil)
         unreachableSince = c.value(.unreachableSince, default: nil)
+        notChargingTicks = c.value(.notChargingTicks, default: 0)
     }
 }
 
@@ -59,6 +62,9 @@ enum ChargeRule {
     static func decide(levelPercent: Int?, isPluggedIn: Bool?, plug: PlugStatus, settings: AutomationSettings,
                        state: inout ChargeState, now: Date) -> ChargeDecision {
         guard settings.batteryManagementEnabled, let level = levelPercent, let isPluggedIn else { return .none }
+        // Remis à zéro à chaque tic, repris seulement si le constat se répète juste après.
+        let notChargingTicks = state.notChargingTicks
+        state.notChargingTicks = 0
 
         if let pending = state.pendingOn, let commandedAt = state.commandedAt {
             if pending == isPluggedIn {
@@ -104,6 +110,10 @@ enum ChargeRule {
                 return command(on: true, state: &state, now: now)
             }
             if wantsOn, isOn, !isPluggedIn {
+                // Deux tics de suite : la prise rétablie juste après une scène de sa pièce laisse l'iPad un
+                // instant hors charge, ce n'est pas une panne.
+                state.notChargingTicks = notChargingTicks + 1
+                guard state.notChargingTicks >= 2 else { return .none }
                 return alert(.notCharging, state: &state, now: now)
             }
             return .none

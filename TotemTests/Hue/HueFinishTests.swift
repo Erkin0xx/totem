@@ -211,7 +211,17 @@ struct HueFinishTests {
         #expect(transport.puts.last?.path == groupPath)
         #expect(transport.puts.last?.body == ["dimming": ["brightness": 30]])
         #expect(service.light(F.whiteLightId)?.isOn == false)
+        #expect(service.light(F.whiteLightId)?.brightness == 40)
         #expect(service.light(F.colorLightId)?.brightness == 30)
+    }
+
+    /// Seule une prise non graduable est allumée : la pièce compte comme éteinte pour le curseur, qui l'allume.
+    @Test func aRoomLitOnlyByAPlugLightsUpAtTheSlider() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.setLight(F.colorLightId, LightPatch(on: false))
+        #expect(service.light(R.chargerId)?.isOn == true)
+        #expect(service.roomBrightnessPatch(F.roomId, level: 30) == LightPatch(on: true, brightness: 30))
     }
 
     // MARK: 2. Scène remplacée par la même scène
@@ -265,39 +275,61 @@ struct HueFinishTests {
         #expect(service.lastError == HueError.sceneFailed.localizedDescription)
     }
 
-    // MARK: 4. Coupure brève de la prise
-
-    /// « Lecture » éteindrait la prise du chargeur, allumée : la scène part lampe par lampe sans elle, à la cadence
-    /// des lampes, et la prise n'est jamais coupée.
-    @Test func aSceneThatWouldCutTheChargerGoesLampByLamp() async throws {
+    /// « Soirée » a des actions connues et ne nomme pas la prise : même en échec, son rappel ne l'a pas touchée, rien
+    /// à rétablir.
+    @Test func aFailedSceneThatDoesNotNameThePlugLeavesItAlone() async throws {
         let service = try await startConnected(charger: R.chargerId)
         defer { service.stop() }
-        let scene = Task { try await service.activateScene(R.lectureId) }
-        #expect(await waitUntil { transport.puts.count == 1 })
+        transport.setFailingPath(scenePath(F.sceneId))
+        let scene = Task { try await service.activateScene(F.sceneId) }
         await advance(0.5)
-        #expect(try await scene.value)
-        #expect(transport.puts.map(\.path) == [lightPath(F.colorLightId), lightPath(F.whiteLightId)])
-        #expect(transport.puts.first?.body == ["on": ["on": true], "dimming": ["brightness": 80]])
-        #expect(!transport.puts.contains { $0.path == chargerPath || $0.path.contains("/scene/") })
-        #expect(service.light(R.chargerId)?.isOn == true)
-        #expect(service.light(F.whiteLightId)?.isOn == true)
-        #expect(service.light(F.whiteLightId)?.mirek == 300)
-        #expect(service.lastError == nil)
+        await #expect(throws: HueError.sceneFailed) { try await scene.value }
+        #expect(transport.puts.map(\.path) == [scenePath(F.sceneId)])
     }
 
-    /// Une lampe de la scène lampe par lampe ne répond pas : les autres partent quand même, la scène est en échec
-    /// avec son seul message, et la prise n'est toujours pas touchée.
-    @Test func aLampByLampSceneWithAFailingLampFails() async throws {
+    @Test func aFailedSceneThatSwitchesThePlugRestoresIt() async throws {
         let service = try await startConnected(charger: R.chargerId)
         defer { service.stop() }
-        transport.setFailingPath(lightPath(F.colorLightId))
+        transport.setFailingPath(scenePath(R.lectureId))
         let scene = Task { try await service.activateScene(R.lectureId) }
         await advance(0.5)
         await #expect(throws: HueError.sceneFailed) { try await scene.value }
-        #expect(transport.puts.map(\.path) == [lightPath(F.colorLightId), lightPath(F.whiteLightId)])
-        #expect(service.light(F.whiteLightId)?.isOn == true)
+        #expect(transport.puts.map(\.path) == [scenePath(R.lectureId), chargerPath])
+        #expect(transport.puts.last?.body == ["on": ["on": true]])
+    }
+
+    /// Rappel lent : la règle de charge coupe la prise pendant qu'il attend sa réponse, sa commande part et se
+    /// termine. Le rappel fini, la prise n'est pas rallumée : ce serait un état plus ancien.
+    @Test func aChargeCommandDuringASlowRecallIsNotUndone() async throws {
+        let service = try await startConnected(charger: R.chargerId)
+        defer { service.stop() }
+        transport.hold(scenePath(R.lectureId))
+        let scene = Task { try await service.activateScene(R.lectureId) }
+        #expect(await waitUntil { transport.puts.count == 1 })
+        let charge = Task { try await service.setLight(R.chargerId, LightPatch(on: false)) }
+        await advance(1.5)
+        try await charge.value
+        #expect(transport.puts.map(\.path) == [scenePath(R.lectureId), chargerPath])
+        transport.releaseHeld()
+        #expect(try await scene.value)
+        await advance(0.5)
+        #expect(transport.puts.filter { $0.path == chargerPath }.count == 1)
+        #expect(service.light(R.chargerId)?.isOn == false)
+    }
+
+    // MARK: 4. Coupure brève de la prise : rappel puis rétablissement (décision 004)
+
+    /// « Lecture » éteint la prise du chargeur, allumée : la scène est rappelée, puis la prise rallumée aussitôt.
+    @Test func aSceneThatCutsTheChargerIsRecalledThenRestored() async throws {
+        let service = try await startConnected(charger: R.chargerId)
+        defer { service.stop() }
+        let scene = Task { try await service.activateScene(R.lectureId) }
+        await advance(0.5)
+        #expect(try await scene.value)
+        #expect(transport.puts.map(\.path) == [scenePath(R.lectureId), chargerPath])
+        #expect(transport.puts.last?.body == ["on": ["on": true]])
         #expect(service.light(R.chargerId)?.isOn == true)
-        #expect(service.lastError == HueError.sceneFailed.localizedDescription)
+        #expect(service.lastError == nil)
     }
 
     /// « Jour » laisse la prise allumée comme elle l'est : vrai rappel de scène, rien à rétablir.
@@ -309,21 +341,6 @@ struct HueFinishTests {
         #expect(try await scene.value)
         #expect(transport.puts.map(\.path) == [scenePath(R.jourId)])
         #expect(service.light(R.chargerId)?.isOn == true)
-    }
-
-    /// Une lampe réglée juste après une scène lampe par lampe attend la fin de la scène : le dernier geste gagne.
-    @Test func aLampAfterALampByLampSceneEndsAsAskedLast() async throws {
-        let service = try await startConnected(charger: R.chargerId)
-        defer { service.stop() }
-        let scene = Task { try await service.activateScene(R.lectureId) }
-        await letTasksRun()
-        let lamp = Task { try await service.setLight(F.whiteLightId, LightPatch(on: false)) }
-        await advance(1.5)
-        #expect(try await scene.value)
-        try await lamp.value
-        #expect(transport.puts.map(\.path) == [lightPath(F.colorLightId), lightPath(F.whiteLightId), lightPath(F.whiteLightId)])
-        #expect(transport.puts.last?.body == ["on": ["on": false]])
-        #expect(service.light(F.whiteLightId)?.isOn == false)
     }
 
     // MARK: 5. Scène et commande d'une lampe hors de ses actions
@@ -341,6 +358,23 @@ struct HueFinishTests {
         #expect(try await scene.value)
         #expect(transport.puts.contains { $0.path == lightPath(F.colorLightId) })
         #expect(service.light(F.colorLightId)?.colorHex == "#5AA9FF")
+        #expect(service.light(F.whiteLightId)?.mirek == 400)
+    }
+
+    /// La couleur du Bureau attend son tour, puis « Soirée », qui règle le Bureau : la couleur est retirée, la scène
+    /// part seule.
+    @Test func aSceneDropsThePendingCommandOfALampItSets() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.setLight(F.orphanLightId, LightPatch(on: false))
+        let white = Task { try await service.setLight(F.whiteLightId, LightPatch(mirek: 250)) }
+        await letTasksRun()
+        let scene = Task { try await service.activateScene(F.sceneId) }
+        await advance(1.5)
+        try await white.value
+        #expect(try await scene.value)
+        #expect(!transport.puts.contains { $0.path == lightPath(F.whiteLightId) })
+        #expect(transport.puts.last?.path == scenePath(F.sceneId))
         #expect(service.light(F.whiteLightId)?.mirek == 400)
     }
 
@@ -414,31 +448,5 @@ struct HueCommandLaneFinishTests {
         try await older.value
         try await newer.value
         #expect(sent == ["groupe", "Soirée 2"])
-    }
-
-    /// Une commande de trois requêtes sur la voie des lampes en occupe trois créneaux : la suivante part au moins 300 ms après, pas 100.
-    @Test func aCommandOfSeveralRequestsHoldsAsManySlots() async throws {
-        let lane = HueCommandLane(paces: [.light: .init(interval: 0.1), .group: .init(interval: 0.15)], clock: clock)
-        var starts: [String: TimeInterval] = [:]
-        let scene = Task {
-            try await lane.run(HueCommandLane.Slot(channel: .light, scope: ["a", "b", "c"], requests: 3)) {
-                starts["scène"] = clock.now.timeIntervalSince1970
-            }
-        }
-        await letTasksRun(5)
-        let other = Task {
-            try await lane.run(HueCommandLane.Slot(channel: .light, scope: ["d"])) {
-                starts["lampe"] = clock.now.timeIntervalSince1970
-            }
-        }
-        for _ in 0..<10 {
-            await letTasksRun()
-            clock.advance(by: 0.05)
-        }
-        try await scene.value
-        try await other.value
-        let gap = try #require(starts["lampe"]) - (try #require(starts["scène"]))
-        // L'horloge de test avance par pas de 50 ms : départ au premier pas qui atteint 300 ms.
-        #expect(gap > 0.299 && gap < 0.36)
     }
 }

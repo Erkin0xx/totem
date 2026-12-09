@@ -93,9 +93,19 @@ struct ChargeRuleTests {
         #expect(decide(60, plugged: true, plug: .unavailable("x"), state: &state) == .none)
     }
 
+    /// Il faut deux tics de suite : une coupure brève (scène de la pièce de la prise) n'alerte pas.
     @Test func plugOnButNotCharging() {
         var state = ChargeState()
+        #expect(decide(25, plugged: false, plug: .ready(isOn: true), state: &state) == .none)
         #expect(decide(25, plugged: false, plug: .ready(isOn: true), state: &state) == .alert(.notCharging))
+    }
+
+    @Test func aSingleNotChargingTickBetweenTwoChargingOnesDoesNotAlert() {
+        var state = ChargeState()
+        #expect(decide(25, plugged: false, plug: .ready(isOn: true), state: &state) == .none)
+        #expect(decide(25, plugged: true, plug: .ready(isOn: true), state: &state) == .none)
+        #expect(decide(25, plugged: false, plug: .ready(isOn: true), state: &state) == .none)
+        #expect(state.notChargingTicks == 1)
     }
 
     @Test func repeatedFailedCommandsAlertAfterGrace() {
