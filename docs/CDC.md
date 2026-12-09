@@ -102,7 +102,7 @@ Chaque bloc donne le comportement attendu et les critères d'acceptation. Les co
 
 - Open-Meteo, appelé directement, sans clé :
   - prévisions : `https://api.open-meteo.com/v1/forecast` avec `current`, `hourly`, `daily`, `minutely_15` (précipitations), `timezone=Europe/Paris`.
-- Mention « Weather data by Open-Meteo.com » visible sur la page Météo.
+- Mention « Données météo : Open-Meteo.com (licence CC BY 4.0) », avec un lien vers https://open-meteo.com/, visible sur les deux onglets de la page Météo.
 - Rafraîchissement : 15 min pour les prévisions, 5 min pour la pluie dans l'heure, cache local pour afficher la dernière valeur hors ligne avec son heure.
 - Coordonnées de l'appartement saisies dans les Réglages (quartier Hippodrome, Toulouse, par défaut).
 - Pluie dans l'heure : icône de pluie et heure de début sur l'accueil, seulement quand `minutely_15` annonce de la pluie dans l'heure. Pas de phrase.

@@ -48,7 +48,7 @@ La carte est toujours là, pour que la page garde sa forme. Règle `RainGlance`,
 - Le lever et le coucher du soleil prennent une colonne à leur place, comme dans l'app Météo (`HourStripRules.items`, testée) : picto, heure, « Lever » ou « Coucher ».
 - Probabilité de pluie sous le ciel à partir de 30 %, la place restant gardée pour aligner les degrés.
 - **Défilement** : aimanté à la colonne, sans indicateur. `PagerSwipeLock`, réutilisé tel quel, garde le geste commencé sur la bande : elle ne change pas de page, même en butée. Pendant le mouvement et 0,15 s après, la carte passe en aplat (`PagerMotion`, `flattensGlass`), comme la bande des jours de l'accueil.
-- **Retour sur maintenant** une minute après le dernier mouvement (`HourStripRules.returnsToNow`, testée), et en quittant la page.
+- **Retour sur maintenant** une minute après le dernier mouvement (`HourStripRules.returnDelay` : une seule attente sur l'horloge injectée, relancée à chaque nouvelle colonne de tête), et en quittant la page.
 - **VoiceOver** : chaque colonne se lit en entier (« 18 h, 10°, nuageux, pluie 40 % », « Coucher du soleil à 17 h 21 »). Trois actions : « Heures suivantes », « Heures précédentes » (huit colonnes, bornées, `HourStripRules.leadingIndex`, testée) et « Revenir à maintenant ».
 - Données : `WeatherWindow.hourCount` passe de 12 à 24. La règle du parapluie du matin (`ArrivalDepartureRules.rainNote`) voit désormais toutes les heures jusqu'à 21 h, même tôt le matin.
 

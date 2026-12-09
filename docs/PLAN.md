@@ -107,7 +107,7 @@ Tous `@MainActor`, implémentés par une classe `@Observable` Live et une Démo.
 
 ## 4. Modèles principaux (`Core/Models`)
 
-Rangés par domaine dans `Core/<Domaine>/` (décision 002). `Light`, `Room`, `Zone`, `HueScene`, `LightPatch`, `LightEffect`, `LightSnapshot`, `LampPosition` · `NowPlaying`, `Playlist` · `WeatherSnapshot`, `HourForecast`, `DayForecast`, `AirQuality`, `RainNowcast` · `CalendarEvent`, `DayStatus` (rtt, cp, jtt, limoges), `Birthday`, `BinReminder` · `Recipe`, `Ingredient`, `RecipeStep`, `ShoppingItem`, `Message`, `RemoteCommand`, `CommandStatus`, `PresenceEvent`, `PresenceState` · `EnergyDay`, `EnergyPoint` · `KitchenTimer` · `HouseMode` (cinema, bonneNuit, invite) · `TotemSettings` (une struct `Codable` par section des Réglages).
+Rangés par domaine dans `Core/<Domaine>/` (décision 002). `Light`, `Room`, `Zone`, `HueScene`, `LightPatch`, `LightEffect`, `LightSnapshot`, `LampPosition` · `NowPlaying`, `Playlist` · `WeatherSnapshot`, `HourForecast`, `DayForecast`, `RainNowcast` · `CalendarEvent`, `DayStatus` (rtt, cp, jtt, limoges), `Birthday`, `BinReminder` · `Recipe`, `Ingredient`, `RecipeStep`, `ShoppingItem`, `Message`, `RemoteCommand`, `CommandStatus`, `PresenceEvent`, `PresenceState` · `EnergyDay`, `EnergyPoint` · `KitchenTimer` · `HouseMode` (cinema, bonneNuit, invite) · `TotemSettings` (une struct `Codable` par section des Réglages).
 
 Champs, bornes et défauts : ceux des résumés `docs/spec/`, adaptés (accents rétablis, `Date` au lieu de chaînes ISO).
 
