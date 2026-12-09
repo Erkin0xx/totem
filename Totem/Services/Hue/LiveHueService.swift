@@ -20,8 +20,7 @@ final class LiveHueService: HueService {
     @ObservationIgnored private let settings: SettingsStore
     @ObservationIgnored private let transport: any HueTransport
     @ObservationIgnored private let discovery: any HueBridgeDiscovery
-    @ObservationIgnored private let lightLane: HueCommandLane
-    @ObservationIgnored private let groupLane: HueCommandLane
+    @ObservationIgnored private let lane: HueCommandLane
 
     @ObservationIgnored private var resources = HueResources()
     @ObservationIgnored private var overlay = LightOverlay()
@@ -49,8 +48,10 @@ final class LiveHueService: HueService {
         self.settings = settings
         self.transport = transport
         self.discovery = discovery
-        lightLane = HueCommandLane(minInterval: HueCadence.light, clock: environment.clock)
-        groupLane = HueCommandLane(minInterval: HueCadence.group, sameKeyInterval: HueCadence.sameGroup, clock: environment.clock)
+        lane = HueCommandLane(paces: [
+            .light: .init(interval: HueCadence.light),
+            .group: .init(interval: HueCadence.group, sameKeyInterval: HueCadence.sameGroup),
+        ], clock: environment.clock)
     }
 
     private var host: String? { settings.value.hue.bridgeHost }
@@ -77,8 +78,7 @@ final class LiveHueService: HueService {
 
     func stop() {
         cancelLoop()
-        lightLane.cancelAll()
-        groupLane.cancelAll()
+        lane.cancelAll()
     }
 
     private func cancelLoop() {
@@ -243,7 +243,7 @@ final class LiveHueService: HueService {
         let sequence = overlay.push(patch, for: id)
         publishLights()
         do {
-            try await lightLane.run(key: Self.lightKey(id), patch: patch) { [weak self] merged in
+            try await lane.run(Self.lightSlot(id), patch: patch) { [weak self] merged in
                 try await self?.putLight(id, merged)
             }
             overlay.settle(id, sequence: sequence)
@@ -275,7 +275,8 @@ final class LiveHueService: HueService {
         try ensureConfigured()
         guard let room = rooms.first(where: { $0.id == id }) else { throw HueError.roomNotFound }
         let members = baseLights.filter { $0.roomId == id }
-        if let on = patch.on, let charger = members.first(where: { $0.id == chargerPlugId }), charger.isOn != on {
+        // État affiché : une commande de la règle de charge encore en attente compte déjà.
+        if let on = patch.on, let charger = lights.first(where: { $0.id == chargerPlugId && $0.roomId == id }), charger.isOn != on {
             // Le groupe de la pièce basculerait aussi la prise du chargeur, que seule la règle de charge
             // pilote (décision 004) : lampe par lampe, sans elle.
             let others = members.filter { $0.id != charger.id && (on || $0.isOn) }
@@ -345,20 +346,26 @@ final class LiveHueService: HueService {
         if failed { throw HueError.lightsDidNotRespond }
     }
 
-    /// Commande d'un `grouped_light`, avec réponse optimiste sur ses lampes. Les commandes de ces lampes qui
-    /// attendent encore leur tour sont retirées : parties après, elles défairaient celle-ci (pièce éteinte pendant
-    /// que « Tout allumer » la rallumait lampe par lampe).
+    /// Commande d'un `grouped_light`, avec réponse optimiste sur ses lampes. Les commandes de ces lampes et la scène
+    /// de la pièce qui attendent encore leur tour sont retirées : parties après, elles défairaient celle-ci (pièce
+    /// éteinte pendant que « Tout allumer » la rallumait lampe par lampe). Une commande plus récente de ces lampes
+    /// part après elle (`HueCommandLane`).
     private func sendGroup(_ groupId: String, _ patch: LightPatch, members: [Light], failure: HueError?) async throws {
         let sequences = members.map { light in
             (light.id, overlay.push(HueMapping.restricted(patch, to: light), for: light.id))
         }
         publishLights()
-        lightLane.drop(keys: Set(members.map { Self.lightKey($0.id) }))
         let memberIds = members.map(\.id)
+        lane.drop(keys: replacedLightKeys(memberIds).union([Self.sceneKey(groupId)]))
+        let slot = HueCommandLane.Slot(key: Self.groupKey(groupId), channel: .group, spacingKey: Self.groupKey(groupId),
+                                       scope: Set(memberIds))
         do {
-            try await groupLane.run(key: "grouped_light/\(groupId)", patch: patch) { [weak self] merged in
+            try await lane.run(slot, patch: patch) { [weak self] merged in
                 try await self?.putGroup(groupId, merged, memberIds: memberIds)
             }
+            for (id, sequence) in sequences { overlay.settle(id, sequence: sequence) }
+            publishLights()
+        } catch is HueCommandSuperseded {
             for (id, sequence) in sequences { overlay.settle(id, sequence: sequence) }
             publishLights()
         } catch {
@@ -389,7 +396,7 @@ final class LiveHueService: HueService {
             publishLights()
         }
         do {
-            try await lightLane.run(key: Self.lightKey(light.id), patch: patch) { [weak self] merged in
+            try await lane.run(Self.lightSlot(light.id), patch: patch) { [weak self] merged in
                 try await self?.putLight(light.id, merged)
             }
         } catch is HueCommandSuperseded {
@@ -397,6 +404,24 @@ final class LiveHueService: HueService {
     }
 
     private static func lightKey(_ id: Light.ID) -> String { "light/\(id)" }
+    private static func groupKey(_ groupId: String) -> String { "grouped_light/\(groupId)" }
+    private static func sceneKey(_ groupId: String) -> String { "scene/\(groupId)" }
+
+    private static func lightSlot(_ id: Light.ID) -> HueCommandLane.Slot {
+        HueCommandLane.Slot(key: lightKey(id), channel: .light, scope: [id])
+    }
+
+    /// Commandes de lampes qu'une commande de pièce ou une scène retire de la file, sauf celle de la prise du
+    /// chargeur : seule la règle de charge la pilote (décision 004), sa commande ne doit jamais se perdre.
+    private func replacedLightKeys(_ ids: some Sequence<Light.ID>) -> Set<String> {
+        Set(ids.filter { $0 != chargerPlugId }.map(Self.lightKey))
+    }
+
+    /// `grouped_light` de la pièce ou de la zone d'une scène : scène et commande de pièce partagent sa seconde.
+    private func sceneGroupId(_ scene: HueScene) -> String? {
+        guard let groupId = scene.roomId else { return nil }
+        return rooms.first { $0.id == groupId }?.groupedLightId ?? zones.first { $0.id == groupId }?.groupedLightId
+    }
 
     /// Lampes qu'une scène règle : celles de sa pièce ou de sa zone, et celles que ses actions nomment.
     private func sceneLightIds(_ scene: HueScene) -> Set<Light.ID> {
@@ -409,13 +434,18 @@ final class LiveHueService: HueService {
     }
 
     /// Une scène par pièce dans la file : redemandée avant son départ, seule la dernière part. Les commandes de
-    /// ses lampes encore en attente sont retirées, comme pour une commande de pièce.
+    /// ses lampes et la commande de sa pièce encore en attente sont retirées, comme pour une commande de pièce ;
+    /// scène et pièce partagent la seconde d'écart du `grouped_light`.
     func activateScene(_ id: HueScene.ID) async throws {
         try ensureConfigured()
         guard let scene = scenes.first(where: { $0.id == id }) else { throw HueError.sceneNotFound }
-        lightLane.drop(keys: Set(sceneLightIds(scene).map(Self.lightKey)))
+        let lightIds = sceneLightIds(scene)
+        let groupId = sceneGroupId(scene)
+        let key = Self.sceneKey(groupId ?? scene.roomId ?? id)
+        lane.drop(keys: replacedLightKeys(lightIds).union(groupId.map { [Self.groupKey($0)] } ?? []))
+        let slot = HueCommandLane.Slot(key: key, channel: .group, spacingKey: groupId.map(Self.groupKey) ?? key, scope: lightIds)
         do {
-            try await groupLane.run(replacingKey: "scene/\(scene.roomId ?? id)") { [weak self] in
+            try await lane.run(replacing: slot) { [weak self] in
                 guard let self else { return }
                 try await self.put("scene", id, HueMapping.sceneRecallBody)
                 for (lightId, action) in HueMapping.sceneActions(id, in: self.resources) {
@@ -455,7 +485,7 @@ final class LiveHueService: HueService {
 
     private func lightCommand(_ light: Light, _ body: HueJSON) async throws {
         do {
-            try await lightLane.run { [weak self] in
+            try await lane.run(HueCommandLane.Slot(channel: .light, scope: [light.id])) { [weak self] in
                 guard let self else { return }
                 try await self.put("light", light.id, body)
                 self.resources.merge(HueMapping.expectedState(after: body), into: "light", id: light.id)

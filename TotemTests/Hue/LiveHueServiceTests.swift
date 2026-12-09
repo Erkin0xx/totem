@@ -448,6 +448,97 @@ struct LiveHueServiceTests {
         #expect(transport.puts.last?.body == ["on": ["on": false]])
     }
 
+    // MARK: Le dernier geste sur une pièce gagne
+
+    /// Salon allumé, éteint 0,2 s après (l'extinction attend sa seconde), puis scène « Soirée » : la scène remplace
+    /// l'extinction en attente et part la dernière.
+    @Test func aSceneAfterAPendingRoomCommandWins() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.setRoom(F.roomId, LightPatch(on: true))
+        await advance(0.2)
+        let off = Task { try await service.setRoom(F.roomId, LightPatch(on: false)) }
+        await advance(0.2)
+        let scene = Task { try await service.activateScene(F.sceneId) }
+        await advance(1.2)
+        try await off.value
+        try await scene.value
+        let group = "/clip/v2/resource/grouped_light/\(F.roomGroupId)"
+        #expect(transport.puts.map(\.path) == [group, "/clip/v2/resource/scene/\(F.sceneId)"])
+        #expect(service.light(F.whiteLightId)?.isOn == true)
+        #expect(service.light(F.colorLightId)?.isOn == true)
+        #expect(service.lastError == nil)
+    }
+
+    /// Scène, la même redemandée (elle attend sa seconde), puis tuile éteinte : l'extinction remplace la scène en
+    /// attente et la pièce finit éteinte.
+    @Test func aRoomCommandAfterAPendingSceneWins() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.activateScene(F.sceneId)
+        await advance(0.2)
+        let again = Task { try await service.activateScene(F.sceneId) }
+        await advance(0.2)
+        let off = Task { try await service.setRoom(F.roomId, LightPatch(on: false)) }
+        await advance(1.2)
+        try await again.value
+        try await off.value
+        #expect(transport.puts.map(\.path) == ["/clip/v2/resource/scene/\(F.sceneId)", "/clip/v2/resource/grouped_light/\(F.roomGroupId)"])
+        #expect(transport.puts.last?.body == ["on": ["on": false]])
+        #expect(service.lights(in: F.roomId).allSatisfy { !$0.isOn })
+        #expect(service.lastError == nil)
+    }
+
+    /// Lampe réglée depuis le Plan pendant que l'extinction de sa pièce attend : elle part après la pièce et finit
+    /// dans l'état demandé en dernier.
+    @Test func aPlanLampAfterAPendingRoomCommandEndsAsAskedLast() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.setRoom(F.roomId, LightPatch(on: true))
+        await advance(0.2)
+        let off = Task { try await service.setRoom(F.roomId, LightPatch(on: false)) }
+        await advance(0.2)
+        let lamp = Task { try await service.setLight(F.colorLightId, LightPatch(on: true, brightness: 30)) }
+        await letTasksRun()
+        #expect(service.light(F.colorLightId)?.isOn == true)
+        await advance(1.5)
+        try await off.value
+        try await lamp.value
+        let group = "/clip/v2/resource/grouped_light/\(F.roomGroupId)"
+        #expect(transport.puts.map(\.path) == [group, group, "/clip/v2/resource/light/\(F.colorLightId)"])
+        #expect(service.light(F.colorLightId)?.isOn == true)
+        #expect(service.light(F.colorLightId)?.brightness == 30)
+        #expect(service.light(F.whiteLightId)?.isOn == false)
+    }
+
+    /// La commande de la règle de charge sur la prise n'est jamais retirée par une scène ou une commande de pièce.
+    @Test func theChargerPlugCommandIsNeverDropped() async throws {
+        settings.value.hue.chargerPlugId = F.whiteLightId
+        let service = try await startConnected()
+        defer { service.stop() }
+        let plugPath = "/clip/v2/resource/light/\(F.whiteLightId)"
+
+        try await service.setLight(F.orphanLightId, LightPatch(on: false))
+        let plugOn = Task { try await service.setLight(F.whiteLightId, LightPatch(on: true)) }
+        await letTasksRun()
+        let scene = Task { try await service.activateScene(F.sceneId) }
+        await advance(1.5)
+        try await plugOn.value
+        try await scene.value
+        #expect(transport.puts.contains { $0.path == plugPath && $0.body == ["on": ["on": true]] })
+
+        try await service.setLight(F.orphanLightId, LightPatch(on: true))
+        let plugOff = Task { try await service.setLight(F.whiteLightId, LightPatch(on: false)) }
+        await letTasksRun()
+        let room = Task { try await service.setRoom(F.roomId, LightPatch(brightness: 40)) }
+        await advance(1.5)
+        try await plugOff.value
+        try await room.value
+        #expect(transport.puts.last { $0.path == plugPath }?.body == ["on": ["on": false]])
+        #expect(service.light(F.whiteLightId)?.isOn == false)
+        #expect(service.lastError == nil)
+    }
+
     @Test func aFailedGestureShowsItsMessage() async throws {
         let service = try await startConnected()
         defer { service.stop() }

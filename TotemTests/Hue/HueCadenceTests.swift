@@ -197,6 +197,106 @@ struct HueCommandLaneTests {
         }
     }
 
+    func serviceLane() -> HueCommandLane {
+        HueCommandLane(paces: [
+            .light: .init(interval: HueCadence.light),
+            .group: .init(interval: HueCadence.group, sameKeyInterval: HueCadence.sameGroup),
+        ], clock: clock)
+    }
+
+    func groupSlot(_ key: String, _ scope: Set<String>) -> HueCommandLane.Slot {
+        .init(key: key, channel: .group, spacingKey: key, scope: scope)
+    }
+
+    func lightSlot(_ id: String) -> HueCommandLane.Slot {
+        .init(key: "light/\(id)", channel: .light, scope: [id])
+    }
+
+    /// Une commande de lampe qui suit une commande de pièce encore en attente part après elle, même si la voie des
+    /// lampes est plus rapide ; une lampe d'une autre pièce ne l'attend pas.
+    @Test func aLampCommandWaitsBehindAnOlderRoomCommandOnItsLamps() async throws {
+        let lane = serviceLane()
+        var sent: [(String, TimeInterval)] = []
+        let on = Task { try await lane.run(groupSlot("salon", ["a", "b"]), patch: LightPatch(on: true)) { _ in sent.append(("salon on", clock.now.timeIntervalSince1970)) } }
+        await letTasksRun(5)
+        clock.advance(by: 0.2)
+        let off = Task { try await lane.run(groupSlot("salon", ["a", "b"]), patch: LightPatch(on: false)) { _ in sent.append(("salon off", clock.now.timeIntervalSince1970)) } }
+        await letTasksRun(5)
+        clock.advance(by: 0.2)
+        let lamp = Task { try await lane.run(lightSlot("a"), patch: LightPatch(on: true)) { _ in sent.append(("a", clock.now.timeIntervalSince1970)) } }
+        let other = Task { try await lane.run(lightSlot("c"), patch: LightPatch(on: true)) { _ in sent.append(("c", clock.now.timeIntervalSince1970)) } }
+        for _ in 0..<12 {
+            await letTasksRun()
+            clock.advance(by: 0.1)
+        }
+        for task in [on, off, lamp, other] { try await task.value }
+        #expect(sent.map(\.0) == ["salon on", "c", "salon off", "a"])
+        #expect(abs(sent[2].1 - 2.0) < 0.01)
+        #expect(sent[3].1 >= sent[2].1)
+    }
+
+    /// Une commande partie sur les mêmes lampes retient la suivante jusqu'à sa réponse, au plus `HueCadence.answer`.
+    @Test func aCommandWaitsForTheAnswerOfAnOverlappingOneButNotForever() async throws {
+        let lane = serviceLane()
+        var sent: [(String, TimeInterval)] = []
+        let slow = Task {
+            try await lane.run(groupSlot("salon", ["a"]), patch: LightPatch(on: false)) { _ in
+                sent.append(("salon", clock.now.timeIntervalSince1970))
+                try await clock.sleep(for: .seconds(5))
+            }
+        }
+        await letTasksRun(5)
+        let lamp = Task { try await lane.run(lightSlot("a"), patch: LightPatch(on: true)) { _ in sent.append(("a", clock.now.timeIntervalSince1970)) } }
+        for _ in 0..<15 {
+            await letTasksRun()
+            clock.advance(by: 0.1)
+        }
+        try await lamp.value
+        #expect(sent.map(\.0) == ["salon", "a"])
+        #expect(abs(sent[1].1 - 1 - HueCadence.answer) < 0.01)
+        clock.advance(by: 5)
+        try await slow.value
+    }
+
+    /// « Tout éteindre » redemandé derrière une pièce rallumée ne fusionne pas avec le premier : il partirait avant
+    /// la pièce, qui finirait allumée.
+    @Test func mergingNeverJumpsOverANewerGestureOnTheSameLamps() async throws {
+        let lane = serviceLane()
+        var sent: [String] = []
+        let first = Task { try await lane.run(groupSlot("maison", ["a", "b"]), patch: LightPatch(on: false)) { _ in sent.append("maison off") } }
+        await letTasksRun(5)
+        let again = Task { try await lane.run(groupSlot("maison", ["a", "b"]), patch: LightPatch(on: false)) { _ in sent.append("maison off") } }
+        await letTasksRun(5)
+        let room = Task { try await lane.run(groupSlot("salon", ["a"]), patch: LightPatch(on: true)) { _ in sent.append("salon on") } }
+        await letTasksRun(5)
+        let last = Task { try await lane.run(groupSlot("maison", ["a", "b"]), patch: LightPatch(on: false)) { _ in sent.append("maison off") } }
+        for _ in 0..<30 {
+            await letTasksRun()
+            clock.advance(by: 0.1)
+        }
+        for task in [first, again, room, last] { try await task.value }
+        #expect(sent == ["maison off", "maison off", "salon on", "maison off"])
+    }
+
+    /// La seconde d'écart d'une pièce vaut pour sa scène : une commande de pièce et une scène de la même pièce ne
+    /// partent jamais à moins d'une seconde l'une de l'autre, dans l'ordre des gestes.
+    @Test func aSceneSharesTheSecondOfItsRoom() async throws {
+        let lane = serviceLane()
+        var sent: [(String, TimeInterval)] = []
+        let room = Task { try await lane.run(groupSlot("grouped_light/salon", ["a"]), patch: LightPatch(on: true)) { _ in sent.append(("salon", clock.now.timeIntervalSince1970)) } }
+        await letTasksRun(5)
+        let sceneSlot = HueCommandLane.Slot(key: "scene/salon", channel: .group, spacingKey: "grouped_light/salon", scope: ["a"])
+        let scene = Task { try await lane.run(replacing: sceneSlot) { sent.append(("Soirée", clock.now.timeIntervalSince1970)) } }
+        for _ in 0..<12 {
+            await letTasksRun()
+            clock.advance(by: 0.1)
+        }
+        try await room.value
+        try await scene.value
+        #expect(sent.map(\.0) == ["salon", "Soirée"])
+        #expect(abs(sent[1].1 - sent[0].1 - HueCadence.sameGroup) < 0.01)
+    }
+
     @Test func cancelAllFailsPendingCommands() async {
         let lane = HueCommandLane(minInterval: 1, clock: clock)
         let first = Task { try await lane.run {} }
