@@ -176,6 +176,7 @@ Plan et suivi des lots V2-1 à V2-10 : `docs/V2.md`. Viennent ensuite les décis
 | File Hue | fusionné (1492 tests ; le dernier geste sur une pièce gagne, révision de la décision 004) | `lot2/hue-file` |
 | Accueil v3 | fusionné (décision 029) | `lot2/accueil-v3` |
 | Agenda 5 jours + Musique | fusionné (1528 tests ; cinq jours glissants sur quatorze, retour sur aujourd'hui après une minute, musique à droite de la bande ; révision de la décision 029) | `lot2/agenda-musique` |
+| Plan v2 | en revue (1549 tests ; vue Pièces : une grande carte par pièce avec interrupteur, curseur vertical, scènes et lampes en tuiles, liste et détail au-delà de trois pièces ; plan dessiné en seconde vue ; « Tout éteindre » dans l'en-tête ; décision 031) | `lot2/plan` |
 
 Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par Erki le 8 décembre). Aucun push sur `main`, aucun projet Supabase créé par les lots.
 
@@ -239,6 +240,7 @@ Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par 
 - « Tout allumer » et « Tout éteindre » : interrupteurs ou curseurs de pièce qui répondent aussitôt, lampes qui suivent sans commande perdue (une seconde par pièce, 150 ms entre deux pièces, lampe par lampe quand c'est plus court, lot Finition A) ; une pièce éteinte à son interrupteur ou curseur de pièce pendant « Tout allumer » reste éteinte.
 - Le dernier geste gagne (lot File Hue) : interrupteur puis mode, mode puis interrupteur, pièce puis lampe du Plan en moins d'une seconde ; l'état final est celui du dernier geste, sans délai gênant.
 - Effets, glisser des lampes sur le Plan sans tourner la page.
+- Plan v2 (décision 031) : curseur vertical d'une pièce au doigt sans tourner la page, appui long sur une tuile sans basculer la lampe, VoiceOver sur les cartes.
 
 ### Son
 
