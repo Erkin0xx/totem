@@ -382,9 +382,9 @@ struct LiveHueServiceTests {
         defer { service.stop() }
         try await service.allOff()
         #expect(HueHomeRules.allSwitch(lights: service.lights, rooms: service.rooms, chargerId: service.chargerPlugId) == .allOn)
-        // La file des groupes espace deux commandes de 300 ms : l'horloge de test doit avancer.
+        // La file des groupes espace deux commandes d'une seconde (`HueCadence.group`) : l'horloge doit avancer.
         let task = Task { try await service.allOn() }
-        await advance(0.5)
+        await advance(1.1)
         try await task.value
         let put = try #require(transport.puts.last)
         #expect(put.path == "/clip/v2/resource/grouped_light/\(F.roomGroupId)")

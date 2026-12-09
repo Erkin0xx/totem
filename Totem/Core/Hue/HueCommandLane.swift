@@ -3,12 +3,14 @@ import Foundation
 /// Cadences d'envoi vers le pont.
 ///
 /// Le pont Hue encaisse environ 10 commandes par seconde sur les lampes ; au-delà il en perd.
-/// Une commande de groupe est démultipliée en Zigbee vers chaque lampe : un même `grouped_light`
-/// ne reçoit pas plus d'une commande par seconde, et deux groupes différents sont espacés de 300 ms,
-/// pour qu'une soirée à cinq pièces ne prenne pas cinq secondes.
+/// Une commande de groupe part en diffusion Zigbee vers toutes les lampes : Hue conseille au plus une par
+/// seconde, tous groupes confondus (la référence web tenait 1000 ms). À 300 ms, « Tout allumer » sur cinq
+/// pièces envoyait cinq diffusions en 1,2 s, au risque d'en perdre. Pour rester rapide, « Tout allumer » et
+/// « Tout éteindre » passent lampe par lampe quand c'est plus court (`HueOffPlan`, `HueOnPlan`), et les tuiles
+/// répondent tout de suite par l'état optimiste.
 enum HueCadence {
     static let light: TimeInterval = 0.1
-    static let group: TimeInterval = 0.3
+    static let group: TimeInterval = 1
     static let sameGroup: TimeInterval = 1
 }
 

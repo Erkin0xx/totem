@@ -54,13 +54,14 @@ extension HueService {
         }
     }
 
-    /// « Tout allumer » : chaque pièce qui a une lampe éteinte se rallume dans son dernier réglage, par son groupe,
-    /// sans la prise du chargeur (que `setRoom` épargne). Les pièces partent ensemble, à la cadence du pont.
+    /// « Tout allumer » : chaque pièce qui a une lampe éteinte se rallume dans son dernier réglage, sans la prise
+    /// du chargeur, par son groupe ou lampe par lampe si c'est plus court (`HueHomeRules.allOnPlan`). Toutes les
+    /// commandes sont posées d'un coup : l'état optimiste allume les tuiles aussitôt, le pont suit à sa cadence.
     func allOn() async throws {
-        let targets = HueHomeRules.roomsToTurnOn(rooms: rooms, lights: lights, chargerId: chargerPlugId)
-        let tasks = targets.map { id in
-            Task { try await self.setRoom(id, LightPatch(on: true)) }
-        }
+        let plan = HueHomeRules.allOnPlan(rooms: rooms, lights: lights, chargerId: chargerPlugId)
+        let on = LightPatch(on: true)
+        let tasks = plan.roomIds.map { id in Task { try await self.setRoom(id, on) } }
+            + plan.lightIds.map { id in Task { try await self.setLight(id, on) } }
         var failure: (any Error)?
         for task in tasks {
             do {

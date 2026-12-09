@@ -335,6 +335,22 @@ struct HueOffPlanTests {
     }
 
     @Test func manyLampsGoRoomByRoomAndTheChargerRoomLampByLamp() {
+        // Trois groupes à une seconde d'écart (2 s) contre 25 lampes à 100 ms (2,4 s) : par pièce.
+        let salon = (1...12).map { lamp("s\($0)", room: "salon") }
+        let chambre = (1...8).map { lamp("c\($0)", room: "chambre") }
+        let lights = salon + chambre + [
+            lamp("k1", room: "cuisine"), lamp("k2", room: "cuisine"),
+            lamp("b1", room: "bureau"), lamp("prise", room: "bureau"),
+            lamp("seule", room: nil),
+        ]
+        let plan = HueOffPlan.make(lights: lights, rooms: rooms, chargerId: "prise", homeGroupId: "g-maison")
+        #expect(plan.groups.map(\.groupId) == ["g-salon", "g-chambre", "g-cuisine"])
+        #expect(plan.lightIds == ["b1", "seule"])
+        #expect(abs(plan.duration - 2) < 1e-9)
+    }
+
+    @Test func aFewRoomsGoLampByLampWhenItIsQuicker() {
+        // Trois groupes prendraient 2 s ; huit lampes partent en 0,7 s.
         let lights = [
             lamp("s1", room: "salon"), lamp("s2", room: "salon"), lamp("s3", room: "salon"),
             lamp("c1", room: "chambre"), lamp("c2", room: "chambre"),
@@ -343,9 +359,15 @@ struct HueOffPlanTests {
             lamp("seule", room: nil),
         ]
         let plan = HueOffPlan.make(lights: lights, rooms: rooms, chargerId: "prise", homeGroupId: "g-maison")
-        #expect(plan.groups.map(\.groupId) == ["g-salon", "g-chambre", "g-cuisine"])
-        #expect(plan.lightIds == ["b1", "seule"])
-        #expect(abs(plan.duration - 0.6) < 1e-9)
+        #expect(plan.groups.isEmpty)
+        #expect(plan.lightIds == ["s1", "s2", "s3", "c1", "c2", "k1", "b1", "seule"])
+        #expect(abs(plan.duration - 0.7) < 1e-9)
+    }
+
+    @Test func groupCommandsStayAtOnePerSecond() {
+        #expect(HueCadence.group == 1)
+        #expect(HueCadence.sameGroup == 1)
+        #expect(HueCadence.light == 0.1)
     }
 
     @Test func fewLampsGoLampByLamp() {

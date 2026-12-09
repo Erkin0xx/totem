@@ -53,11 +53,41 @@ enum HueHomeRules {
         .map(\.id)
     }
 
+    /// Plan de « Tout allumer » : par pièce (une commande de groupe chacune) ou lampe par lampe, selon ce qui
+    /// arrive le plus tôt à la cadence du pont. À égalité, le moins de requêtes.
+    static func allOnPlan(rooms: [Room], lights: [Light], chargerId: Light.ID?) -> HueOnPlan {
+        let roomIds = roomsToTurnOn(rooms: rooms, lights: lights, chargerId: chargerId)
+        let byRoom = HueOnPlan(roomIds: roomIds)
+        let targets = Set(roomIds)
+        let byLight = HueOnPlan(lightIds: lights.filter {
+            $0.roomId.map(targets.contains) == true && $0.id != chargerId && $0.isReachable && !$0.isOn
+        }.map(\.id))
+        let gap = byLight.duration - byRoom.duration
+        if gap < -1e-9 { return byLight }
+        if abs(gap) <= 1e-9, byLight.requestCount < byRoom.requestCount { return byLight }
+        return byRoom
+    }
+
     /// Ce que fait un toucher sur la tuile : allumer si rien n'est allumé (prise du chargeur exclue), sinon éteindre.
     static func togglePatch(roomLights: [Light], chargerId: Light.ID?) -> LightPatch {
         let isOn = shownLights(roomLights, chargerId: chargerId).contains(where: \.isOn)
         return LightPatch(on: !isOn)
     }
+}
+
+/// Commandes de « Tout allumer » : des pièces par leur groupe, ou des lampes une à une. Jamais les deux.
+struct HueOnPlan: Equatable, Sendable {
+    var roomIds: [Room.ID] = []
+    var lightIds: [Light.ID] = []
+
+    /// Temps entre la première et la dernière commande, à la cadence de chaque file.
+    var duration: TimeInterval {
+        let roomTime = Double(max(0, roomIds.count - 1)) * HueCadence.group
+        let lightTime = Double(max(0, lightIds.count - 1)) * HueCadence.light
+        return max(roomTime, lightTime)
+    }
+
+    var requestCount: Int { roomIds.count + lightIds.count }
 }
 
 /// Bouton général pendant sa commande. La réponse optimiste retourne le libellé aussitôt (« Tout éteindre »
