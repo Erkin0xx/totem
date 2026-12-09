@@ -40,6 +40,11 @@ struct PlanRoomsView: View {
                                 .id(selected.id)
                         }
                     }
+                    // Le choix par défaut (la première pièce allumée) est retenu une fois montré : basculer les
+                    // interrupteurs de la liste ne change pas la grande carte sous le doigt.
+                    .task(id: selected?.id) {
+                        if let selected, selectedEntryId != selected.id { selectedEntryId = selected.id }
+                    }
                 }
             }
         }

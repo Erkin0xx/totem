@@ -104,6 +104,11 @@ struct LampControlPanel: View {
                         .font(TotemFont.body)
                         .foregroundStyle(theme.colors.warning)
                 }
+                if light.id == hue.chargerPlugId {
+                    Text("Prise du chargeur de l'iPad : seule la règle de charge l'allume ou l'éteint.")
+                        .font(TotemFont.body)
+                        .foregroundStyle(theme.colors.textMuted)
+                }
                 if light.supportsDimming {
                     section("Luminosité", trailing: "\(light.brightness) %") {
                         ThrottledSlider(value: light.brightness, range: 1...100, accessibilityLabel: "Luminosité de \(light.name)") { value in
@@ -176,7 +181,7 @@ struct LampControlPanel: View {
             PowerSwitch(isOn: light.isOn, tintHex: hex, label: light.name, value: light.statusText) { on in
                 send(LightPatch(on: on))
             }
-            .disabled(!light.isReachable)
+            .disabled(!light.isReachable || light.id == services.hue.chargerPlugId)
         }
     }
 

@@ -168,6 +168,35 @@ struct PlanRulesTests {
     }
 }
 
+struct PlanSliderDragTests {
+    private func drag(_ start: Int, _ dx: CGFloat, _ dy: CGFloat, engaged: Bool = false) -> Int? {
+        PlanRules.draggedLevel(start: start, translation: CGSize(width: dx, height: dy), height: 400, engaged: engaged)
+    }
+
+    @Test func aSidewaysSwipeSendsNothing() {
+        #expect(drag(0, 120, -20) == nil)
+        #expect(drag(52, -200, 30) == nil)
+    }
+
+    @Test func anOffRoomOnlyWakesUpwards() {
+        #expect(drag(0, 0, 40) == nil)
+        #expect(drag(0, 0, 0) == nil)
+        #expect(drag(0, 2, -40) == 10)
+    }
+
+    @Test func noChangeNoSend() {
+        #expect(drag(52, 0, -1) == nil)
+        #expect(drag(52, 0, -40) == 62)
+        #expect(drag(52, 0, 40) == 42)
+    }
+
+    @Test func onceEngagedItFollowsTheFinger() {
+        #expect(drag(52, 0, 0, engaged: true) == 52)
+        #expect(drag(52, 300, 0, engaged: true) == 52)
+        #expect(drag(0, 0, 40, engaged: true) == 1)
+    }
+}
+
 struct PlanListRowTests {
     @Test func rowsShareTheListHeight() {
         // Cinq pièces sur l'iPad : environ 600 pt de liste.

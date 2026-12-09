@@ -176,7 +176,7 @@ Plan et suivi des lots V2-1 à V2-10 : `docs/V2.md`. Viennent ensuite les décis
 | File Hue | fusionné (1492 tests ; le dernier geste sur une pièce gagne, révision de la décision 004) | `lot2/hue-file` |
 | Accueil v3 | fusionné (décision 029) | `lot2/accueil-v3` |
 | Agenda 5 jours + Musique | fusionné (1528 tests ; cinq jours glissants sur quatorze, retour sur aujourd'hui après une minute, musique à droite de la bande ; révision de la décision 029) | `lot2/agenda-musique` |
-| Plan v2 | en revue (1549 tests ; vue Pièces : une grande carte par pièce avec interrupteur, curseur vertical, scènes et lampes en tuiles, liste et détail au-delà de trois pièces ; plan dessiné en seconde vue ; « Tout éteindre » dans l'en-tête ; décision 031) | `lot2/plan` |
+| Plan v2 | en revue (1553 tests ; vue Pièces : une grande carte par pièce avec interrupteur, curseur vertical, scènes et lampes en tuiles, liste et détail au-delà de trois pièces ; plan dessiné en seconde vue ; « Tout éteindre » dans l'en-tête ; décision 031) | `lot2/plan` |
 
 Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par Erki le 8 décembre). Aucun push sur `main`, aucun projet Supabase créé par les lots.
 

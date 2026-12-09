@@ -81,6 +81,7 @@ struct PlanPage: View {
             width: settings.planWidth,
             depth: settings.planDepth,
             lights: hue.lights,
+            chargerId: hue.chargerPlugId,
             layout: layout,
             isPlacing: isPlacing,
             hint: isPlacing ? nil : PlanHint.text(unplaced: layout.unplaced(hue.lights).count),
@@ -278,11 +279,13 @@ struct PlanPage: View {
             placingSelection = light.id
             return
         }
-        guard light.isReachable else {
+        let hue = services.hue
+        // La prise du chargeur n'est commandée que par la règle de charge (décision 004) : son toucher ouvre son
+        // réglage, qui le dit, au lieu de couper l'alimentation de l'iPad.
+        guard light.isReachable, light.id != hue.chargerPlugId else {
             panelLightId = light.id
             return
         }
-        let hue = services.hue
         hue.perform("Lampe \(light.name)") { try await hue.setLight(light.id, LightPatch(on: !light.isOn)) }
     }
 }
@@ -293,6 +296,7 @@ private struct PlanCanvas: View {
     let width: Double
     let depth: Double
     let lights: [Light]
+    let chargerId: Light.ID?
     let layout: LampLayout
     let isPlacing: Bool
     /// Consigne sous le plan, à gauche de ses dimensions ; nil en mode placement.
@@ -334,6 +338,7 @@ private struct PlanCanvas: View {
                             light: light,
                             planRect: CGRect(origin: origin, size: size),
                             isPlacing: isPlacing,
+                            isCharger: light.id == chargerId,
                             isSelected: isPlacing && selectedId == light.id,
                             isPanelPresented: Binding(
                                 get: { panelLightId == light.id },
@@ -422,6 +427,7 @@ private struct LampMarker: View {
     /// Rectangle du plan dans l'espace `PlanCanvas.space`, pour arrêter le viseur à ses bords.
     let planRect: CGRect
     let isPlacing: Bool
+    let isCharger: Bool
     let isSelected: Bool
     @Binding var isPanelPresented: Bool
     let onTap: () -> Void
@@ -468,7 +474,7 @@ private struct LampMarker: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(light.accessibilitySummary)
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint(isPlacing ? "Actions pour déplacer la lampe" : (light.isOn ? "Toucher pour éteindre" : "Toucher pour allumer"))
+        .accessibilityHint(isPlacing ? "Actions pour déplacer la lampe" : hint)
         .accessibilityAction { onTap() }
         .accessibilityAction(named: "Régler") { onLongPress() }
         .accessibilityActions {
@@ -492,6 +498,11 @@ private struct LampMarker: View {
                     onMove(value.translation)
                 }
             }
+    }
+
+    private var hint: String {
+        if isCharger || !light.isReachable { return "Ouvre le réglage" }
+        return light.isOn ? "Toucher pour éteindre" : "Toucher pour allumer"
     }
 
     /// Lampe en cours de placement : sa couleur Hue même éteinte, pour la reconnaître sur le plan.

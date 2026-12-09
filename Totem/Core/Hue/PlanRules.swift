@@ -192,6 +192,18 @@ enum PlanRules {
 
     /// Luminosité visée par un glissement relatif : la position au début du geste plus le déplacement, en
     /// fraction de la hauteur du curseur (vers le haut, plus clair). Jamais sous 1 % : on éteint à l'interrupteur.
+    /// Valeur à envoyer pendant un glissement sur le curseur vertical ; nil : rien à envoyer. Tant que le geste
+    /// n'a rien envoyé (`engaged` faux), il ne s'engage que s'il est surtout vertical, s'il change la valeur, et,
+    /// pièce éteinte, seulement vers le haut : un balayage de page commencé sur le curseur n'allume pas la pièce
+    /// à 1 % et ne recale pas une pièce à moitié allumée. Une fois engagé, il suit le doigt, retour au départ compris.
+    static func draggedLevel(start: Int, translation: CGSize, height: CGFloat, engaged: Bool) -> Int? {
+        let level = draggedLevel(start: start, translation: translation.height, height: height)
+        if engaged { return level }
+        guard abs(translation.height) > abs(translation.width) else { return nil }
+        if start == 0 && translation.height >= 0 { return nil }
+        return level == start ? nil : level
+    }
+
     static func draggedLevel(start: Int, translation: CGFloat, height: CGFloat) -> Int {
         guard height > 0 else { return min(100, max(1, start)) }
         let level = Double(start) - Double(translation / height) * 100

@@ -71,6 +71,10 @@ struct RoomBrightnessSlider: View {
 
     @State private var draft: Int?
     @State private var start: Int?
+    /// Vrai dès que le geste a envoyé une valeur.
+    @State private var engaged = false
+    /// Remis à faux par SwiftUI quand le geste finit, même annulé (page tournée) : le curseur ne reste pas figé.
+    @GestureState private var isTouching = false
     @State private var sender = ThrottledSender()
 
     static let iconInset: CGFloat = 22
@@ -97,27 +101,31 @@ struct RoomBrightnessSlider: View {
             .contentShape(shape)
             .gesture(
                 DragGesture(minimumDistance: 2)
+                    .updating($isTouching) { _, touching, _ in touching = true }
                     .onChanged { value in
                         let origin = start ?? level
-                        if start == nil {
-                            start = origin
+                        start = origin
+                        guard let next = PlanRules.draggedLevel(start: origin, translation: value.translation,
+                                                                height: height, engaged: engaged) else { return }
+                        if !engaged {
+                            engaged = true
                             isDragging?.wrappedValue = true
                         }
-                        let next = PlanRules.draggedLevel(start: origin, translation: value.translation.height,
-                                                          height: height)
                         draft = next
                         sender.call(next, clock: services.environment.clock, send: send)
                     }
                     .onEnded { value in
-                        let next = PlanRules.draggedLevel(start: start ?? level, translation: value.translation.height,
-                                                          height: height)
-                        sender.call(next, clock: services.environment.clock, send: send)
-                        sender.flush()
-                        draft = nil
-                        start = nil
-                        isDragging?.wrappedValue = false
+                        if engaged, let origin = start,
+                           let next = PlanRules.draggedLevel(start: origin, translation: value.translation,
+                                                             height: height, engaged: true) {
+                            sender.call(next, clock: services.environment.clock, send: send)
+                        }
+                        finish()
                     }
             )
+        }
+        .onChange(of: isTouching) { _, touching in
+            if !touching { finish() }
         }
         .opacity(isEnabled ? 1 : 0.4)
         .accessibilityElement()
@@ -131,6 +139,16 @@ struct RoomBrightnessSlider: View {
             @unknown default: break
             }
         }
+    }
+
+    /// Fin du geste, normale ou annulée : la dernière valeur part, le curseur reprend celle du service.
+    private func finish() {
+        guard start != nil else { return }
+        if engaged { sender.flush() }
+        draft = nil
+        start = nil
+        engaged = false
+        isDragging?.wrappedValue = false
     }
 }
 
