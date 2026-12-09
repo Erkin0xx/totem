@@ -208,8 +208,4 @@ struct PlanHintTests {
         #expect(PlanHint.text(unplaced: 3) == "3 lampes hors du plan")
         for count in 0...12 { #expect(PlanHint.text(unplaced: count).count <= 52) }
     }
-
-    @Test func lampTilesOnlyExplainTheLongPress() {
-        #expect(PlanHint.lampTiles == "Appui long : régler")
-    }
 }

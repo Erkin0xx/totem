@@ -14,7 +14,7 @@ struct PlanPage: View {
     @State private var placingSelection: Light.ID?
     @State private var panelLightId: Light.ID?
     @State private var selectedEntryId: PlanRoomEntry.ID?
-    @State private var launcher = PlanSceneLauncher()
+    @State private var launcher = SceneLauncher()
     @State private var allSwitchGuard = HueAllSwitchGuard()
 
     var body: some View {
@@ -249,7 +249,7 @@ struct PlanPage: View {
 
     #if DEBUG
     /// `-TotemPlanLamp demo-lampadaire` ouvre le réglage de cette lampe au lancement, `-TotemPlanRoom demo-chambre`
-    /// choisit la pièce de la grande carte quand les pièces sont en liste, `-TotemPlanScene demo-jour` lance cette
+    /// choisit la pièce de la grande carte quand les pièces sont en liste, `-TotemPlanScene demo-chaleureux` lance cette
     /// scène : pour les captures.
     private func debugOpenLamp() async {
         let defaults = UserDefaults.standard
@@ -280,13 +280,12 @@ struct PlanPage: View {
             return
         }
         let hue = services.hue
-        // La prise du chargeur n'est commandée que par la règle de charge (décision 004) : son toucher ouvre son
-        // réglage, qui le dit, au lieu de couper l'alimentation de l'iPad.
-        guard light.isReachable, light.id != hue.chargerPlugId else {
+        switch PlanRules.tap(light, chargerId: hue.chargerPlugId) {
+        case .openPanel:
             panelLightId = light.id
-            return
+        case .send(let patch):
+            hue.perform("Lampe \(light.name)") { try await hue.setLight(light.id, patch) }
         }
-        hue.perform("Lampe \(light.name)") { try await hue.setLight(light.id, LightPatch(on: !light.isOn)) }
     }
 }
 

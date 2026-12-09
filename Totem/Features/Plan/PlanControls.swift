@@ -55,8 +55,10 @@ struct PlanViewPicker: View {
 }
 
 /// Grand curseur vertical de luminosité, à la manière du centre de contrôle : le remplissage monte du bas, de la
-/// couleur réelle de la pièce. Le glissement est relatif (un toucher seul ne change rien) et passe par le même
-/// throttle que les curseurs de l'accueil (`ThrottledSender`, 250 ms, la dernière valeur au relâcher).
+/// couleur réelle de la pièce, et tout en bas la pièce s'éteint. Le suivi est relatif (un toucher seul ne change
+/// rien) et l'axe est décidé une fois pour le geste (`VerticalSliderDrag`, `VerticalSliderGesture`) : un balayage de
+/// page parti du curseur ne le touche pas. Les valeurs passent par le même throttle que les curseurs de l'accueil
+/// (`ThrottledSender`, 250 ms), la dernière au relâcher ou à l'annulation du geste.
 struct RoomBrightnessSlider: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -65,72 +67,44 @@ struct RoomBrightnessSlider: View {
     let level: Int
     let tintHex: String
     let roomName: String
-    /// Vrai tant que le doigt est sur le curseur.
-    var isDragging: Binding<Bool>?
+    /// Niveau voulu, de 0 (éteindre) à 100.
     let send: @MainActor (Int) -> Void
 
-    @State private var draft: Int?
-    @State private var start: Int?
-    /// Vrai dès que le geste a envoyé une valeur.
-    @State private var engaged = false
-    /// Remis à faux par SwiftUI quand le geste finit, même annulé (page tournée) : le curseur ne reste pas figé.
-    @GestureState private var isTouching = false
+    /// Position sous le doigt, de 0 à 1 ; nil hors geste.
+    @State private var draft: Double?
+    @State private var drag = VerticalSliderDrag()
     @State private var sender = ThrottledSender()
+    @State private var trackHeight: CGFloat = 0
 
     static let iconInset: CGFloat = 22
     static let iconSize: CGFloat = 26
 
     var body: some View {
-        let shown = draft ?? level
+        let shown = draft.map(PlanRules.level) ?? level
         let tint = Color(hexString: tintHex) ?? theme.colors.primary
         let shape = RoundedRectangle(cornerRadius: theme.shape.cardRadius - 4, style: .continuous)
-        GeometryReader { proxy in
-            let height = proxy.size.height
-            let filled = height * CGFloat(shown) / 100
-            // Le picto passe à l'encre de la couleur quand le remplissage le couvre.
-            let coversIcon = filled >= Self.iconInset + Self.iconSize
-            ZStack(alignment: .bottom) {
-                Rectangle().fill(theme.colors.track)
-                Rectangle().fill(tint).frame(height: filled)
-                Image(systemName: shown == 0 ? "sun.min" : "sun.max.fill")
-                    .font(.system(size: Self.iconSize, weight: .semibold))
-                    .foregroundStyle(coversIcon ? theme.ink(for: tintHex) : theme.colors.textMuted)
-                    .padding(.bottom, Self.iconInset)
-            }
-            .clipShape(shape)
-            .contentShape(shape)
-            .gesture(
-                DragGesture(minimumDistance: 2)
-                    .updating($isTouching) { _, touching, _ in touching = true }
-                    .onChanged { value in
-                        let origin = start ?? level
-                        start = origin
-                        guard let next = PlanRules.draggedLevel(start: origin, translation: value.translation,
-                                                                height: height, engaged: engaged) else { return }
-                        if !engaged {
-                            engaged = true
-                            isDragging?.wrappedValue = true
-                        }
-                        draft = next
-                        sender.call(next, clock: services.environment.clock, send: send)
-                    }
-                    .onEnded { value in
-                        if engaged, let origin = start,
-                           let next = PlanRules.draggedLevel(start: origin, translation: value.translation,
-                                                             height: height, engaged: true) {
-                            sender.call(next, clock: services.environment.clock, send: send)
-                        }
-                        finish()
-                    }
-            )
+        let filled = trackHeight * CGFloat(shown) / 100
+        // Le picto passe à l'encre de la couleur quand le remplissage le couvre.
+        let coversIcon = filled >= Self.iconInset + Self.iconSize
+        ZStack(alignment: .bottom) {
+            Rectangle().fill(theme.colors.track)
+            Rectangle().fill(tint).frame(height: filled)
+            Image(systemName: shown == 0 ? "sun.min" : "sun.max.fill")
+                .font(.system(size: Self.iconSize, weight: .semibold))
+                .foregroundStyle(coversIcon ? theme.ink(for: tintHex) : theme.colors.textMuted)
+                .padding(.bottom, Self.iconInset)
         }
-        .onChange(of: isTouching) { _, touching in
-            if !touching { finish() }
+        .clipShape(shape)
+        .contentShape(shape)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { trackHeight = $0 }
+        .overlay {
+            VerticalSliderGesture(onChanged: moved, onEnded: ended)
+                .allowsHitTesting(isEnabled)
         }
         .opacity(isEnabled ? 1 : 0.4)
         .accessibilityElement()
         .accessibilityLabel("Luminosité de \(roomName)")
-        .accessibilityValue(shown == 0 ? "Éteinte" : "\(shown) %")
+        .accessibilityValue(shown == 0 ? "Éteinte" : "\(shown)\u{202F}%")
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: send(min(100, max(1, level) + 10))
@@ -141,14 +115,19 @@ struct RoomBrightnessSlider: View {
         }
     }
 
-    /// Fin du geste, normale ou annulée : la dernière valeur part, le curseur reprend celle du service.
-    private func finish() {
-        guard start != nil else { return }
-        if engaged { sender.flush() }
+    private func moved(_ translation: CGSize) {
+        let current = draft ?? Double(level) / 100
+        guard let next = drag.move(value: current, translation: translation, trackHeight: trackHeight) else { return }
+        draft = next
+        sender.call(PlanRules.level(next), clock: services.environment.clock, send: send)
+    }
+
+    private func ended() {
+        if let final = drag.finish(value: draft ?? Double(level) / 100) {
+            sender.call(PlanRules.level(final), clock: services.environment.clock, send: send)
+            sender.flush()
+        }
         draft = nil
-        start = nil
-        engaged = false
-        isDragging?.wrappedValue = false
     }
 }
 
@@ -176,57 +155,4 @@ struct PlanSceneButtonStyle: ButtonStyle {
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.4)
     }
-}
-
-/// Scènes lancées depuis la page Plan, et leur marque (`HomeModeMark`), une par pièce. Même déroulé que les modes
-/// de l'accueil : marque tout de suite, attend que la file des commandes Hue ait passé la scène, efface la marque si
-/// elle échoue, sinon relève l'état des lampes une fois la scène installée. Les marques sont propres à la page : une
-/// scène lancée de l'accueil n'est pas marquée ici, et inversement (décision 031).
-@MainActor
-@Observable
-final class PlanSceneLauncher {
-    private(set) var marks: [String: HomeModeMark] = [:]
-    @ObservationIgnored private var launches: [String: Int] = [:]
-
-    func isActive(_ scene: HueScene, lights: [Light], chargerId: Light.ID?) -> Bool {
-        HomeModeRules.isActive(marks[Self.key(scene.roomId)], sceneId: scene.id, lights: lights, chargerId: chargerId)
-    }
-
-    func activate(_ scene: HueScene, hue: any HueService, clock: any AppClock) {
-        let key = Self.key(scene.roomId)
-        let launch = (launches[key] ?? 0) + 1
-        launches[key] = launch
-        marks[key] = HomeModeMark(sceneId: scene.id, roomId: scene.roomId, states: nil)
-        let outcome = PlanSceneOutcome()
-        let task = hue.perform("Scène \(scene.name)") {
-            do {
-                try await hue.activateScene(scene.id)
-            } catch {
-                outcome.failed = !(error is CancellationError)
-                throw error
-            }
-        }
-        Task {
-            await task.value
-            guard launches[key] == launch else { return }
-            if outcome.failed {
-                marks[key] = nil
-                return
-            }
-            try? await clock.sleep(for: HomeModeRules.settleDelay)
-            guard launches[key] == launch, let current = marks[key], current.states == nil else { return }
-            let settled = HomeModeRules.settled(current, lights: hue.lights, chargerId: hue.chargerPlugId)
-            // Scène remplacée dans la file par un geste plus récent qui a tout éteint : pas de scène à marquer.
-            marks[key] = settled.states?.values.contains(where: \.isOn) == true ? settled : nil
-        }
-    }
-
-    private static func key(_ roomId: Room.ID?) -> String {
-        roomId ?? ""
-    }
-}
-
-@MainActor
-private final class PlanSceneOutcome {
-    var failed = false
 }

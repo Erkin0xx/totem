@@ -425,7 +425,7 @@ struct LiveHueServiceTests {
         let scene = Task { try await service.activateScene(F.sceneId) }
         await advance(1.2)
         try await allOn.value
-        try await scene.value
+        _ = try await scene.value
         #expect(!transport.puts.contains { $0.path == "/clip/v2/resource/light/\(F.colorLightId)" })
         // La scène allume la prise du chargeur, éteinte : elle est rétablie juste après.
         let plugPath = "/clip/v2/resource/light/\(F.whiteLightId)"
@@ -465,7 +465,7 @@ struct LiveHueServiceTests {
         let scene = Task { try await service.activateScene(F.sceneId) }
         await advance(1.2)
         try await off.value
-        try await scene.value
+        _ = try await scene.value
         let group = "/clip/v2/resource/grouped_light/\(F.roomGroupId)"
         #expect(transport.puts.map(\.path) == [group, "/clip/v2/resource/scene/\(F.sceneId)"])
         #expect(service.light(F.whiteLightId)?.isOn == true)
@@ -484,7 +484,8 @@ struct LiveHueServiceTests {
         await advance(0.2)
         let off = Task { try await service.setRoom(F.roomId, LightPatch(on: false)) }
         await advance(1.2)
-        try await again.value
+        // Remplacée par l'extinction avant de partir : l'appelant le sait et efface sa marque.
+        #expect(try await again.value == false)
         try await off.value
         #expect(transport.puts.map(\.path) == ["/clip/v2/resource/scene/\(F.sceneId)", "/clip/v2/resource/grouped_light/\(F.roomGroupId)"])
         #expect(transport.puts.last?.body == ["on": ["on": false]])
@@ -527,7 +528,7 @@ struct LiveHueServiceTests {
         let scene = Task { try await service.activateScene(F.sceneId) }
         await advance(1.5)
         try await plugOn.value
-        try await scene.value
+        _ = try await scene.value
         #expect(transport.puts.contains { $0.path == plugPath && $0.body == ["on": ["on": true]] })
         #expect(service.light(F.whiteLightId)?.isOn == true)
 
@@ -552,7 +553,7 @@ struct LiveHueServiceTests {
         #expect(service.light(F.whiteLightId)?.isOn == false)
         let scene = Task { try await service.activateScene(F.sceneId) }
         await advance(0.5)
-        try await scene.value
+        _ = try await scene.value
         let plugPath = "/clip/v2/resource/light/\(F.whiteLightId)"
         #expect(transport.puts.map(\.path) == ["/clip/v2/resource/scene/\(F.sceneId)", plugPath])
         #expect(transport.puts.last?.body == ["on": ["on": false]])
@@ -571,7 +572,7 @@ struct LiveHueServiceTests {
         await advance(0.3)
         let dim = Task { try await service.setRoom(F.roomId, LightPatch(brightness: 40)) }
         await advance(2.5)
-        try await again.value
+        _ = try await again.value
         try await dim.value
         let scene = "/clip/v2/resource/scene/\(F.sceneId)"
         #expect(transport.puts.map(\.path) == [scene, scene, "/clip/v2/resource/grouped_light/\(F.roomGroupId)"])
@@ -592,7 +593,7 @@ struct LiveHueServiceTests {
         await advance(0.3)
         let allOn = Task { try await service.allOn() }
         await advance(2.5)
-        try await again.value
+        _ = try await again.value
         try await allOn.value
         let scene = "/clip/v2/resource/scene/\(F.sceneId)"
         let paths = transport.puts.map(\.path)

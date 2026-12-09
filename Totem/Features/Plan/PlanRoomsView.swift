@@ -6,7 +6,7 @@ import SwiftUI
 struct PlanRoomsView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
-    let launcher: PlanSceneLauncher
+    let launcher: SceneLauncher
     @Binding var panelLightId: Light.ID?
     @Binding var selectedEntryId: PlanRoomEntry.ID?
 
@@ -16,11 +16,7 @@ struct PlanRoomsView: View {
         let layout = PlanRules.layout(entryCount: entries.count)
         Group {
             if entries.isEmpty {
-                HStack(spacing: theme.space.gutter) {
-                    ForEach(0..<2, id: \.self) { _ in
-                        Card { Skeleton(height: 60).frame(maxHeight: .infinity, alignment: .top) }
-                    }
-                }
+                empty(hue.connection)
             } else {
                 switch layout {
                 case .columns:
@@ -49,6 +45,39 @@ struct PlanRoomsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Squelettes seulement pendant la première lecture du pont. Pont pas relié : la page montre déjà sa carte
+    /// « Relier le pont ». Pont lu sans pièce : le dire, plutôt qu'un chargement sans fin.
+    @ViewBuilder
+    private func empty(_ connection: HueConnection) -> some View {
+        switch connection {
+        case .connecting:
+            HStack(spacing: theme.space.gutter) {
+                ForEach(0..<2, id: \.self) { _ in
+                    Card { Skeleton(height: 60).frame(maxHeight: .infinity, alignment: .top) }
+                }
+            }
+        case .notConfigured:
+            EmptyView()
+        case .connected, .unreachable:
+            Card {
+                VStack(spacing: 6) {
+                    Image(systemName: "lightbulb.2")
+                        .font(.system(size: 28, weight: .semibold))
+                        .foregroundStyle(theme.colors.textTertiary)
+                    Text("Aucune pièce")
+                        .font(TotemFont.title)
+                        .foregroundStyle(theme.colors.textMuted)
+                    Text("Les pièces et les lampes se créent dans l'app Hue.")
+                        .font(TotemFont.body)
+                        .foregroundStyle(theme.colors.textTertiary)
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 
     private func isLit(_ entry: PlanRoomEntry, hue: any HueService) -> Bool {
@@ -94,6 +123,9 @@ private struct PlanRoomHeading: View {
     var symbol: String?
     var diameter: CGFloat = 44
     var nameFont = TotemFont.title
+    /// En tête de carte : un titre pour VoiceOver, sans l'état quand l'interrupteur juste après le lit déjà.
+    var isHeader = false
+    var speaksStatus = true
 
     var body: some View {
         let isOn = snapshot.state.isLit
@@ -114,7 +146,8 @@ private struct PlanRoomHeading: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
-        .accessibilityValue(snapshot.status)
+        .accessibilityValue(speaksStatus ? snapshot.status : "")
+        .accessibilityAddTraits(isHeader ? .isHeader : [])
     }
 
     private var tint: Color {
@@ -140,7 +173,7 @@ private struct PlanRoomCard: View {
     @Environment(\.theme) private var theme
     let entry: PlanRoomEntry
     let layout: PlanRoomsLayout
-    let launcher: PlanSceneLauncher
+    let launcher: SceneLauncher
     @Binding var panelLightId: Light.ID?
 
     @State private var showsOtherScenes = false
@@ -170,7 +203,8 @@ private struct PlanRoomCard: View {
     private func header(_ snapshot: PlanRoomSnapshot) -> some View {
         HStack(spacing: theme.space.grid) {
             PlanRoomHeading(name: entry.name, snapshot: snapshot,
-                          symbol: entry.room == nil ? "lightbulb.2" : nil)
+                            symbol: entry.room == nil ? "lightbulb.2" : nil, isHeader: true,
+                            speaksStatus: entry.room == nil)
             Spacer(minLength: theme.space.iconGap)
             if let room = entry.room {
                 PowerSwitch(isOn: snapshot.state.isLit, tintHex: snapshot.tintHex, label: room.name,
@@ -187,10 +221,10 @@ private struct PlanRoomCard: View {
 
     private func slider(_ room: Room, snapshot: PlanRoomSnapshot) -> some View {
         RoomBrightnessSlider(level: PlanRules.sliderLevel(isOn: snapshot.state.isLit, brightness: snapshot.brightness),
-                             tintHex: snapshot.tintHex, roomName: room.name) { value in
+                             tintHex: snapshot.tintHex, roomName: room.name) { level in
             let hue = services.hue
             hue.perform("Luminosité de \(room.name)") {
-                try await hue.setRoom(room.id, LightPatch(on: true, brightness: value))
+                try await hue.setRoom(room.id, PlanRules.roomPatch(level: level))
             }
         }
         .disabled(snapshot.state == .unreachable || !snapshot.lamps.contains(where: \.supportsDimming))
@@ -216,18 +250,25 @@ private struct PlanRoomCard: View {
             }
             if !split.others.isEmpty {
                 Button { showsOtherScenes = true } label: {
-                    HStack(spacing: theme.space.grid) {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 20, weight: .semibold))
-                            .frame(width: 44, height: 44)
-                            .background(Color.white.opacity(0.10), in: Circle())
-                        Text(split.others.count == 1 ? "1 autre scène" : "\(split.others.count) autres scènes")
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(theme.colors.textTertiary)
+                    // Étroit (trois pièces côte à côte) : l'ellipse et le compte seuls, plutôt qu'un texte coupé.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: theme.space.grid) {
+                            moreSymbol
+                            Text(split.others.count == 1 ? "1 autre scène" : "\(split.others.count) autres scènes")
+                                .lineLimit(1)
+                                .fixedSize()
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(theme.colors.textTertiary)
+                        }
+                        HStack(spacing: theme.space.iconGap) {
+                            moreSymbol
+                            Text("\(split.others.count)")
+                                .monospacedDigit()
+                                .fixedSize()
+                            Spacer(minLength: 0)
+                        }
                     }
                 }
                 .buttonStyle(PlanSceneButtonStyle(isActive: false, padding: 10))
@@ -254,6 +295,13 @@ private struct PlanRoomCard: View {
         .accessibilityLabel("Scène \(scene.name)")
         .accessibilityAddTraits(isActive ? .isSelected : [])
         .accessibilityHint(scene.roomName.map { "Lance la scène dans la pièce \($0)" } ?? "")
+    }
+
+    private var moreSymbol: some View {
+        Image(systemName: "ellipsis")
+            .font(.system(size: 20, weight: .semibold))
+            .frame(width: 44, height: 44)
+            .background(Color.white.opacity(0.10), in: Circle())
     }
 
     private func readout(_ snapshot: PlanRoomSnapshot) -> some View {
@@ -478,7 +526,7 @@ private struct PlanLampTile: View {
     }
 
     private func tap() {
-        switch PlanRules.tap(light) {
+        switch PlanRules.tap(light, chargerId: services.hue.chargerPlugId) {
         case .openPanel:
             openPanel()
         case .send(let patch):

@@ -326,7 +326,7 @@ private final class UnlinkedHue: HueService {
     func setLight(_ id: Light.ID, _ patch: LightPatch) async throws { Issue.record("commande inattendue") }
     func setRoom(_ id: Room.ID, _ patch: LightPatch) async throws { Issue.record("commande inattendue") }
     func allOff() async throws {}
-    func activateScene(_ id: HueScene.ID) async throws {}
+    func activateScene(_ id: HueScene.ID) async throws -> Bool { true }
     func playEffect(_ effect: LightEffect, on lightId: Light.ID) async throws { Issue.record("commande inattendue") }
     func stopEffect(on lightId: Light.ID) async throws {}
     func blink(_ lightId: Light.ID) async throws {}
@@ -372,7 +372,7 @@ private final class GatedHue: HueService {
     func setLight(_ id: Light.ID, _ patch: LightPatch) async throws { try await base.setLight(id, patch) }
     func setRoom(_ id: Room.ID, _ patch: LightPatch) async throws { try await base.setRoom(id, patch) }
     func allOff() async throws { try await base.allOff() }
-    func activateScene(_ id: HueScene.ID) async throws { try await base.activateScene(id) }
+    func activateScene(_ id: HueScene.ID) async throws -> Bool { try await base.activateScene(id) }
     func playEffect(_ effect: LightEffect, on lightId: Light.ID) async throws { try await base.playEffect(effect, on: lightId) }
     func stopEffect(on lightId: Light.ID) async throws { try await base.stopEffect(on: lightId) }
     func blink(_ lightId: Light.ID) async throws {}

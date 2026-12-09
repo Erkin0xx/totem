@@ -177,7 +177,7 @@ Plan et suivi des lots V2-1 à V2-10 : `docs/V2.md`. Viennent ensuite les décis
 | Accueil v3 | fusionné (décision 029) | `lot2/accueil-v3` |
 | Agenda 5 jours + Musique | fusionné (1528 tests ; cinq jours glissants sur quatorze, retour sur aujourd'hui après une minute, musique à droite de la bande ; révision de la décision 029) | `lot2/agenda-musique` |
 | Volume façon Apple et glissement du dock | fusionné (1541 tests ; curseur de volume à la manière d'Apple sans boutons, suivi relatif ; dock révélé par un glissement depuis le bas, gestes système du bord bas différés ; révisions des décisions 003 et 028) | `lot2/volume-dock` |
-| Plan v2 | en revue (1553 tests ; vue Pièces : une grande carte par pièce avec interrupteur, curseur vertical, scènes et lampes en tuiles, liste et détail au-delà de trois pièces ; plan dessiné en seconde vue ; « Tout éteindre » dans l'en-tête ; décision 031) | `lot2/plan` |
+| Plan v2 | en revue, corrections de revue faites (1576 tests ; vue Pièces : une grande carte par pièce avec interrupteur, curseur vertical, scènes et lampes en tuiles, liste et détail au-delà de trois pièces ; plan dessiné en seconde vue ; « Tout éteindre » dans l'en-tête ; axe du curseur décidé une fois par geste, lanceur de scènes commun avec l'accueil ; décision 031) | `lot2/plan` |
 
 Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par Erki le 8 décembre). Aucun push sur `main`, aucun projet Supabase créé par les lots.
 

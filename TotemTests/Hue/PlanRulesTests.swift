@@ -68,6 +68,14 @@ struct PlanRulesTests {
         #expect(PlanRoomEntry.unassigned.name == "Autres lampes")
     }
 
+    @Test func aRoomHoldingOnlyTheChargerIsLeftOut() {
+        let bureau = Room(id: "bureau", name: "Bureau", groupedLightId: "g-bureau")
+        let vide = Room(id: "vide", name: "Vide")
+        let lights = [lamp("a"), lamp("prise", room: "bureau", on: true)]
+        #expect(PlanRules.entries(rooms: [salon, bureau, vide], lights: lights, chargerId: "prise")
+            == [.room(salon), .room(vide)])
+    }
+
     @Test func noExtraEntryWhenEveryLampHasARoom() {
         let lights = [lamp("a"), lamp("prise", room: nil)]
         #expect(PlanRules.entries(rooms: [salon], lights: lights, chargerId: "prise") == [.room(salon)])
@@ -137,9 +145,14 @@ struct PlanRulesTests {
     // MARK: Gestes
 
     @Test func tapTogglesOrOpensTheSettings() {
-        #expect(PlanRules.tap(lamp("a", on: true)) == .send(LightPatch(on: false)))
-        #expect(PlanRules.tap(lamp("a", on: false)) == .send(LightPatch(on: true)))
-        #expect(PlanRules.tap(lamp("a", on: true, reachable: false)) == .openPanel)
+        #expect(PlanRules.tap(lamp("a", on: true), chargerId: "prise") == .send(LightPatch(on: false)))
+        #expect(PlanRules.tap(lamp("a", on: false), chargerId: nil) == .send(LightPatch(on: true)))
+        #expect(PlanRules.tap(lamp("a", on: true, reachable: false), chargerId: nil) == .openPanel)
+    }
+
+    @Test func theChargerPlugIsNeverToggledByATap() {
+        #expect(PlanRules.tap(lamp("prise", on: true), chargerId: "prise") == .openPanel)
+        #expect(PlanRules.tap(lamp("prise", on: false), chargerId: "prise") == .openPanel)
     }
 
     @Test func roomStatusMatchesTheHome() {
@@ -157,43 +170,75 @@ struct PlanRulesTests {
         #expect(PlanRules.sliderLevel(isOn: true, brightness: 0) == 1)
     }
 
-    @Test func dragIsRelativeAndNeverTurnsOff() {
-        // Vers le haut (translation négative), plus clair ; la moitié de la hauteur vaut 50 points.
-        #expect(PlanRules.draggedLevel(start: 40, translation: -100, height: 400) == 65)
-        #expect(PlanRules.draggedLevel(start: 40, translation: 200, height: 400) == 1)
-        #expect(PlanRules.draggedLevel(start: 90, translation: -400, height: 400) == 100)
-        #expect(PlanRules.draggedLevel(start: 0, translation: -40, height: 400) == 10)
-        #expect(PlanRules.draggedLevel(start: 40, translation: 0, height: 400) == 40)
-        #expect(PlanRules.draggedLevel(start: 40, translation: -10, height: 0) == 40)
+    @Test func theBottomOfTheSliderTurnsTheRoomOff() {
+        #expect(PlanRules.roomPatch(level: 0) == LightPatch(on: false))
+        #expect(PlanRules.roomPatch(level: 1) == LightPatch(on: true, brightness: 1))
+        #expect(PlanRules.roomPatch(level: 120) == LightPatch(on: true, brightness: 100))
+        #expect(PlanRules.level(0.524) == 52)
+        #expect(PlanRules.level(-0.2) == 0)
+        #expect(PlanRules.level(1.4) == 100)
     }
 }
 
-struct PlanSliderDragTests {
-    private func drag(_ start: Int, _ dx: CGFloat, _ dy: CGFloat, engaged: Bool = false) -> Int? {
-        PlanRules.draggedLevel(start: start, translation: CGSize(width: dx, height: dy), height: 400, engaged: engaged)
+struct VerticalSliderDragTests {
+    /// Un premier mouvement sur un curseur de 335 pt (carte d'une pièce sur l'iPad), en niveau de 0 à 100.
+    private func drag(_ start: Int, _ dx: CGFloat, _ dy: CGFloat) -> Int? {
+        var drag = VerticalSliderDrag()
+        return drag.move(value: Double(start) / 100, translation: CGSize(width: dx, height: dy), trackHeight: 335)
+            .map(PlanRules.level)
     }
 
-    @Test func aSidewaysSwipeSendsNothing() {
-        #expect(drag(0, 120, -20) == nil)
-        #expect(drag(52, -200, 30) == nil)
+    @Test func aTinyMoveDecidesNothing() {
+        #expect(drag(0, 1, -2) == nil)
+        #expect(drag(52, 1, -2) == nil)
+        #expect(drag(52, 0, -9) == nil)
     }
 
-    @Test func anOffRoomOnlyWakesUpwards() {
-        #expect(drag(0, 0, 40) == nil)
-        #expect(drag(0, 0, 0) == nil)
-        #expect(drag(0, 2, -40) == 10)
+    @Test func aClearVerticalMoveEngagesAndCountsItsTravel() {
+        #expect(drag(0, 3, -14) != nil)
+        #expect(drag(0, 3, -14) == 4)
+        #expect(drag(52, 0, 33.5) == 42)
     }
 
-    @Test func noChangeNoSend() {
-        #expect(drag(52, 0, -1) == nil)
-        #expect(drag(52, 0, -40) == 62)
-        #expect(drag(52, 0, 40) == 42)
+    @Test func aSidewaysSwipeNeverEngages() {
+        var drag = VerticalSliderDrag()
+        #expect(drag.move(value: 0.52, translation: CGSize(width: 12, height: -6), trackHeight: 335) == nil)
+        #expect(drag.axis == .horizontal)
+        // Le doigt remonte ensuite franchement : c'est toujours un balayage de page.
+        #expect(drag.move(value: 0.52, translation: CGSize(width: 12, height: -200), trackHeight: 335) == nil)
+        #expect(drag.finish(value: 0.52) == nil)
     }
 
-    @Test func onceEngagedItFollowsTheFinger() {
-        #expect(drag(52, 0, 0, engaged: true) == 52)
-        #expect(drag(52, 300, 0, engaged: true) == 52)
-        #expect(drag(0, 0, 40, engaged: true) == 1)
+    @Test func anOffRoomPushedDownStaysOff() {
+        var drag = VerticalSliderDrag()
+        #expect(drag.move(value: 0, translation: CGSize(width: 0, height: 40), trackHeight: 335) == nil)
+        #expect(drag.finish(value: 0) == nil)
+    }
+
+    @Test func backToTheBottomTurnsOff() {
+        var drag = VerticalSliderDrag()
+        let up = drag.move(value: 0, translation: CGSize(width: 0, height: -67), trackHeight: 335)
+        #expect(up.map(PlanRules.level) == 20)
+        let down = drag.move(value: up ?? 0, translation: CGSize(width: 0, height: 10), trackHeight: 335)
+        #expect(down == 0)
+        #expect(drag.finish(value: down ?? 1).map(PlanRules.level) == 0)
+    }
+
+    @Test func noDeadTravelPastTheTop() {
+        var drag = VerticalSliderDrag()
+        let top = drag.move(value: 0.9, translation: CGSize(width: 0, height: -200), trackHeight: 335)
+        #expect(top == 1)
+        // 33,5 pt plus bas que le point le plus haut : dix points de moins tout de suite.
+        let back = drag.move(value: top ?? 1, translation: CGSize(width: 0, height: -166.5), trackHeight: 335)
+        #expect(back.map(PlanRules.level) == 90)
+    }
+
+    @Test func theNextGestureDecidesAgain() {
+        var drag = VerticalSliderDrag()
+        _ = drag.move(value: 0.5, translation: CGSize(width: 20, height: 0), trackHeight: 335)
+        _ = drag.finish(value: 0.5)
+        #expect(drag.axis == .undecided)
+        #expect(drag.move(value: 0.5, translation: CGSize(width: 0, height: -33.5), trackHeight: 335) != nil)
     }
 }
 

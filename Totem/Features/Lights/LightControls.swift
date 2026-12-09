@@ -98,25 +98,27 @@ struct LampControlPanel: View {
         let hue = services.hue
         VStack(alignment: .leading, spacing: 18) {
             if let light = hue.light(lightId) {
+                // La prise du chargeur n'a ici que son état : seule la règle de charge la commande (décision 004).
+                let isCharger = light.id == hue.chargerPlugId
                 header(light)
                 if !light.isReachable {
                     Text("La lampe ne répond pas au pont. Vérifie qu'elle est alimentée.")
                         .font(TotemFont.body)
                         .foregroundStyle(theme.colors.warning)
                 }
-                if light.id == hue.chargerPlugId {
+                if isCharger {
                     Text("Prise du chargeur de l'iPad : seule la règle de charge l'allume ou l'éteint.")
                         .font(TotemFont.body)
                         .foregroundStyle(theme.colors.textMuted)
                 }
-                if light.supportsDimming {
+                if light.supportsDimming && !isCharger {
                     section("Luminosité", trailing: "\(light.brightness) %") {
                         ThrottledSlider(value: light.brightness, range: 1...100, accessibilityLabel: "Luminosité de \(light.name)") { value in
                             send(LightPatch(on: true, brightness: value))
                         }
                     }
                 }
-                if light.supportsColor {
+                if light.supportsColor && !isCharger {
                     section("Couleur") {
                         HStack(spacing: 6) {
                             ForEach(HueColor.presets) { preset in
@@ -128,7 +130,7 @@ struct LampControlPanel: View {
                         }
                     }
                 }
-                if light.supportsTemperature {
+                if light.supportsTemperature && !isCharger {
                     let mirek = light.mirek ?? 370
                     section("Blanc", trailing: light.mirek.map { "\(FrenchNumber.grouped(HueColor.kelvin(mirek: $0))) K" } ?? "") {
                         ThrottledSlider(value: mirek, range: HueLimits.mirekMin...HueLimits.mirekMax, reversed: true,
@@ -137,7 +139,7 @@ struct LampControlPanel: View {
                         }
                     }
                 }
-                if !light.effects.isEmpty {
+                if !light.effects.isEmpty && !isCharger {
                     section("Effets") {
                         effects(light)
                     }

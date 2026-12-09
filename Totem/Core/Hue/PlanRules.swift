@@ -60,9 +60,14 @@ enum PlanRules {
     }
 
     /// Pièces du pont dans leur ordre, puis « Autres lampes » s'il reste des lampes sans pièce (prise du chargeur
-    /// exclue) : aucune lampe n'est perdue.
+    /// exclue) : aucune lampe n'est perdue. Une pièce qui ne contient que la prise du chargeur n'a rien à montrer ni
+    /// à commander : elle est écartée.
     static func entries(rooms: [Room], lights: [Light], chargerId: Light.ID?) -> [PlanRoomEntry] {
-        let entries = rooms.map(PlanRoomEntry.room)
+        let entries = rooms.filter { room in
+            let members = lights.filter { $0.roomId == room.id }
+            return members.isEmpty || members.contains { $0.id != chargerId }
+        }
+        .map(PlanRoomEntry.room)
         return unassignedLamps(lights: lights, rooms: rooms, chargerId: chargerId).isEmpty
             ? entries : entries + [.unassigned]
     }
@@ -169,9 +174,12 @@ enum PlanRules {
         return table.first { entry in entry.words.contains { key.contains($0) } }?.symbol ?? "sparkles"
     }
 
-    /// Toucher sur une tuile : allumer ou éteindre la lampe, ou ouvrir son réglage si elle ne répond pas.
-    static func tap(_ light: Light) -> PlanLampTap {
-        light.isReachable ? .send(LightPatch(on: !light.isOn)) : .openPanel
+    /// Toucher sur une lampe, tuile ou plan dessiné : l'allumer ou l'éteindre. Son réglage s'ouvre à la place si
+    /// elle ne répond pas, ou si c'est la prise du chargeur : seule la règle de charge la commande (décision 004),
+    /// un toucher couperait l'alimentation de l'iPad.
+    static func tap(_ light: Light, chargerId: Light.ID?) -> PlanLampTap {
+        guard light.isReachable, light.id != chargerId else { return .openPanel }
+        return .send(LightPatch(on: !light.isOn))
     }
 
     /// État court d'une pièce, comme sur l'accueil : « 52 % », « 2 sur 3 », « Éteinte », « Injoignable ».
@@ -190,23 +198,14 @@ enum PlanRules {
         return min(100, max(1, brightness ?? 100))
     }
 
-    /// Luminosité visée par un glissement relatif : la position au début du geste plus le déplacement, en
-    /// fraction de la hauteur du curseur (vers le haut, plus clair). Jamais sous 1 % : on éteint à l'interrupteur.
-    /// Valeur à envoyer pendant un glissement sur le curseur vertical ; nil : rien à envoyer. Tant que le geste
-    /// n'a rien envoyé (`engaged` faux), il ne s'engage que s'il est surtout vertical, s'il change la valeur, et,
-    /// pièce éteinte, seulement vers le haut : un balayage de page commencé sur le curseur n'allume pas la pièce
-    /// à 1 % et ne recale pas une pièce à moitié allumée. Une fois engagé, il suit le doigt, retour au départ compris.
-    static func draggedLevel(start: Int, translation: CGSize, height: CGFloat, engaged: Bool) -> Int? {
-        let level = draggedLevel(start: start, translation: translation.height, height: height)
-        if engaged { return level }
-        guard abs(translation.height) > abs(translation.width) else { return nil }
-        if start == 0 && translation.height >= 0 { return nil }
-        return level == start ? nil : level
+    /// Niveau (0 à 100) d'une position du curseur vertical, de 0 en bas à 1 en haut.
+    static func level(_ fraction: Double) -> Int {
+        Int((SliderTracking.clamped(fraction) * 100).rounded())
     }
 
-    static func draggedLevel(start: Int, translation: CGFloat, height: CGFloat) -> Int {
-        guard height > 0 else { return min(100, max(1, start)) }
-        let level = Double(start) - Double(translation / height) * 100
-        return min(100, max(1, Int(level.rounded())))
+    /// Commande de pièce pour un niveau du curseur vertical : en bas, la pièce s'éteint, comme au centre de
+    /// contrôle ; au-dessus, elle s'allume à ce niveau.
+    static func roomPatch(level: Int) -> LightPatch {
+        level <= 0 ? LightPatch(on: false) : LightPatch(on: true, brightness: min(100, level))
     }
 }

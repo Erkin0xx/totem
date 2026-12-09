@@ -40,8 +40,9 @@ final class DemoHueService: HueService {
         self.settings = settings
         if household == .erki {
             let erki = Self.erkiHome()
-            rooms = erki.rooms
-            lights = Self.debugUnreachable(erki.lights)
+            let adjusted = Self.debugAdjusted(rooms: erki.rooms, lights: erki.lights)
+            rooms = adjusted.rooms
+            lights = adjusted.lights
             scenes = erki.scenes
             scenePresets = erki.presets
             zones = []
@@ -110,22 +111,35 @@ final class DemoHueService: HueService {
                 "demo-plafonnier": LightPatch(on: false),
             ],
         ]
-        self.rooms = rooms
-        self.lights = Self.debugUnreachable(lights)
+        let adjusted = Self.debugAdjusted(rooms: rooms, lights: lights)
+        self.rooms = adjusted.rooms
+        self.lights = adjusted.lights
         self.scenes = scenes
     }
 
-    /// En Debug, `-TotemDemoUnreachable demo-plafonnier` rend cette lampe injoignable, pour les captures.
-    private static func debugUnreachable(_ lights: [Light]) -> [Light] {
+    /// En Debug, pour les captures : `-TotemDemoUnreachable demo-plafonnier` rend cette lampe injoignable,
+    /// `-TotemDemoOnlyRoom demo-salon` ne garde que cette pièce et ses lampes, `-TotemDemoLooseLamp YES` ajoute une
+    /// lampe rangée dans aucune pièce.
+    private static func debugAdjusted(rooms: [Room], lights: [Light]) -> (rooms: [Room], lights: [Light]) {
         #if DEBUG
-        guard let id = UserDefaults.standard.string(forKey: "TotemDemoUnreachable") else { return lights }
-        return lights.map { light in
-            var light = light
-            if light.id == id { light.isReachable = false }
-            return light
+        let defaults = UserDefaults.standard
+        var rooms = rooms
+        var lights = lights
+        if let id = defaults.string(forKey: "TotemDemoUnreachable"), let index = lights.firstIndex(where: { $0.id == id }) {
+            lights[index].isReachable = false
         }
+        if let id = defaults.string(forKey: "TotemDemoOnlyRoom") {
+            rooms = rooms.filter { $0.id == id }
+            lights = lights.filter { $0.roomId == id }
+        }
+        if defaults.bool(forKey: "TotemDemoLooseLamp") {
+            lights.append(Light(id: "demo-guirlande", name: "Guirlande", roomId: nil, roomName: nil, isOn: true,
+                                brightness: 70, colorHex: "#FFD27A", mirek: nil, supportsColor: false,
+                                supportsTemperature: false, supportsDimming: true, isReachable: true))
+        }
+        return (rooms, lights)
         #else
-        lights
+        (rooms, lights)
         #endif
     }
 
@@ -154,13 +168,15 @@ final class DemoHueService: HueService {
         }
     }
 
-    func activateScene(_ id: HueScene.ID) async throws {
+    @discardableResult
+    func activateScene(_ id: HueScene.ID) async throws -> Bool {
         guard let preset = scenePresets[id] else { throw HueError.sceneNotFound }
         for (lightId, patch) in preset {
             if let index = lights.firstIndex(where: { $0.id == lightId }) {
                 lights[index] = Self.apply(patch, to: lights[index])
             }
         }
+        return true
     }
 
     func playEffect(_ effect: LightEffect, on lightId: Light.ID) async throws {
