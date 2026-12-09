@@ -2,8 +2,9 @@ import Foundation
 
 /// Scènes lancées d'un geste (modes de l'accueil, scènes du Plan) et leur marque (`HomeModeMark`), une par pièce.
 /// Le pont ne dit pas quelle scène est active : la marque est posée tout de suite, puis, une fois la scène passée
-/// par la file des commandes Hue (elle peut attendre plus de 2 s derrière d'autres gestes), effacée si elle a échoué
-/// ou a été remplacée dans la file, sinon l'état des lampes est relevé quand la scène est installée.
+/// par la file des commandes Hue (elle peut attendre plus de 2 s derrière d'autres gestes), effacée si elle a échoué,
+/// a été remplacée dans la file par autre chose ou abandonnée (`cancelAll`), sinon l'état des lampes est relevé quand
+/// la scène est installée.
 /// Chaque page a son lanceur : une scène lancée de l'accueil n'est pas marquée sur le Plan, et inversement.
 @MainActor
 @Observable
@@ -52,9 +53,8 @@ final class SceneLauncher {
             }
             try? await clock.sleep(for: HomeModeRules.settleDelay)
             guard launches[key] == launch, let current = marks[key], current.states == nil else { return }
-            let settled = HomeModeRules.settled(current, lights: hue.lights, chargerId: hue.chargerPlugId)
-            // Rien d'allumé une fois la scène posée (un geste plus récent a tout éteint) : pas de scène à marquer.
-            marks[key] = settled.states?.values.contains(where: \.isOn) == true ? settled : nil
+            // Tout éteint entre-temps : la marque relevée ne peut plus s'allumer (`HomeModeRules.isActive`).
+            marks[key] = HomeModeRules.settled(current, lights: hue.lights, chargerId: hue.chargerPlugId)
         }
     }
 

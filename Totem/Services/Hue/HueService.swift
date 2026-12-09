@@ -20,8 +20,9 @@ protocol HueService: TotemService {
     func allOff() async throws
     /// Rallume chaque pièce qui a une lampe éteinte, sans la prise du chargeur.
     func allOn() async throws
-    /// Faux si la scène a été remplacée dans la file avant de partir (scène redemandée, pièce éteinte entre-temps) :
-    /// rien n'est parti, mais ce n'est pas un échec à signaler.
+    /// Faux si la scène a été remplacée dans la file avant de partir par autre chose (autre scène de la pièce, pièce
+    /// éteinte entre-temps) : rien n'est parti, mais ce n'est pas un échec à signaler. La même scène relancée
+    /// d'ailleurs avant son départ compte comme partie pour ses deux lanceurs.
     @discardableResult
     func activateScene(_ id: HueScene.ID) async throws -> Bool
     func playEffect(_ effect: LightEffect, on lightId: Light.ID) async throws
@@ -94,6 +95,14 @@ extension HueService {
     /// État de la tuile d'une pièce, prise du chargeur exclue.
     func tileState(_ roomId: Room.ID) -> LampTileState {
         HueHomeRules.tileState(lights(in: roomId), chargerId: chargerPlugId)
+    }
+
+    /// Commande d'un curseur de luminosité de pièce (accueil, Plan, VoiceOver), lue sur l'état affiché au moment
+    /// de l'envoi. La pièce compte comme allumée si une lampe graduable, hors prise du chargeur, l'est : une pièce
+    /// où seule une prise est allumée s'allume au curseur, qui sinon n'y réglerait rien.
+    func roomBrightnessPatch(_ roomId: Room.ID, level: Int) -> LightPatch {
+        let isLit = lights(in: roomId).contains { $0.isOn && $0.supportsDimming && $0.id != chargerPlugId }
+        return PlanRules.roomPatch(level: level, isLit: isLit)
     }
 
     /// Vrai s'il reste quelque chose à éteindre, prise du chargeur exclue.

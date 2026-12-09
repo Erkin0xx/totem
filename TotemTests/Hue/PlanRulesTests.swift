@@ -171,12 +171,19 @@ struct PlanRulesTests {
     }
 
     @Test func theBottomOfTheSliderTurnsTheRoomOff() {
-        #expect(PlanRules.roomPatch(level: 0) == LightPatch(on: false))
-        #expect(PlanRules.roomPatch(level: 1) == LightPatch(on: true, brightness: 1))
-        #expect(PlanRules.roomPatch(level: 120) == LightPatch(on: true, brightness: 100))
+        #expect(PlanRules.roomPatch(level: 0, isLit: true) == LightPatch(on: false))
+        #expect(PlanRules.roomPatch(level: 0, isLit: false) == LightPatch(on: false))
+        #expect(PlanRules.roomPatch(level: 1, isLit: false) == LightPatch(on: true, brightness: 1))
+        #expect(PlanRules.roomPatch(level: 120, isLit: false) == LightPatch(on: true, brightness: 100))
         #expect(PlanRules.level(0.524) == 52)
         #expect(PlanRules.level(-0.2) == 0)
         #expect(PlanRules.level(1.4) == 100)
+    }
+
+    /// Pièce allumée, même en partie : le curseur ne règle que la luminosité, dans les deux sens.
+    @Test func theSliderOfALitRoomNeverRelightsALamp() {
+        #expect(PlanRules.roomPatch(level: 30, isLit: true) == LightPatch(brightness: 30))
+        #expect(PlanRules.roomPatch(level: 100, isLit: true) == LightPatch(brightness: 100))
     }
 }
 

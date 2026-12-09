@@ -204,9 +204,14 @@ enum PlanRules {
         Int((SliderTracking.clamped(fraction) * 100).rounded())
     }
 
-    /// Commande de pièce pour un niveau du curseur vertical : en bas, la pièce s'éteint, comme au centre de
-    /// contrôle ; au-dessus, elle s'allume à ce niveau.
-    static func roomPatch(level: Int) -> LightPatch {
-        level <= 0 ? LightPatch(on: false) : LightPatch(on: true, brightness: min(100, level))
+    /// Commande de pièce pour un niveau de curseur (accueil, Plan, VoiceOver). En bas, la pièce s'éteint, comme au
+    /// centre de contrôle. Au-dessus, une pièce éteinte s'allume à ce niveau ; une pièce allumée, même en partie, ne
+    /// reçoit que la luminosité : monter ou baisser le curseur ne rallume jamais une lampe éteinte, comme le curseur
+    /// d'une pièce dans l'app Hue. Pour la rallumer : sa tuile, ou l'interrupteur de la pièce (éteindre, puis
+    /// rallumer). `isLit` : une lampe graduable de la pièce est allumée.
+    static func roomPatch(level: Int, isLit: Bool) -> LightPatch {
+        guard level > 0 else { return LightPatch(on: false) }
+        let brightness = min(100, level)
+        return isLit ? LightPatch(brightness: brightness) : LightPatch(on: true, brightness: brightness)
     }
 }
