@@ -32,7 +32,8 @@ protocol HueService: TotemService {
     func pair(host: String) async throws
     func unpair()
 
-    /// Affiche l'échec d'une commande lancée d'un geste (`lastError`), s'il n'est pas déjà affiché.
+    /// Affiche l'échec d'une commande lancée d'un geste dans `lastError` pendant quelques secondes. Le même
+    /// message déjà affiché (le service l'a signalé lui-même avant de lever l'erreur) n'est pas relancé.
     func reportFailure(_ error: any Error)
 }
 

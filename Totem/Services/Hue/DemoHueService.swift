@@ -173,7 +173,7 @@ final class DemoHueService: HueService {
     @ObservationIgnored private var errorTask: Task<Void, Never>?
 
     func reportFailure(_ error: any Error) {
-        guard let message = HueFailure.message(for: error) else { return }
+        guard let message = HueFailure.message(for: error), lastError != message else { return }
         lastError = message
         errorTask?.cancel()
         errorTask = Task { [weak self] in

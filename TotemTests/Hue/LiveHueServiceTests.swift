@@ -381,7 +381,7 @@ struct LiveHueServiceTests {
         let service = try await startConnected()
         defer { service.stop() }
         try await service.allOff()
-        #expect(HueHomeRules.allSwitch(lights: service.lights, chargerId: service.chargerPlugId) == .allOn)
+        #expect(HueHomeRules.allSwitch(lights: service.lights, rooms: service.rooms, chargerId: service.chargerPlugId) == .allOn)
         // La file des groupes espace deux commandes de 300 ms : l'horloge de test doit avancer.
         let task = Task { try await service.allOn() }
         await advance(0.5)
@@ -390,7 +390,7 @@ struct LiveHueServiceTests {
         #expect(put.path == "/clip/v2/resource/grouped_light/\(F.roomGroupId)")
         #expect(put.body == ["on": ["on": true]])
         #expect(service.light(F.colorLightId)?.isOn == true)
-        #expect(HueHomeRules.allSwitch(lights: service.lights, chargerId: service.chargerPlugId) == .allOff)
+        #expect(HueHomeRules.allSwitch(lights: service.lights, rooms: service.rooms, chargerId: service.chargerPlugId) == .allOff)
     }
 
     @Test func aFailedGestureShowsItsMessage() async throws {
@@ -429,7 +429,7 @@ struct LiveHueServiceTests {
         let off = #"[{"type":"update","data":[{"id":"\#(F.roomGroupId)","type":"grouped_light","on":{"on":false}},{"id":"\#(F.colorLightId)","type":"light","on":{"on":false}}]}]"#
         transport.emit("data: " + off + "\n\n")
         #expect(await waitUntil { service.tileState(F.roomId) == .off })
-        #expect(HueHomeRules.allSwitch(lights: service.lights, chargerId: F.orphanLightId) == .allOn)
+        #expect(HueHomeRules.allSwitch(lights: service.lights, rooms: service.rooms, chargerId: F.orphanLightId) == .allOn)
         let on = #"[{"type":"update","data":[{"id":"\#(F.colorLightId)","type":"light","on":{"on":true},"dimming":{"brightness":20.0}}]}]"#
         transport.emit("data: " + on + "\n\n")
         #expect(await waitUntil { service.tileState(F.roomId) == .partial(lit: 1, total: 2) })

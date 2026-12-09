@@ -9,6 +9,9 @@ struct HomeLightsSection: View {
     @Environment(\.allowedTones) private var allowedTones
     @State private var selectedRoomId: Room.ID?
     @State private var showsAllScenes = false
+    @State private var allSwitchGuard = HueAllSwitchGuard()
+    /// Doigt sur le curseur : une erreur attend qu'il se lève pour le remplacer.
+    @State private var isDraggingBrightness = false
 
     static let tileHeight: CGFloat = 60
     /// Trois colonnes dans l'emplacement large de 500 pt (spécification : environ 140 pt par tuile).
@@ -37,7 +40,7 @@ struct HomeLightsSection: View {
 
         VStack(alignment: .leading, spacing: theme.space.grid) {
             roomGrid(hue, rooms: rooms, selected: selected)
-            if let problem = problem(hue) {
+            if let problem = problem(hue), !isDraggingBrightness {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(TotemFont.body)
                     .foregroundStyle(theme.colors.color(HomeTones.lights(hasProblem: true), allowed: allowedTones,
@@ -45,7 +48,7 @@ struct HomeLightsSection: View {
                     .lineLimit(1)
                     .frame(height: 44)
             } else if let selected {
-                RoomBrightnessRow(room: selected, mode: hue.mode)
+                RoomBrightnessRow(room: selected, mode: hue.mode, isDragging: $isDraggingBrightness)
             }
             sceneRow(hue, scenes: scenes)
         }
@@ -93,10 +96,6 @@ struct HomeLightsSection: View {
         .frame(minHeight: Self.tileHeight, maxHeight: .infinity)
     }
 
-    /// État d'une tuile sans tenir compte de la prise du chargeur (voir `HueService.tileState`).
-    static func state(_ lights: [Light]) -> LampTileState {
-        HueHomeRules.tileState(lights, chargerId: nil)
-    }
 
     /// Les scènes qui tiennent entières, puis « … » qui les propose toutes si certaines manquent.
     private func sceneRow(_ hue: any HueService, scenes: [HueScene]) -> some View {
@@ -117,12 +116,13 @@ struct HomeLightsSection: View {
                 .accessibilityLabel("Toutes les scènes")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            let action = HueHomeRules.allSwitch(lights: hue.lights, chargerId: hue.chargerPlugId)
+            let action = allSwitchGuard.shown(HueHomeRules.allSwitch(lights: hue.lights, rooms: hue.rooms,
+                                                                    chargerId: hue.chargerPlugId))
             Button((action ?? .allOff).title) {
                 if let action { switchAll(action) }
             }
             .buttonStyle(PrimaryButtonStyle(minHeight: Self.controlHeight))
-            .disabled(action == nil)
+            .disabled(action == nil || allSwitchGuard.isBusy)
             .accessibilityHint((action ?? .allOff).accessibilityHint)
         }
         .frame(height: Self.controlHeight)
@@ -142,9 +142,15 @@ struct HomeLightsSection: View {
 
     private func switchAll(_ action: HueAllSwitch) {
         let hue = services.hue
-        switch action {
-        case .allOff: hue.perform("Tout éteindre") { try await hue.allOff() }
-        case .allOn: hue.perform("Tout allumer") { try await hue.allOn() }
+        let guarded = allSwitchGuard
+        let clock = services.environment.clock
+        Task {
+            await guarded.run(action, clock: clock) {
+                switch action {
+                case .allOff: await hue.perform("Tout éteindre") { try await hue.allOff() }.value
+                case .allOn: await hue.perform("Tout allumer") { try await hue.allOn() }.value
+                }
+            }
         }
     }
 
@@ -215,8 +221,7 @@ private struct RoomBrightnessRow: View {
     @Environment(\.theme) private var theme
     let room: Room
     var mode: ServiceMode = .live
-
-    static let nameWidth: CGFloat = 120
+    @Binding var isDragging: Bool
 
     var body: some View {
         let hue = services.hue
@@ -224,14 +229,15 @@ private struct RoomBrightnessRow: View {
         let brightness = HueSelection.roomBrightness(lights)
         let isOn = lights.contains(where: \.isOn)
         HStack(spacing: theme.space.grid) {
+            // Largeur du nom seulement : le curseur prend le reste, même dans l'emplacement étroit.
             Text(room.name)
                 .font(TotemFont.body)
                 .foregroundStyle(theme.colors.text)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(width: Self.nameWidth, alignment: .leading)
+                .fixedSize()
                 .accessibilityHidden(true)
-            ThrottledSlider(value: isOn ? (brightness ?? 100) : 1, range: 1...100, accessibilityLabel: "Luminosité de \(room.name)") { value in
+            ThrottledSlider(value: isOn ? (brightness ?? 100) : 1, range: 1...100, accessibilityLabel: "Luminosité de \(room.name)",
+                            isDragging: $isDragging) { value in
                 let id = room.id
                 hue.perform("Luminosité de \(room.name)") { try await hue.setRoom(id, LightPatch(on: true, brightness: value)) }
             }

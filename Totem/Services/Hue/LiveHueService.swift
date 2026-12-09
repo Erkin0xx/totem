@@ -598,6 +598,7 @@ final class LiveHueService: HueService {
     }
 
     private func report(message: String) {
+        guard lastError != message else { return }
         lastError = message
         errorTask?.cancel()
         errorTask = Task { [weak self, clock] in

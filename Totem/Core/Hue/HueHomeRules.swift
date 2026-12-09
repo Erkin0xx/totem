@@ -37,11 +37,11 @@ enum HueHomeRules {
         return lit == shown.count ? .on : .partial(lit: lit, total: shown.count)
     }
 
-    /// Ce que fait le bouton général ; nil s'il n'y a aucune lampe à commander.
-    static func allSwitch(lights: [Light], chargerId: Light.ID?) -> HueAllSwitch? {
-        let shown = shownLights(lights, chargerId: chargerId)
-        if shown.contains(where: \.isOn) { return .allOff }
-        return shown.contains(where: \.isReachable) ? .allOn : nil
+    /// Ce que fait le bouton général ; nil s'il n'y a rien à commander (« Tout allumer » qui n'allumerait aucune
+    /// pièce ne s'affiche pas).
+    static func allSwitch(lights: [Light], rooms: [Room], chargerId: Light.ID?) -> HueAllSwitch? {
+        if shownLights(lights, chargerId: chargerId).contains(where: \.isOn) { return .allOff }
+        return roomsToTurnOn(rooms: rooms, lights: lights, chargerId: chargerId).isEmpty ? nil : .allOn
     }
 
     /// Pièces que « Tout allumer » commande : celles qui ont au moins une lampe joignable hors prise du chargeur.
@@ -57,6 +57,40 @@ enum HueHomeRules {
     static func togglePatch(roomLights: [Light], chargerId: Light.ID?) -> LightPatch {
         let isOn = shownLights(roomLights, chargerId: chargerId).contains(where: \.isOn)
         return LightPatch(on: !isOn)
+    }
+}
+
+/// Bouton général pendant sa commande. La réponse optimiste retourne le libellé aussitôt (« Tout éteindre »
+/// devient « Tout allumer ») : sans ce verrou, un double toucher rallumerait toute la maison. Le bouton reste
+/// grisé jusqu'à la fin de la commande et garde son libellé au moins `hold`.
+@MainActor
+@Observable
+final class HueAllSwitchGuard {
+    static let hold: TimeInterval = 1.5
+
+    private(set) var held: HueAllSwitch?
+
+    var isBusy: Bool { held != nil }
+
+    func shown(_ computed: HueAllSwitch?) -> HueAllSwitch? {
+        held ?? computed
+    }
+
+    /// Lance la commande si aucune n'est en cours ; un second toucher pendant ce temps est ignoré.
+    func run(_ action: HueAllSwitch, clock: any AppClock, _ command: @MainActor () async -> Void) async {
+        guard held == nil else { return }
+        held = action
+        let start = clock.now
+        await command()
+        let remaining = Self.hold - clock.now.timeIntervalSince(start)
+        if remaining > 0 {
+            do {
+                try await clock.sleep(for: .milliseconds(Int64(remaining * 1000)))
+            } catch {
+                // Vue fermée pendant l'attente : le verrou tombe quand même.
+            }
+        }
+        held = nil
     }
 }
 

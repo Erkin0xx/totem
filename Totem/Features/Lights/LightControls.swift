@@ -30,6 +30,8 @@ struct ThrottledSlider: View {
     let range: ClosedRange<Int>
     var reversed = false
     let accessibilityLabel: String
+    /// Vrai tant que le doigt est sur le curseur.
+    var isDragging: Binding<Bool>?
     let send: @MainActor (Int) -> Void
 
     @State private var draft: Double?
@@ -41,6 +43,7 @@ struct ThrottledSlider: View {
             value: Binding(
                 get: { draft ?? position(of: value) },
                 set: { newValue in
+                    if draft == nil { isDragging?.wrappedValue = true }
                     draft = newValue
                     sender.call(self.value(at: newValue), clock: clock, send: send)
                 }
@@ -51,6 +54,7 @@ struct ThrottledSlider: View {
             sender.call(self.value(at: final), clock: clock, send: send)
             sender.flush()
             draft = nil
+            isDragging?.wrappedValue = false
         }
     }
 

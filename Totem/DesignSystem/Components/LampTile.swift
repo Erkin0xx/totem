@@ -41,6 +41,7 @@ struct LampTile: View {
     let select: () -> Void
 
     /// Le bouton se déclenche aussi au relâcher d'un appui long : ce relâcher-là ne doit pas basculer la pièce.
+    /// Remis à faux au début de chaque appui (deux signaux, pour qu'aucun toucher ne soit avalé).
     @State private var pressSelected = false
 
     var body: some View {
@@ -68,10 +69,12 @@ struct LampTile: View {
         .buttonStyle(TileVeilStyle { pressSelected = false })
         .disabled(state == .unreachable)
         .simultaneousGesture(
-            LongPressGesture(minimumDuration: Self.selectPressDuration).onEnded { _ in
-                pressSelected = true
-                select()
-            }
+            LongPressGesture(minimumDuration: Self.selectPressDuration)
+                .onChanged { _ in pressSelected = false }
+                .onEnded { _ in
+                    pressSelected = true
+                    select()
+                }
         )
         .frame(height: height)
         .background(state.isLit ? tint.opacity(0.22) : Color.white.opacity(0.04))
@@ -84,9 +87,17 @@ struct LampTile: View {
             }
         }
         .accessibilityLabel("\(name), \(spokenState)")
-        .accessibilityHint(state.isLit ? "Toucher pour éteindre" : "Toucher pour allumer")
+        .accessibilityHint(hint)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityAction(named: "Régler la luminosité", select)
+    }
+
+    private var hint: String {
+        switch state {
+        case .on, .partial: "Toucher pour éteindre"
+        case .off: "Toucher pour allumer"
+        case .unreachable: ""
+        }
     }
 
     private func tap() {

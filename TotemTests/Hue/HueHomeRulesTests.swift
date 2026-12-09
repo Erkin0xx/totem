@@ -42,20 +42,22 @@ struct HueHomeRulesTests {
 
     @Test func everythingOffOffersToTurnAllOn() {
         let lights = [lamp("a", on: false), lamp("b", room: "bureau", on: false), lamp("prise", room: "bureau", on: true)]
-        #expect(HueHomeRules.allSwitch(lights: lights, chargerId: "prise") == .allOn)
+        #expect(HueHomeRules.allSwitch(lights: lights, rooms: rooms, chargerId: "prise") == .allOn)
         #expect(HueAllSwitch.allOn.title == "Tout allumer")
     }
 
     @Test func anythingLitOffersToTurnAllOff() {
         let lights = [lamp("a", on: true), lamp("b", room: "bureau", on: false)]
-        #expect(HueHomeRules.allSwitch(lights: lights, chargerId: nil) == .allOff)
+        #expect(HueHomeRules.allSwitch(lights: lights, rooms: rooms, chargerId: nil) == .allOff)
         #expect(HueAllSwitch.allOff.title == "Tout éteindre")
     }
 
     @Test func nothingToCommandDisablesTheButton() {
-        #expect(HueHomeRules.allSwitch(lights: [], chargerId: nil) == nil)
-        #expect(HueHomeRules.allSwitch(lights: [lamp("prise", on: true)], chargerId: "prise") == nil)
-        #expect(HueHomeRules.allSwitch(lights: [lamp("a", on: false, reachable: false)], chargerId: nil) == nil)
+        #expect(HueHomeRules.allSwitch(lights: [], rooms: rooms, chargerId: nil) == nil)
+        #expect(HueHomeRules.allSwitch(lights: [lamp("prise", on: true)], rooms: rooms, chargerId: "prise") == nil)
+        #expect(HueHomeRules.allSwitch(lights: [lamp("a", on: false, reachable: false)], rooms: rooms, chargerId: nil) == nil)
+        // Des lampes éteintes, mais hors pièce : « Tout allumer » n'allumerait rien.
+        #expect(HueHomeRules.allSwitch(lights: [lamp("seule", room: nil, on: false)], rooms: rooms, chargerId: nil) == nil)
     }
 
     @Test func turningAllOnSkipsTheChargerAndEmptyRooms() {
@@ -84,16 +86,62 @@ struct HueHomeRulesTests {
 }
 
 @MainActor
+private final class RunCounter {
+    var count = 0
+}
+
+@MainActor
+struct HueAllSwitchGuardTests {
+    let clock = TestClock(Date(timeIntervalSince1970: 1_000))
+
+    /// Double toucher sur « Tout éteindre » : la réponse optimiste retourne le libellé, le second toucher ne doit
+    /// rien rallumer.
+    @Test func aSecondTapDuringTheCommandIsIgnored() async {
+        let demo = DemoHueService()
+        let guarded = HueAllSwitchGuard()
+        let runs = RunCounter()
+        let clock = clock
+        let first = Task {
+            await guarded.run(.allOff, clock: clock) {
+                runs.count += 1
+                try? await demo.allOff()
+            }
+        }
+        await letTasksRun()
+        #expect(guarded.isBusy)
+        #expect(HueHomeRules.allSwitch(lights: demo.lights, rooms: demo.rooms, chargerId: demo.chargerPlugId) == .allOn)
+        #expect(guarded.shown(.allOn) == .allOff)
+        await guarded.run(.allOn, clock: clock) {
+            runs.count += 1
+            try? await demo.allOn()
+        }
+        #expect(runs.count == 1)
+        #expect(!demo.hasLightsToTurnOff)
+        clock.advance(by: HueAllSwitchGuard.hold)
+        await first.value
+        #expect(!guarded.isBusy)
+        #expect(guarded.shown(.allOn) == .allOn)
+    }
+
+    @Test func aSlowCommandReleasesAsSoonAsItEnds() async {
+        let guarded = HueAllSwitchGuard()
+        let clock = clock
+        await guarded.run(.allOn, clock: clock) { clock.advance(by: 3) }
+        #expect(!guarded.isBusy)
+    }
+}
+
+@MainActor
 struct DemoHueHomeTests {
     @Test func allOnRelightsEveryRoomButNotTheCharger() async throws {
         let demo = DemoHueService()
         try await demo.allOff()
         try await demo.setLight("demo-prise-chargeur", LightPatch(on: false))
-        #expect(HueHomeRules.allSwitch(lights: demo.lights, chargerId: demo.chargerPlugId) == .allOn)
+        #expect(HueHomeRules.allSwitch(lights: demo.lights, rooms: demo.rooms, chargerId: demo.chargerPlugId) == .allOn)
         try await demo.allOn()
         #expect(demo.lights.filter { $0.id != "demo-prise-chargeur" }.allSatisfy { $0.isOn })
         #expect(demo.light("demo-prise-chargeur")?.isOn == false)
-        #expect(HueHomeRules.allSwitch(lights: demo.lights, chargerId: demo.chargerPlugId) == .allOff)
+        #expect(HueHomeRules.allSwitch(lights: demo.lights, rooms: demo.rooms, chargerId: demo.chargerPlugId) == .allOff)
     }
 
     @Test func theBureauTileIsOffWhileOnlyTheChargerRuns() {
