@@ -14,7 +14,7 @@ struct PlanPage: View {
     @State private var placingSelection: Light.ID?
     @State private var panelLightId: Light.ID?
     @State private var selectedEntryId: PlanRoomEntry.ID?
-    @State private var launcher = SceneLauncher()
+    @State private var launcher = SceneLauncher(scope: .perRoom)
     @State private var allSwitchGuard = HueAllSwitchGuard()
 
     var body: some View {

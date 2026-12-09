@@ -8,18 +8,29 @@ import Foundation
 @MainActor
 @Observable
 final class SceneLauncher {
+    /// Une marque par pièce (Plan), ou une seule pour toute la page (modes de l'accueil, qui peuvent venir de deux
+    /// pièces : lancer l'un efface l'autre, comme avant la mise en commun).
+    enum Scope {
+        case perRoom, page
+    }
+
     private(set) var marks: [String: HomeModeMark] = [:]
+    @ObservationIgnored private let scope: Scope
     /// Compte les lancements par pièce : seul le dernier relève l'état ou efface la marque.
     @ObservationIgnored private var launches: [String: Int] = [:]
 
+    init(scope: Scope) {
+        self.scope = scope
+    }
+
     func isActive(_ scene: HueScene, lights: [Light], chargerId: Light.ID?) -> Bool {
-        HomeModeRules.isActive(marks[Self.key(scene.roomId)], sceneId: scene.id, lights: lights, chargerId: chargerId)
+        HomeModeRules.isActive(marks[key(scene)], sceneId: scene.id, lights: lights, chargerId: chargerId)
     }
 
     /// Rend la tâche qui suit la scène jusqu'à sa marque définitive, pour les tests ; les vues l'ignorent.
     @discardableResult
     func activate(_ scene: HueScene, hue: any HueService, clock: any AppClock) -> Task<Void, Never> {
-        let key = Self.key(scene.roomId)
+        let key = key(scene)
         let launch = (launches[key] ?? 0) + 1
         launches[key] = launch
         marks[key] = HomeModeMark(sceneId: scene.id, roomId: scene.roomId, states: nil)
@@ -47,8 +58,11 @@ final class SceneLauncher {
         }
     }
 
-    private static func key(_ roomId: Room.ID?) -> String {
-        roomId ?? ""
+    private func key(_ scene: HueScene) -> String {
+        switch scope {
+        case .perRoom: scene.roomId ?? ""
+        case .page: ""
+        }
     }
 }
 

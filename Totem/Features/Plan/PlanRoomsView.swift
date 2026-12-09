@@ -47,8 +47,9 @@ struct PlanRoomsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    /// Squelettes seulement pendant la première lecture du pont. Pont pas relié : la page montre déjà sa carte
-    /// « Relier le pont ». Pont lu sans pièce : le dire, plutôt qu'un chargement sans fin.
+    /// Squelettes seulement pendant la première lecture du pont. Pont pas relié ou injoignable : la page le dit
+    /// déjà (carte « Relier le pont », bandeau d'erreur). Pont lu sans pièce : le dire, plutôt qu'un chargement
+    /// sans fin.
     @ViewBuilder
     private func empty(_ connection: HueConnection) -> some View {
         switch connection {
@@ -58,9 +59,9 @@ struct PlanRoomsView: View {
                     Card { Skeleton(height: 60).frame(maxHeight: .infinity, alignment: .top) }
                 }
             }
-        case .notConfigured:
+        case .notConfigured, .unreachable:
             EmptyView()
-        case .connected, .unreachable:
+        case .connected:
             Card {
                 VStack(spacing: 6) {
                     Image(systemName: "lightbulb.2")

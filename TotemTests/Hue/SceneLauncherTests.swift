@@ -20,7 +20,7 @@ struct SceneLauncherTests {
     }
 
     @Test func aSceneIsMarkedRightAwayThenSettled() async throws {
-        let launcher = SceneLauncher()
+        let launcher = SceneLauncher(scope: .perRoom)
         let soiree = try scene("demo-soiree")
         let settle = launcher.activate(soiree, hue: demo, clock: clock)
         #expect(launcher.marks["demo-salon"]?.sceneId == "demo-soiree")
@@ -33,7 +33,7 @@ struct SceneLauncherTests {
 
     @Test func aSupersededSceneLosesItsMark() async throws {
         let hue = SupersededHue(demo)
-        let launcher = SceneLauncher()
+        let launcher = SceneLauncher(scope: .perRoom)
         let settle = launcher.activate(try scene("demo-soiree"), hue: hue, clock: clock)
         await settle.value
         #expect(launcher.marks["demo-salon"] == nil)
@@ -41,14 +41,14 @@ struct SceneLauncherTests {
     }
 
     @Test func aFailedSceneLosesItsMark() async throws {
-        let launcher = SceneLauncher()
+        let launcher = SceneLauncher(scope: .perRoom)
         let ghost = HueScene(id: "inconnue", name: "Fantôme", roomId: "demo-salon", roomName: "Salon")
         await launcher.activate(ghost, hue: demo, clock: clock).value
         #expect(launcher.marks["demo-salon"] == nil)
     }
 
     @Test func turningTheRoomOffBeforeItSettlesLeavesNoMark() async throws {
-        let launcher = SceneLauncher()
+        let launcher = SceneLauncher(scope: .perRoom)
         let settle = launcher.activate(try scene("demo-soiree"), hue: demo, clock: clock)
         await waitForSettle()
         try await demo.setRoom("demo-salon", LightPatch(on: false))
@@ -58,7 +58,7 @@ struct SceneLauncherTests {
     }
 
     @Test func twoRoomsKeepTheirOwnMark() async throws {
-        let launcher = SceneLauncher()
+        let launcher = SceneLauncher(scope: .perRoom)
         let soiree = launcher.activate(try scene("demo-soiree"), hue: demo, clock: clock)
         let nuit = launcher.activate(try scene("demo-nuit"), hue: SupersededHue(demo), clock: clock)
         await nuit.value
@@ -69,8 +69,21 @@ struct SceneLauncherTests {
         #expect(launcher.marks["demo-chambre"] == nil)
     }
 
+    @Test func homeModesFromTwoRoomsShareOneMark() async throws {
+        let launcher = SceneLauncher(scope: .page)
+        let soiree = launcher.activate(try scene("demo-soiree"), hue: demo, clock: clock)
+        let nuit = launcher.activate(try scene("demo-nuit"), hue: demo, clock: clock)
+        await soiree.value
+        await waitForSettle()
+        clock.release()
+        await nuit.value
+        #expect(launcher.marks.count == 1)
+        #expect(launcher.marks.values.first?.sceneId == "demo-nuit")
+        #expect(!launcher.isActive(try scene("demo-soiree"), lights: demo.lights, chargerId: demo.chargerPlugId))
+    }
+
     @Test func onlyTheLastLaunchInARoomCounts() async throws {
-        let launcher = SceneLauncher()
+        let launcher = SceneLauncher(scope: .perRoom)
         let first = launcher.activate(try scene("demo-soiree"), hue: demo, clock: clock)
         let second = launcher.activate(try scene("demo-cinema"), hue: demo, clock: clock)
         // Le premier lancement, dépassé, n'attend rien ni ne touche à la marque du second.

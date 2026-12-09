@@ -15,7 +15,7 @@ struct HomeLightsSection: View {
     @Environment(\.allowedTones) private var allowedTones
     @State private var showsScenes = false
     @State private var allSwitchGuard = HueAllSwitchGuard()
-    @State private var launcher = SceneLauncher()
+    @State private var launcher = SceneLauncher(scope: .page)
     /// Doigt sur un curseur : une erreur attend qu'il se lève pour remplacer les modes.
     @State private var isDraggingBrightness = false
 

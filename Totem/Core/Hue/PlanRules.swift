@@ -96,6 +96,7 @@ enum PlanRules {
         return max(1, Int((width + spacing) / (minTileWidth + spacing)))
     }
 
+    /// Lignes de tuiles pour `count` lampes à `columns` par ligne.
     static func lampRows(count: Int, columns: Int) -> Int {
         guard count > 0 else { return 0 }
         let perRow = max(1, columns)
