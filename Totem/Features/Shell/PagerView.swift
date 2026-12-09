@@ -23,6 +23,8 @@ struct PagerView: View {
         let router = services.router
         let isDockAllowed = DockRules.isAllowed(isGuestActive: services.modes.isActive(.guest),
                                                 isGoodNightActive: services.modes.isActive(.goodNight))
+        // Le glissement depuis le bas n'agit que sur un dock permis, non épinglé, sans fenêtre par-dessus les pages.
+        let canSwipe = isDockAllowed && !dock.isPinned && !showsWifi && !router.isBlackout
         ZStack {
             let wifi = $showsWifi
             pages(router: router)
@@ -32,7 +34,11 @@ struct PagerView: View {
             DockOverlay(dock: dock, current: router.page ?? .home, select: { router.page = $0 },
                         showWifi: { showsWifi = true })
         }
+        .background {
+            DockSwipeGesture(dock: dock, isEnabled: canSwipe)
+        }
         .ignoresSafeArea()
+        .modifier(DockEdgeDeferral(dock: dock, canSwipe: canSwipe))
         .overlay {
             if showsWifi {
                 WifiQRPopup { showsWifi = false }
@@ -118,6 +124,19 @@ struct PagerView: View {
             // Défilement repris au doigt en route : la page est celle où il s'est arrêté.
             if let scrolledPage, scrolledPage != router.page { router.page = scrolledPage }
         }
+    }
+}
+
+/// Diffère les gestes système du bord bas tant que le glissement peut ouvrir le dock : le premier glissement revient
+/// à Totem, le Dock d'iPadOS demande un second glissement. Dock déjà montré, épinglé, interdit (Invité, Bonne nuit) ou
+/// couvert : le geste système reste direct. Un modificateur à part, pour que l'apparition du dock ne recalcule que
+/// lui et pas toute la vue des pages.
+private struct DockEdgeDeferral: ViewModifier {
+    let dock: DockController
+    let canSwipe: Bool
+
+    func body(content: Content) -> some View {
+        content.defersSystemGestures(on: canSwipe && !dock.isRevealed ? .bottom : [])
     }
 }
 

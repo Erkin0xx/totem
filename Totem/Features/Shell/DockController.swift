@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 
@@ -6,6 +7,8 @@ import Observation
 @Observable
 final class DockController {
     private(set) var isRevealed = false
+    /// Avancée du dock qui suit un glissement depuis le bas, de 0 à 1 ; nil hors glissement (`DockSwipeRules`).
+    private(set) var swipeProgress: CGFloat?
     /// Épinglé : ne se cache jamais seul (VoiceOver, `-TotemDock visible`).
     var isPinned = false {
         didSet { if isPinned { reveal() } else { scheduleHide() } }
@@ -15,6 +18,7 @@ final class DockController {
         didSet {
             guard isAllowed != oldValue else { return }
             if !isAllowed {
+                swipeProgress = nil
                 hide()
             } else if isPinned {
                 // VoiceOver : le dock revient à la fin de Bonne nuit sans qu'on cherche la poignée.
@@ -30,7 +34,7 @@ final class DockController {
     @ObservationIgnored private var touches = 0
     @ObservationIgnored private var hideTask: Task<Void, Never>?
 
-    /// Toucher sur la poignée, ou dock épinglé.
+    /// Toucher sur la poignée, glissement depuis le bas, ou dock épinglé.
     func reveal() {
         guard isAllowed else { return }
         lastActivity = clock.now
@@ -40,6 +44,21 @@ final class DockController {
 
     func revealFromHandle() {
         reveal()
+    }
+
+    /// Un glissement depuis le bas ne peut commencer que sur un dock permis et caché.
+    var acceptsSwipe: Bool { isAllowed && !isRevealed }
+
+    /// Le doigt monte ou descend pendant un glissement depuis le bas.
+    func swipeMoved(progress: CGFloat) {
+        swipeProgress = acceptsSwipe ? progress : nil
+    }
+
+    /// Fin du glissement : le dock s'ouvre, ou redescend sous le bord. Les deux changements partent ensemble, le dock
+    /// repart de là où le doigt l'a laissé.
+    func swipeEnded(opens: Bool) {
+        swipeProgress = nil
+        if opens { reveal() }
     }
 
     func hide() {

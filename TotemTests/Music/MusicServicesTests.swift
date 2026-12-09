@@ -96,7 +96,7 @@ struct DemoMusicServiceTests {
     @Test func simulatedVolumeIsClamped() {
         let music = DemoMusicService(clock: clock)
         music.setVolume(VolumeRules.stepped(music.volume, up: true))
-        #expect(music.volume == 7.0 / 16)
+        #expect(music.volume == 9.0 / 20)
         music.setVolume(2)
         #expect(music.volume == 1)
         #expect(!music.drivesSystemVolume)
