@@ -60,8 +60,7 @@ private struct LampPlacementRowView: View {
                 }
             }
             .padding(.horizontal, theme.space.grid)
-            // Ligne de liste : 48 pt (plancher 44), pour que dix lampes tiennent sans ligne coupée au bas du panneau.
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: theme.space.minTouch, alignment: .leading)
             .background { if isSelected { shape.fill(theme.materials.control) } }
             .overlay { if isSelected { shape.strokeBorder(theme.colors.primary, lineWidth: 2) } }
             .contentShape(shape)
