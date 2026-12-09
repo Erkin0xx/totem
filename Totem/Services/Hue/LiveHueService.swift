@@ -347,16 +347,20 @@ final class LiveHueService: HueService {
     }
 
     /// Commande d'un `grouped_light`, avec réponse optimiste sur ses lampes. Les commandes de ces lampes et la scène
-    /// de la pièce qui attendent encore leur tour sont retirées : parties après, elles défairaient celle-ci (pièce
-    /// éteinte pendant que « Tout allumer » la rallumait lampe par lampe). Une commande plus récente de ces lampes
-    /// part après elle (`HueCommandLane`).
+    /// de la pièce qui attendent encore leur tour sont retirées si celle-ci les couvre entièrement (pièce éteinte
+    /// pendant que « Tout allumer » la rallumait lampe par lampe) ; sinon elles partent avant elle, dans l'ordre des
+    /// gestes (`HueCommandLane`) : une luminosité de pièce n'efface ni une scène ni une couleur de lampe.
     private func sendGroup(_ groupId: String, _ patch: LightPatch, members: [Light], failure: HueError?) async throws {
         let sequences = members.map { light in
             (light.id, overlay.push(HueMapping.restricted(patch, to: light), for: light.id))
         }
         publishLights()
         let memberIds = members.map(\.id)
-        lane.drop(keys: replacedLightKeys(memberIds).union([Self.sceneKey(groupId)]))
+        let membersByKey = Dictionary(members.map { (Self.lightKey($0.id), $0) }, uniquingKeysWith: { first, _ in first })
+        lane.drop(keys: replacedLightKeys(memberIds).union([Self.sceneKey(groupId)])) { key, pending in
+            guard let light = membersByKey[key], let pending else { return patch.on == false }
+            return HueMapping.restricted(patch, to: light).covers(pending)
+        }
         let slot = HueCommandLane.Slot(key: Self.groupKey(groupId), channel: .group, spacingKey: Self.groupKey(groupId),
                                        scope: Set(memberIds))
         do {
@@ -434,8 +438,9 @@ final class LiveHueService: HueService {
     }
 
     /// Une scène par pièce dans la file : redemandée avant son départ, seule la dernière part. Les commandes de
-    /// ses lampes et la commande de sa pièce encore en attente sont retirées, comme pour une commande de pièce ;
-    /// scène et pièce partagent la seconde d'écart du `grouped_light`.
+    /// ses lampes et la commande de sa pièce encore en attente sont retirées, une scène réglant tout ; scène et
+    /// pièce partagent la seconde d'écart du `grouped_light`. Le rappel bascule aussi la prise du chargeur si elle
+    /// est dans la pièce : elle reçoit ensuite l'état qu'elle avait avant la scène, celui de la règle de charge.
     func activateScene(_ id: HueScene.ID) async throws {
         try ensureConfigured()
         guard let scene = scenes.first(where: { $0.id == id }) else { throw HueError.sceneNotFound }
@@ -444,14 +449,19 @@ final class LiveHueService: HueService {
         let key = Self.sceneKey(groupId ?? scene.roomId ?? id)
         lane.drop(keys: replacedLightKeys(lightIds).union(groupId.map { [Self.groupKey($0)] } ?? []))
         let slot = HueCommandLane.Slot(key: key, channel: .group, spacingKey: groupId.map(Self.groupKey) ?? key, scope: lightIds)
+        let charger = chargerPlugId.flatMap { lightIds.contains($0) ? $0 : nil }
+        let plugRestore = PlugRestore()
         do {
             try await lane.run(replacing: slot) { [weak self] in
                 guard let self else { return }
+                // Lu avant le rappel : le flux d'événements peut annoncer la prise basculée avant la réponse.
+                let wanted = charger.flatMap { id in self.lights.first { $0.id == id }?.isOn }
                 try await self.put("scene", id, HueMapping.sceneRecallBody)
                 for (lightId, action) in HueMapping.sceneActions(id, in: self.resources) {
                     self.resources.merge(HueMapping.expectedState(after: action), into: "light", id: lightId)
                 }
                 self.publish()
+                if let charger, let wanted, self.baseLights.first(where: { $0.id == charger })?.isOn != wanted { plugRestore.isOn = wanted }
             }
         } catch is HueCommandSuperseded {
         } catch is CancellationError {
@@ -461,6 +471,22 @@ final class LiveHueService: HueService {
             report(.sceneFailed)
             throw HueError.sceneFailed
         }
+        // Une commande de la règle de charge arrivée depuis attend déjà son tour derrière la scène : elle décide.
+        guard let charger, let wanted = plugRestore.isOn, overlay.patch(for: charger) == nil,
+              let plug = baseLights.first(where: { $0.id == charger }) else { return }
+        do {
+            try await sendSingle(plug, LightPatch(on: wanted))
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            Log.hue.error("Prise du chargeur non rétablie après la scène : \(error.localizedDescription, privacy: .public)")
+            report(.lightDidNotRespond(plug.name))
+        }
+    }
+
+    /// État de la prise du chargeur à rétablir après une scène, noté par l'opération de rappel.
+    private final class PlugRestore {
+        var isOn: Bool?
     }
 
     func playEffect(_ effect: LightEffect, on lightId: Light.ID) async throws {

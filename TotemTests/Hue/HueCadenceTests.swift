@@ -297,6 +297,74 @@ struct HueCommandLaneTests {
         #expect(abs(sent[1].1 - sent[0].1 - HueCadence.sameGroup) < 0.01)
     }
 
+    /// Retirer une commande libère aussitôt celle qui attendait derrière elle sur les mêmes lampes.
+    @Test func droppingACommandReleasesTheOneWaitingBehindIt() async throws {
+        let lane = serviceLane()
+        var sent: [(String, TimeInterval)] = []
+        let first = Task { try await lane.run(groupSlot("salon", ["a"]), patch: LightPatch(on: true)) { _ in sent.append(("salon on", clock.now.timeIntervalSince1970)) } }
+        await letTasksRun(5)
+        clock.advance(by: 0.2)
+        let waiting = Task { try await lane.run(groupSlot("salon", ["a"]), patch: LightPatch(on: false)) { _ in sent.append(("salon off", clock.now.timeIntervalSince1970)) } }
+        await letTasksRun(5)
+        let lamp = Task { try await lane.run(lightSlot("a"), patch: LightPatch(brightness: 10)) { _ in sent.append(("a", clock.now.timeIntervalSince1970)) } }
+        await letTasksRun(5)
+        #expect(sent.map(\.0) == ["salon on"])
+        lane.drop(keys: ["salon"])
+        await letTasksRun(10)
+        try await first.value
+        await #expect(throws: HueCommandSuperseded.self) { try await waiting.value }
+        try await lamp.value
+        #expect(sent.map(\.0) == ["salon on", "a"])
+        #expect(abs(sent[1].1 - 1.2) < 0.001)
+    }
+
+    /// Un retrait sous condition garde ce que la commande plus récente ne couvre pas.
+    @Test func dropKeepsWhatIsNotCovered() async throws {
+        let lane = serviceLane()
+        var sent: [String] = []
+        let busy = Task { try await lane.run(lightSlot("x"), patch: LightPatch(on: true)) { _ in sent.append("x") } }
+        await letTasksRun(5)
+        let color = Task { try await lane.run(lightSlot("a"), patch: LightPatch(colorHex: "#FF0000")) { _ in sent.append("a") } }
+        let on = Task { try await lane.run(lightSlot("b"), patch: LightPatch(on: true)) { _ in sent.append("b") } }
+        await letTasksRun(5)
+        lane.drop(keys: ["light/a", "light/b"]) { _, pending in LightPatch(on: true, brightness: 40).covers(pending!) }
+        for _ in 0..<5 {
+            await letTasksRun()
+            clock.advance(by: 0.1)
+        }
+        try await busy.value
+        try await color.value
+        await #expect(throws: HueCommandSuperseded.self) { try await on.value }
+        #expect(sent == ["x", "a"])
+    }
+
+    @Test func coverageOfPatches() {
+        #expect(LightPatch(on: false).covers(LightPatch(on: true, colorHex: "#FF0000")))
+        #expect(LightPatch(on: true, brightness: 40).covers(LightPatch(on: false, brightness: 10)))
+        #expect(!LightPatch(brightness: 40).covers(LightPatch(on: true)))
+        #expect(!LightPatch(on: true, brightness: 40).covers(LightPatch(colorHex: "#FF0000")))
+        #expect(LightPatch(mirek: 300).covers(LightPatch(colorHex: "#FF0000")))
+    }
+
+    /// L'appelant annulé ne retire pas sa commande : elle part à son tour et l'appelant se termine.
+    @Test func aCancelledCallerStillSendsAndReturns() async throws {
+        let lane = serviceLane()
+        var sent: [String] = []
+        let busy = Task { try await lane.run(groupSlot("salon", ["a"]), patch: LightPatch(on: true)) { _ in sent.append("salon") } }
+        await letTasksRun(5)
+        let caller = Task { try await lane.run(groupSlot("salon", ["a"]), patch: LightPatch(on: false)) { _ in sent.append("salon off") } }
+        await letTasksRun(5)
+        caller.cancel()
+        for _ in 0..<12 {
+            await letTasksRun()
+            clock.advance(by: 0.1)
+        }
+        try await busy.value
+        try await caller.value
+        #expect(sent == ["salon", "salon off"])
+        #expect(lane.pendingCount == 0)
+    }
+
     @Test func cancelAllFailsPendingCommands() async {
         let lane = HueCommandLane(minInterval: 1, clock: clock)
         let first = Task { try await lane.run {} }

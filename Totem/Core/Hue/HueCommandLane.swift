@@ -16,6 +16,18 @@ enum HueCadence {
     static let answer: TimeInterval = 1
 }
 
+extension LightPatch {
+    /// Vrai si ce patch, appliqué après `other`, en efface tout l'effet : une extinction efface tout, sinon chaque
+    /// champ de `other` doit être repris (couleur et température comptent pour un seul champ).
+    func covers(_ other: LightPatch) -> Bool {
+        if on == false { return true }
+        if other.on != nil, on == nil { return false }
+        if other.brightness != nil, brightness == nil { return false }
+        if other.colorHex != nil || other.mirek != nil, colorHex == nil, mirek == nil { return false }
+        return true
+    }
+}
+
 /// Fin d'une commande retirée de la file avant son départ parce qu'une commande plus récente la remplace
 /// (pièce éteinte pendant que ses lampes attendaient, scène redemandée). Ce n'est pas un échec : rien à afficher.
 struct HueCommandSuperseded: Error, Equatable {}
@@ -154,13 +166,17 @@ final class HueCommandLane {
         try await enqueue(Entry(slot: slot, payload: nil, operation: operation))
     }
 
-    /// Retire de la file les commandes en attente de ces clés : une commande plus récente les remplace. Elles se
+    /// Retire de la file les commandes en attente de ces clés que `covered` juge entièrement couvertes par une
+    /// commande plus récente (il reçoit la clé et le patch en attente, `nil` pour une commande sans patch). Elles se
     /// terminent en `HueCommandSuperseded` ; celles déjà parties ne sont pas rattrapées.
-    func drop(keys: Set<String>) {
+    func drop(keys: Set<String>, where covered: (String, LightPatch?) -> Bool = { _, _ in true }) {
         guard !keys.isEmpty else { return }
-        let dropped = queue.filter { $0.slot.key.map(keys.contains) == true }
+        let dropped = queue.filter { entry in
+            guard let key = entry.slot.key, keys.contains(key) else { return false }
+            return covered(key, (entry.payload as? PayloadBox<LightPatch>)?.value)
+        }
         guard !dropped.isEmpty else { return }
-        queue.removeAll { $0.slot.key.map(keys.contains) == true }
+        queue.removeAll { entry in dropped.contains { $0 === entry } }
         for entry in dropped { entry.finish(HueCommandSuperseded()) }
         // Une commande qui attendait derrière une commande retirée peut partir plus tôt.
         wake()
