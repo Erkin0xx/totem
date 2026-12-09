@@ -1,7 +1,7 @@
 import CoreGraphics
 
 /// Format de l'agenda sur l'accueil (Réglages, Agenda et travail) : la journée dans une carte de la colonne
-/// principale, ou la semaine en bande sur toute la largeur de la rangée 2.
+/// principale, ou la semaine en bande dans la rangée 2, à gauche de la musique.
 enum HomeAgendaFormat: String, CaseIterable, Codable, Sendable, Identifiable {
     case day, week
 
@@ -22,8 +22,10 @@ enum HomeAgendaFormat: String, CaseIterable, Codable, Sendable, Identifiable {
 ///   de la zone : les lampes ne sont jamais étirées en demi-colonne, et la rangée 2 reçoit ce qui reste.
 /// - Rangée 2, format Journée : trois colonnes égales, la première pour les messages et l'agenda du jour (colonne
 ///   principale), les deux autres pour les cartes qui coulent.
-/// - Rangée 2, format Semaine : la bande des sept jours sur toute la largeur. Les messages passent alors dans les
-///   colonnes de la rangée 1, avant les autres cartes.
+/// - Rangée 2, format Semaine : la bande des jours (cinq visibles, qui défilent), puis la musique à droite, alignée
+///   sur la dernière colonne occupée de la rangée 1. Les messages passent alors dans les colonnes de la rangée 1, avant les
+///   autres cartes. Si la musique ne tient pas à la hauteur de la rangée, elle est repliée et la bande prend toute
+///   la largeur.
 ///
 /// Le format Semaine n'est gardé que s'il laisse à la bande `weekMinimumHeight` et ne replie aucune carte
 /// prioritaire (messages, carte datée du jour) : sinon l'accueil repasse seul au format Journée (`keepsWeek`).
@@ -194,8 +196,10 @@ enum HomeGridFit {
         case main
         /// Cartes qui coulent dans les colonnes libres.
         case flow
-        /// Bande de la semaine, toute la largeur de la rangée 2.
+        /// Bande de la semaine, rangée 2, à gauche de la musique.
         case week
+        /// Musique : à droite de la bande en format Semaine ; en format Journée, une carte qui coule comme les autres.
+        case music
     }
 
     struct Item: Equatable, Sendable {
@@ -204,6 +208,9 @@ enum HomeGridFit {
         var isFlexible = false
         /// Carte datée du jour : placée avant les autres, et jamais repliée par le format Semaine.
         var isPriority = false
+        /// Pour la musique : coule avec les autres cartes en format Journée. Faux quand l'accueil de ce moment ne la
+        /// montre que pour accompagner la bande (la nuit) : elle est alors écartée en format Journée.
+        var showsInDayFormat = true
     }
 
     /// Placement complet : cadres depuis le haut à gauche de la zone des rangées, sous l'en-tête.
@@ -217,7 +224,7 @@ enum HomeGridFit {
         var firstRowHeight: CGFloat
         var secondRowHeight: CGFloat
         /// Largeurs de mesure : lampes, colonnes 1 et 2 de la rangée 1, colonne principale (ou bande), colonnes 2 et 3
-        /// de la rangée 2.
+        /// de la rangée 2 (en format Semaine : la musique, puis rien).
         var measured: [CGFloat]
         /// Largeur d'une colonne de la rangée 2 quand les trois sont occupées (pose des cartes repliées).
         var nominalColumnWidth: CGFloat
@@ -258,7 +265,8 @@ enum HomeGridFit {
                                    spacing: CGFloat, maxCards: Int, ideal: (Int, CGFloat) -> CGFloat?) -> Attempt {
         let first = widths(total: width, fractions: firstRowFractions, used: [true, true, true], spacing: spacing)
         let second = widths(total: width, fractions: secondRowFractions, used: [true, true, true], spacing: spacing)
-        let nominal = format == .week ? first + [width, second[1], second[2]] : first + second
+        // En format Semaine, la musique prend la largeur de la dernière colonne de la rangée 1 et s'aligne sur elle.
+        let nominal = format == .week ? first + [max(0, width - first[2] - spacing), first[2], 0] : first + second
         func attempt(_ measured: [CGFloat]) -> Attempt {
             place(format, measured: measured, items: items, width: width, height: height, spacing: spacing,
                   maxCards: maxCards, columnWidth: second[0], ideal: ideal)
@@ -277,10 +285,17 @@ enum HomeGridFit {
         let wide = indices.first { items[$0].role == .wide && (ideal($0, measured[0]) ?? 1) > emptyThreshold }
         let wideIdeal = wide.map { min(ideal($0, measured[0]) ?? equalRow, equalRow) }
         let week = format == .week ? indices.first { items[$0].role == .week } : nil
+        let music = format == .week ? indices.first { items[$0].role == .music } : nil
+        let musicIdeal = music.map { ideal($0, measured[4]) ?? flexibleMinimum } ?? 0
+        let musicCounts = musicIdeal > emptyThreshold
         let mainItems: [Int]
-        var flowItems = indices.filter { items[$0].role == .flow }
+        var flowItems = indices.filter {
+            items[$0].role == .flow || (format == .day && items[$0].role == .music && items[$0].showsInDayFormat)
+        }
         var flowPriority = flowItems.map { items[$0].isPriority }
-        var unused = indices.filter { items[$0].role == .week && $0 != week }
+        var unused = indices.filter {
+            (items[$0].role == .week && $0 != week) || (items[$0].role == .music && $0 != music && !flowItems.contains($0))
+        }
         switch format {
         case .day:
             mainItems = indices.filter { items[$0].role == .main }
@@ -300,7 +315,8 @@ enum HomeGridFit {
         func fits(first: CGFloat, second: CGFloat) -> (main: Fit, flow: Fit) {
             let main = fit(ideals: mainIdeals, heights: [second], spacing: spacing)
             let placedMain = main.columns.joined().count
-            let budget = max(0, maxCards - (wide == nil ? 0 : 1) - (week == nil ? 0 : 1) - placedMain)
+            let budget = max(0, maxCards - (wide == nil ? 0 : 1) - (week == nil ? 0 : 1) - (musicCounts ? 1 : 0)
+                                - placedMain)
             let heights = format == .day ? [first, first, second, second] : [first, first]
             // La rangée 1 se resserre sur son contenu : une carte seule y est étirée au plus à la hauteur de sa
             // voisine la plus haute, jamais à une demi-hauteur d'écran. La règle des cartes seules n'y vaut pas.
@@ -318,18 +334,24 @@ enum HomeGridFit {
         let final = firstHeight == equalRow && secondHeight == equalRow
             ? even : fits(first: firstHeight, second: secondHeight)
         let main = final.main, flow = final.flow
+        let showsMusic = week != nil && musicCounts && musicIdeal <= secondHeight + emptyThreshold
 
         let secondTop = hasFirst ? firstHeight + spacing : 0
         let firstWidths = widths(total: width, fractions: firstRowFractions,
                                  used: [wide != nil, !flow.columns[0].isEmpty, !flow.columns[1].isEmpty],
                                  spacing: spacing)
+        // La musique prend la largeur de la dernière colonne occupée de la rangée 1 et s'aligne sur elle (la nuit, la
+        // rangée 1 n'a que les lampes et une colonne, en parts 1,35 et 1). Sans deux colonnes occupées, rien à quoi
+        // s'aligner : la largeur nominale d'une colonne.
+        let musicWidth = firstWidths.filter { $0 > 0 }.count >= 2
+            ? (firstWidths[2] > 0 ? firstWidths[2] : firstWidths[1]) : measured[4]
         let secondWidths: [CGFloat] = switch format {
         case .day:
             widths(total: width, fractions: secondRowFractions,
                    used: [!main.columns[0].isEmpty, !flow.columns[2].isEmpty, !flow.columns[3].isEmpty],
                    spacing: spacing)
         case .week:
-            [week == nil ? 0 : width, 0, 0]
+            showsMusic ? [width - musicWidth - spacing, musicWidth, 0] : [week == nil ? 0 : width, 0, 0]
         }
 
         var frames: [Int: CGRect] = [:]
@@ -349,7 +371,11 @@ enum HomeGridFit {
         }
         x = 0
         if let week {
-            frames[week] = CGRect(x: 0, y: secondTop, width: width, height: secondHeight)
+            frames[week] = CGRect(x: 0, y: secondTop, width: secondWidths[0], height: secondHeight)
+            if showsMusic, let music {
+                frames[music] = CGRect(x: width - secondWidths[1], y: secondTop, width: secondWidths[1],
+                                       height: secondHeight)
+            }
         } else {
             let secondColumns = [main.columns[0], flow.columns.count > 2 ? flow.columns[2] : [],
                                  flow.columns.count > 3 ? flow.columns[3] : []]
@@ -360,7 +386,8 @@ enum HomeGridFit {
             }
         }
 
-        let folded = (main.folded.map { mainItems[$0] } + flow.folded.map { flowItems[$0] }).sorted()
+        let foldedMusic = music.map { musicCounts && !showsMusic ? [$0] : [] } ?? []
+        let folded = (main.folded.map { mainItems[$0] } + flow.folded.map { flowItems[$0] } + foldedMusic).sorted()
         let foldsPriority = flow.folded.contains { flowPriority[$0] }
             || main.folded.contains { items[mainItems[$0]].isPriority }
         let layout = Layout(format: format, frames: frames, folded: folded, unused: unused.sorted(),

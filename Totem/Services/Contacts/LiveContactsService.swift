@@ -94,6 +94,10 @@ final class LiveContactsService: ContactsService {
         BirthdayRules.upcoming(contacts, now: clock.now, time: time)
     }
 
+    func birthdays(withinDays days: Int) -> [Birthday] {
+        BirthdayRules.upcoming(contacts, now: clock.now, time: time, withinDays: days)
+    }
+
     func requestAccess() async {
         _ = await source.requestAccess()
         await refresh()

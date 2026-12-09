@@ -1,6 +1,7 @@
 import UIKit
 
-/// Lecteur factice : trois morceaux qui s'enchaînent en boucle au rythme de l'horloge, volume simulé.
+/// Lecteur factice : trois morceaux qui s'enchaînent en boucle au rythme de l'horloge, volume simulé. `startsIdle` :
+/// rien dans la file au départ (carte Musique de l'accueil au repos), jusqu'à une lecture ou une playlist lancée.
 @MainActor
 @Observable
 final class DemoMusicService: MusicService {
@@ -40,14 +41,18 @@ final class DemoMusicService: MusicService {
     private(set) var trackIndex = 0
     @ObservationIgnored private var advanceTask: Task<Void, Never>?
     @ObservationIgnored private var isStarted = false
+    private var isIdle: Bool
 
-    init(clock: any AppClock) {
+    init(clock: any AppClock, startsIdle: Bool = false) {
         self.clock = clock
         startedAt = clock.now.addingTimeInterval(-42)
+        isIdle = startsIdle
+        isPlaying = !startsIdle
     }
 
     var nowPlaying: NowPlaying? {
         _ = trackIndex
+        guard !isIdle else { return nil }
         let (index, position) = current
         let track = tracks[index]
         return NowPlaying(title: track.title, artist: track.artist, album: "Démo", artwork: nil,
@@ -81,6 +86,7 @@ final class DemoMusicService: MusicService {
 
     func play() async {
         guard !isPlaying else { return }
+        isIdle = false
         startedAt = clock.now.addingTimeInterval(-pausedElapsed)
         isPlaying = true
         followTracks()
@@ -106,6 +112,7 @@ final class DemoMusicService: MusicService {
 
     func playPlaylist(_ id: Playlist.ID) async throws {
         guard playlists.contains(where: { $0.id == id }) else { throw MusicError.playlistNotFound }
+        isIdle = false
         isPlaying = true
         restart(at: 0)
     }

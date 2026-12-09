@@ -133,6 +133,21 @@ struct BirthdayRulesTests {
         #expect(all.last?.age == 47)
     }
 
+    @Test func theBandGetsEveryBirthdayOfItsDaysWithoutTheLimitOfThree() {
+        // Cinq anniversaires dans les quatorze jours, dont deux la deuxième semaine ; le quinzième jour n'y est pas.
+        let contacts = [
+            ContactBirthday(id: "a", name: "Alice", month: 12, day: 7, year: nil),
+            ContactBirthday(id: "b", name: "Bruno", month: 12, day: 8, year: nil),
+            ContactBirthday(id: "c", name: "Chloé", month: 12, day: 9, year: nil),
+            ContactBirthday(id: "d", name: "Damien", month: 12, day: 15, year: nil),
+            ContactBirthday(id: "e", name: "Emma", month: 12, day: 20, year: nil),
+            ContactBirthday(id: "f", name: "Fanny", month: 12, day: 21, year: nil),
+        ]
+        #expect(BirthdayRules.upcoming(contacts, now: now, time: paris).count == 3)
+        let band = BirthdayRules.upcoming(contacts, now: now, time: paris, withinDays: AgendaWeekRules.dayCount)
+        #expect(band.map(\.name) == ["Alice", "Bruno", "Chloé", "Damien", "Emma"])
+    }
+
     @Test func leapDayIsCelebratedOnTheTwentyEighthOtherwise() {
         let claire = [ContactBirthday(id: "c", name: "Claire", month: 2, day: 29, year: 1992)]
         let nonLeap = BirthdayRules.upcoming(claire, now: now, time: paris)

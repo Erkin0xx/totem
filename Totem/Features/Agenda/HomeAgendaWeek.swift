@@ -1,69 +1,167 @@
 import SwiftUI
 
-/// Agenda de l'accueil au format Semaine (décision 029) : sept colonnes, d'aujourd'hui à dans six jours. Chaque
-/// jour : nom court et numéro, ciel avec maximum et minimum, statut (télétravail, RTT, congé, férié, pont), deux ou
-/// trois rendez-vous puis « N de plus », et des points discrets pour les anniversaires et les bacs. Aujourd'hui est
-/// mis en avant, le week-end atténué. Un toucher sur un jour ouvre son détail (`DayStatusSheet`).
+/// Agenda de l'accueil au format Semaine (décision 029, révision « Agenda 5 jours + Musique ») : cinq colonnes
+/// visibles, aujourd'hui en premier, et la bande défile jusqu'à quatorze jours (`AgendaWeekRules`). Chaque jour : nom
+/// court et numéro, ciel avec maximum et minimum, statut (télétravail, RTT, congé, férié, pont), autant de
+/// rendez-vous que la colonne en tient puis « N de plus », et des pictos discrets pour les anniversaires et les bacs.
+/// Aujourd'hui est mis en avant, le week-end atténué. Un toucher sur un jour ouvre son détail (`DayStatusSheet`).
+///
+/// Le défilement est aimanté au jour et sans indicateur. Il ne change pas de page : la bande, défilement horizontal
+/// imbriqué dans celui des pages, garde le geste commencé sur elle, même en butée. La bande revient sur aujourd'hui
+/// après une minute sans toucher, au changement de jour et au retour automatique à l'accueil. Pendant qu'elle
+/// défile, le verre de la carte passe en aplat, comme les pages en mouvement : sur l'A10, des colonnes qui glissent
+/// sur un flou le feraient recalculer à chaque image.
 struct HomeAgendaWeek: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var data = WeekData()
     @State private var focus: AgendaDay?
     @State private var revision = 0
-    /// Hauteur de la zone des rendez-vous, la même pour les sept colonnes.
+    /// Premier jour visible, lié au défilement ; nil tant que la bande n'a pas bougé (aujourd'hui).
+    @State private var leading: Date?
+    /// Dernier déplacement de la bande, quelle qu'en soit la cause (doigt, action VoiceOver, défilement à trois
+    /// doigts) : ces deux derniers ne passent pas par un toucher et ne comptent pas dans l'activité du routeur.
+    @State private var lastBandMove = Date.distantPast
+    @State private var motion = PagerMotion()
 
-    static let columnSpacing: CGFloat = 8
+    /// Entre deux colonnes. 6 pt, et 6 pt de marge dans la colonne : à cinq colonnes à côté de la musique, le texte
+    /// garde la largeur qu'il avait à sept colonnes sur toute la rangée (environ 114 pt).
+    static let columnSpacing: CGFloat = 6
+    /// Fréquence à laquelle la bande vérifie, quand elle a quitté aujourd'hui, s'il est temps d'y revenir.
+    private static let returnPoll: Duration = .seconds(5)
 
     var body: some View {
         TimelineView(.everyMinute) { timeline in
             let time = services.environment.time
             let calendar = services.calendar
+            let today = time.startOfDay(timeline.date)
             let days = AgendaWeekRules.days(
                 now: timeline.date, events: data.events, statuses: data.statuses, holidays: data.holidays,
-                birthdays: services.contacts.upcomingBirthdays, bins: services.settings.value.bins,
+                birthdays: services.contacts.birthdays(withinDays: AgendaWeekRules.dayCount),
+                bins: services.settings.value.bins,
                 forecasts: services.weather.snapshot?.daily ?? [], time: time
             )
-            Card(padding: theme.space.cardPaddingCompact) {
+            let padding = theme.space.cardPaddingCompact
+            Card(padding: 0) {
                 switch calendar.authorization {
                 case .fullAccess:
-                    HStack(alignment: .top, spacing: Self.columnSpacing) {
-                        ForEach(days) { day in
-                            Button { focus = day } label: {
-                                DayColumn(day: day, now: timeline.date)
-                            }
-                            .buttonStyle(DayColumnStyle(isToday: day.isToday))
-                        }
-                    }
-                    .frame(maxHeight: .infinity)
+                    strip(days: days, today: today, now: timeline.date, isDemo: calendar.mode == .demo)
+                        .padding(.vertical, padding)
                 case .notDetermined:
                     ErrorNote(message: "L'agenda n'est pas encore relié.") {
                         Task { await services.calendar.requestAccess() }
                     }
+                    .padding(padding)
                 default:
                     Text("Accès à l'agenda refusé : à autoriser dans Réglages de l'iPad, Totem, Calendriers.")
                         .font(TotemFont.body)
                         .foregroundStyle(theme.colors.textMuted)
+                        .padding(padding)
                 }
             }
-            .overlay(alignment: .bottomTrailing) {
-                DemoBadgeIfNeeded(mode: calendar.mode)
-                    .padding(theme.space.cardPaddingCompact + 8)
-                    .allowsHitTesting(false)
-            }
-            .task(id: WeekKey(day: time.startOfDay(timeline.date), calendarRevision: calendar.revision,
+            .transformEnvironment(\.flattensGlass) { if motion.isMoving { $0 = true } }
+            .task(id: WeekKey(day: today, calendarRevision: calendar.revision,
                               events: calendar.events, authorized: calendar.authorization == .fullAccess,
                               revision: revision)) {
                 data = await WeekData.load(from: services, now: timeline.date)
+            }
+            .onChange(of: today) { _, today in show(today, animated: false) }
+            .onChange(of: leading) { lastBandMove = services.environment.clock.now }
+            .task(id: ReturnWatch(today: today, isAway: leading.map { $0 != today } ?? false)) {
+                guard let leading, leading != today else { return }
+                await watchReturn(today: today)
             }
         }
         .sheet(item: $focus, onDismiss: { revision += 1 }) { day in
             DayStatusSheet(focus: day)
         }
-        .onHomeReturnOrCover { focus = nil }
+        .onHomeReturnOrCover {
+            focus = nil
+            show(services.environment.time.startOfDay(services.environment.clock.now), animated: false)
+        }
+    }
+
+    private func strip(days: [AgendaDay], today: Date, now: Date, isDemo: Bool) -> some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: Self.columnSpacing) {
+                ForEach(days) { day in
+                    Button { focus = day } label: {
+                        DayColumn(day: day, now: now, showsDemoBadge: isDemo && day.isToday)
+                    }
+                    .buttonStyle(DayColumnStyle(isToday: day.isToday))
+                    .containerRelativeFrame(.horizontal, count: AgendaWeekRules.visibleDayCount,
+                                            spacing: Self.columnSpacing)
+                    .accessibilityAction(named: "Jours suivants") { turn(pages: 1, today: today) }
+                    .accessibilityAction(named: "Jours précédents") { turn(pages: -1, today: today) }
+                    .accessibilityAction(named: "Revenir à aujourd'hui") { show(today, animated: true) }
+                }
+            }
+            .scrollTargetLayout()
+            .background(PagerSwipeLock())
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .scrollView).minX
+            } action: { _ in
+                motion.noteMovement()
+            }
+        }
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+        .scrollPosition(id: $leading)
+        .scrollIndicators(.hidden)
+        // Coupée au bord du contenu de la carte, pas au bord de la carte : avec des marges de défilement, le début
+        // de la sixième colonne paraissait dans la marge de droite au repos.
+        .padding(.horizontal, theme.space.cardPaddingCompact)
+        .frame(maxHeight: .infinity)
+    }
+
+    /// Amène `day` en tête de la bande.
+    private func show(_ day: Date, animated: Bool) {
+        guard leading != nil, leading != day else { return }
+        if animated, !reduceMotion {
+            withAnimation(.smooth(duration: PageMotion.duration)) { leading = day }
+        } else {
+            leading = day
+        }
+    }
+
+    /// Actions VoiceOver : cinq jours plus loin ou plus près, bornés à la bande.
+    private func turn(pages: Int, today: Date) {
+        let target = AgendaWeekRules.leadingDay(from: leading ?? today, pages: pages, today: today,
+                                                time: services.environment.time)
+        if reduceMotion {
+            leading = target
+        } else {
+            withAnimation(.smooth(duration: PageMotion.duration)) { leading = target }
+        }
+    }
+
+    /// Tant que la bande a quitté aujourd'hui, regarde toutes les cinq secondes s'il est temps d'y revenir : une
+    /// minute après le dernier toucher dans la fenêtre ou le dernier déplacement de la bande.
+    private func watchReturn(today: Date) async {
+        let clock = services.environment.clock
+        let router = services.router
+        while !Task.isCancelled {
+            if AgendaWeekRules.returnsToToday(leading: leading, today: today, lastActivity: router.lastActivity,
+                                              lastBandMove: lastBandMove, now: clock.now) {
+                show(today, animated: true)
+                return
+            }
+            do {
+                try await clock.sleep(for: Self.returnPoll)
+            } catch {
+                return
+            }
+        }
     }
 }
 
-/// Relecture des sept jours : nouveau jour, relecture du magasin (tout changement d'un calendrier), événements
+/// Surveillance du retour sur aujourd'hui : relancée au changement de jour, et seulement quand la bande l'a quitté.
+private struct ReturnWatch: Hashable {
+    var today: Date
+    var isAway: Bool
+}
+
+/// Relecture des jours de la bande : nouveau jour, relecture du magasin (tout changement d'un calendrier), événements
 /// d'aujourd'hui et de demain modifiés, statut posé depuis la feuille.
 private struct WeekKey: Hashable {
     var day: Date
@@ -130,6 +228,9 @@ private struct DayColumn: View {
     @Environment(\.theme) private var theme
     let day: AgendaDay
     let now: Date
+    /// Badge « Démo » en bas de la colonne d'aujourd'hui, dans son fond clair : posé en bas à droite de la carte, il
+    /// flottait seul sous une colonne souvent vide.
+    let showsDemoBadge: Bool
     /// Hauteur laissée aux rendez-vous, propre à chaque colonne : un statut ou un férié en prend une part.
     @State private var eventsHeight: CGFloat = 0
 
@@ -159,7 +260,7 @@ private struct DayColumn: View {
                 }
             dots
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
         .padding(.vertical, 10)
         .opacity(day.isWeekend && !day.isToday ? 0.6 : 1)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -220,20 +321,40 @@ private struct DayColumn: View {
 
     /// Un cadeau par anniversaire, une poubelle les jours de ramassage : discrets et neutres, en bas de la colonne
     /// (le vert du bac ne doit pas se confondre avec le vert des états).
+    @ViewBuilder
     private var dots: some View {
-        HStack(spacing: 6) {
-            ForEach(day.birthdays) { _ in
-                Image(systemName: "gift.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(theme.colors.textMuted)
+        if showsDemoBadge {
+            // Badge à côté des pictos s'ils tiennent ensemble, sinon au-dessus (colonne étroite, la nuit).
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 6) {
+                    pictos
+                    Spacer(minLength: 6)
+                    DemoBadge()
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    DemoBadge()
+                    HStack(spacing: 6) { pictos }
+                        .frame(height: 14, alignment: .leading)
+                }
             }
-            if !day.bins.isEmpty {
-                Image(systemName: "trash.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(theme.colors.textMuted)
-            }
+        } else {
+            HStack(spacing: 6) { pictos }
+                .frame(height: 14, alignment: .leading)
         }
-        .frame(height: 14, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var pictos: some View {
+        ForEach(day.birthdays) { _ in
+            Image(systemName: "gift.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(theme.colors.textMuted)
+        }
+        if !day.bins.isEmpty {
+            Image(systemName: "trash.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(theme.colors.textMuted)
+        }
     }
 
     private func spoken(format: FrenchFormat) -> String {
@@ -321,10 +442,14 @@ private struct WeekEventLine: View {
                         .foregroundStyle(theme.colors.textMuted)
                         .lineLimit(1)
                 }
+                // Rétréci plutôt que coupé au milieu d'un mot quand la colonne est étroite (la nuit, la bande cède
+                // de la largeur à la musique alignée sur la rangée 1).
                 Text(event.title)
                     .font(TotemFont.body)
                     .foregroundStyle(theme.colors.text)
                     .lineLimit(titleLines)
+                    .minimumScaleFactor(0.85)
+                    .allowsTightening(true)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

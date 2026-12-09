@@ -486,6 +486,113 @@ struct HomeGridFitTests {
         #expect(fit.folded.isEmpty)
     }
 
+    // MARK: Musique à droite de la bande
+
+    /// Soirée d'Erki en format Semaine : la musique a quitté les cartes qui coulent pour la rangée 2.
+    private let eveningWithMusic: [Item] = [
+        Item(role: .wide), Item(role: .main), Item(role: .week), Item(role: .main, isFlexible: true),
+        Item(role: .music), Item(role: .flow),
+    ]
+
+    @Test func theMusicSitsRightOfTheWeekAlignedOnTheLastColumnOfTheFirstRow() throws {
+        // Anniversaires plus hauts (200) : ils ne tiennent plus sous les messages et ouvrent la dernière colonne.
+        let result = layout(eveningWithMusic) { item, width in
+            item == 5 ? 200 : eveningIdeal(item, width)
+        }
+        #expect(result.format == .week)
+        let first = HomeGridFit.widths(total: Self.size.width, fractions: HomeGridFit.firstRowFractions,
+                                       used: [true, true, true], spacing: 16)
+        // Rangée 1 : lampes (232), messages (91), anniversaires (200). La musique n'y est plus.
+        #expect(result.firstRowHeight == 232)
+        let top: CGFloat = 232 + 16
+        let height = Self.rows - top
+        // Bords de la musique sur ceux de la dernière colonne de la rangée 1.
+        let music = try #require(result.frames[4])
+        let birthdays = try #require(result.frames[5])
+        #expect(birthdays.minX == Self.size.width - first[2])
+        #expect(music == CGRect(x: birthdays.minX, y: top, width: birthdays.width, height: height))
+        #expect(result.frames[2] == CGRect(x: 0, y: top, width: Self.size.width - first[2] - 16, height: height))
+        #expect(result.folded.isEmpty)
+        #expect(result.unused == [3])
+    }
+
+    @Test func withTwoColumnsInTheFirstRowTheMusicTakesTheWidthOfTheSecond() throws {
+        // Messages et anniversaires empilés (91 + 16 + 110) : la dernière colonne reste vide et cède sa largeur.
+        let result = layout(eveningWithMusic, ideal: eveningIdeal)
+        let messages = try #require(result.frames[1])
+        let music = try #require(result.frames[4])
+        #expect(result.frames[5]?.minX == messages.minX)
+        #expect(abs(music.minX - messages.minX) < 0.001 && abs(music.width - messages.width) < 0.001)
+    }
+
+    @Test func atNightTheMusicAlignsOnTheOnlyColumnOfTheFirstRow() throws {
+        // La nuit : lampes et messages seuls dans la rangée 1 (parts 1,35 et 1), musique émise pour la bande.
+        var items = [Item(role: .wide), Item(role: .main), Item(role: .week), Item(role: .main, isFlexible: true),
+                     Item(role: .music)]
+        items[4].showsInDayFormat = false
+        let result = layout(items, ideal: eveningIdeal)
+        #expect(result.format == .week)
+        let messages = try #require(result.frames[1])
+        let music = try #require(result.frames[4])
+        // Au millième près : les deux bords viennent de sommes de flottants différentes.
+        #expect(abs(music.minX - messages.minX) < 0.001)
+        #expect(abs(music.width - messages.width) < 0.001)
+        #expect(music.maxX == Self.size.width)
+        #expect(result.frames[2]?.width == Self.size.width - music.width - 16)
+    }
+
+    @Test func theMusicIsMeasuredAtTheWidthItIsGiven() {
+        var widths: [CGFloat] = []
+        let result = layout(eveningWithMusic) { item, width in
+            if item == 4 { widths.append(width) }
+            return eveningIdeal(item, width)
+        }
+        #expect(widths.last == result.frames[4]?.width)
+    }
+
+    @Test func aMusicCardTallerThanTheWeekIsFoldedAndTheWeekTakesTheWholeRow() {
+        let result = layout(eveningWithMusic) { item, width in
+            item == 4 ? 400 : eveningIdeal(item, width)
+        }
+        #expect(result.format == .week)
+        #expect(result.folded == [4])
+        #expect(result.frames[4] == nil)
+        #expect(result.frames[2]?.width == Self.size.width)
+    }
+
+    @Test func inTheDayFormatTheMusicFlowsLikeAnyOtherCard() {
+        let asMusic = layout(eveningWithMusic, preferred: .day, ideal: eveningIdeal)
+        let asFlow = layout(evening, preferred: .day, ideal: eveningIdeal)
+        #expect(asMusic.format == .day)
+        #expect(asMusic.frames == asFlow.frames)
+        #expect(asMusic.unused == [2])
+        // Émise seulement pour accompagner la bande (la nuit), elle est écartée en format Journée.
+        var companion = eveningWithMusic
+        companion[4].showsInDayFormat = false
+        let night = layout(companion, preferred: .day, ideal: eveningIdeal)
+        #expect(night.frames[4] == nil)
+        #expect(night.unused == [2, 4])
+        #expect(!night.folded.contains(4))
+    }
+
+    @Test func theMusicCountsAgainstTheCardLimit() {
+        // Lampes, bande, musique et quatre cartes qui coulent : sept, la cinquième est repliée.
+        let items = [Item(role: .wide), Item(role: .week), Item(role: .music)]
+            + Array(repeating: Item(role: .flow), count: 5)
+        let result = layout(items) { item, _ in
+            switch item {
+            case 0: 260
+            case 1: nil
+            case 2: 240
+            default: 60
+            }
+        }
+        #expect(result.format == .week)
+        #expect(result.frames.count == HomeGridFit.maxCards)
+        #expect(result.frames[2] != nil)
+        #expect(result.folded == [7])
+    }
+
     @Test func aCardWiderThanEveryColumnIsFolded() {
         // Le gabarit donne une hauteur infinie à une carte plus large que la colonne : elle cherche ailleurs.
         let ideals: [[CGFloat?]] = [[100, .infinity, .infinity], [.infinity, .infinity, .infinity]]
