@@ -175,6 +175,7 @@ Plan et suivi des lots V2-1 à V2-10 : `docs/V2.md`. Viennent ensuite les décis
 | Finition A (Accueil, Plan, Musique, Bonne nuit, Invité, Cheminée, Réveils de demain) | fusionné (1470 tests) | `lot2/finition-a` |
 | File Hue | fusionné (1492 tests ; le dernier geste sur une pièce gagne, révision de la décision 004) | `lot2/hue-file` |
 | Accueil v3 | fusionné (décision 029) | `lot2/accueil-v3` |
+| Agenda 5 jours + Musique | en revue (1525 tests ; cinq jours glissants sur quatorze, retour sur aujourd'hui après une minute, musique à droite de la bande ; révision de la décision 029) | `lot2/agenda-musique` |
 
 Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par Erki le 8 décembre). Aucun push sur `main`, aucun projet Supabase créé par les lots.
 
