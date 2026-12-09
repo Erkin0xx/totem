@@ -27,7 +27,7 @@ Un seul utilisateur (Erki). Interface en français.
 ```
 Totem (app SwiftUI, iPad)
 ├── Pont Hue (réseau local, CLIP v2 + flux d'événements)
-├── Open-Meteo (prévisions, quart d'heure, qualité de l'air)
+├── Open-Meteo (prévisions, quart d'heure)
 ├── Calendrier de l'iPad (EventKit, lecture et écriture, iCloud)
 ├── Contacts de l'iPad (anniversaires)
 ├── App Musique (MediaPlayer) ──AirPlay──> Mac (récepteur) ──> Geneva
@@ -64,7 +64,7 @@ Huit pages côte à côte sur toute la largeur, l'accueil en premier. On passe d
 | 2. Plan | Plan de l'appartement avec chaque lampe à sa place. Toucher : allume ou éteint. Appui long : réglage (luminosité, couleur). Mode édition « Placer les lampes » (positions en mètres) | V1 |
 | 3. Musique | Volume, bouton AirPlay, pastille « Geneva prête », titre et pochette en cours, lecture, pause, piste suivante et précédente, playlists en affiches, mode cinéma | V1 |
 | 4. Recettes | Recettes envoyées par Claude, liste de courses ; une recette ouvre le mode cuisine. En V2 : calories, favorites, idées repas | V1, enrichie en V2 |
-| 5. Météo | Heure par heure, 7 jours, pluie dans l'heure, qualité de l'air et pollens, lever et coucher du soleil. En V2 : radar de pluie et météo des destinations | V1, enrichie en V2 |
+| 5. Météo | Maintenant avec le ressenti, 24 heures en bande, 10 jours avec barres de plage, pluie dans l'heure, vent, indice UV, lever et coucher du soleil (décision 030 ; plus de qualité de l'air ni de pollens). En V2 : radar de pluie et météo des destinations | V1, enrichie en V2 |
 | 6. Sport | F1 (calendrier, compte à rebours, classements, résultats), rugby Stade Toulousain et UBB | V2 |
 | 7. Trajets | Métro Tisséo (prochains passages, perturbations), carte du trafic et temps de trajet | V2 |
 | 8. Quotidien | Travail (RTT, CP, JTT, Limoges, ponts, état des sites), vie administrative (abonnements, échéances, épargne, vacances scolaires), dates importantes, rapports, mails importants, sorties du week-end | V2 |
@@ -101,9 +101,8 @@ Chaque bloc donne le comportement attendu et les critères d'acceptation. Les co
 ### 5.3 Accueil et météo
 
 - Open-Meteo, appelé directement, sans clé :
-  - prévisions : `https://api.open-meteo.com/v1/forecast` avec `current`, `hourly`, `daily`, `minutely_15` (précipitations), `timezone=Europe/Paris` ;
-  - qualité de l'air et pollens : `https://air-quality-api.open-meteo.com/v1/air-quality`.
-- Mention « Weather data by Open-Meteo.com » visible sur la page Météo.
+  - prévisions : `https://api.open-meteo.com/v1/forecast` avec `current`, `hourly`, `daily`, `minutely_15` (précipitations), `timezone=Europe/Paris`.
+- Mention « Données météo : Open-Meteo.com (licence CC BY 4.0) », avec un lien vers https://open-meteo.com/, visible sur les deux onglets de la page Météo.
 - Rafraîchissement : 15 min pour les prévisions, 5 min pour la pluie dans l'heure, cache local pour afficher la dernière valeur hors ligne avec son heure.
 - Coordonnées de l'appartement saisies dans les Réglages (quartier Hippodrome, Toulouse, par défaut).
 - Pluie dans l'heure : icône de pluie et heure de début sur l'accueil, seulement quand `minutely_15` annonce de la pluie dans l'heure. Pas de phrase.

@@ -13,26 +13,15 @@ enum RainChance {
 
 /// Ce que VoiceOver dit des pictos de la page Météo : chaque picto a son libellé complet.
 enum WeatherSpeech {
-    /// « Maintenant 9°, nuageux, maximum 11°, minimum 5° ».
-    static func current(temperatureC: Double, code: Int, day: DayForecast?, format: FrenchFormat) -> String {
+    /// « Maintenant 9°, nuageux, ressenti 7°, maximum 11°, minimum 5° ».
+    static func current(temperatureC: Double, code: Int, apparentC: Double? = nil, day: DayForecast?,
+                        format: FrenchFormat) -> String {
         var text = "Maintenant \(format.temperature(temperatureC)), \(WeatherCode.label(code).lowercased())"
+        if let apparentC { text += ", ressenti \(format.temperature(apparentC))" }
         if let day {
             text += ", maximum \(format.temperature(day.maxC)), minimum \(format.temperature(day.minC))"
         }
         return text
-    }
-
-    /// « Qualité de l'air : moyen, indice 32 ».
-    static func air(_ level: AirQualityLevel, aqi: Int?) -> String {
-        var text = "Qualité de l'air : \(level.label.lowercased())"
-        if let aqi { text += ", indice \(aqi)" }
-        return text
-    }
-
-    /// « Pollen : aulne, risque modéré », plusieurs pollens séparés par un point-virgule.
-    static func pollens(_ pollens: [PollenLevel]) -> String {
-        "Pollen : " + pollens.map { "\($0.kind.label.lowercased()), risque \($0.risk.label.lowercased())" }
-            .joined(separator: " ; ")
     }
 
     /// « 20 h 45 : 0,4 mm ».
@@ -40,11 +29,25 @@ enum WeatherSpeech {
         "\(format.spokenClock(slot.start)) : \(format.decimal(slot.precipitationMm)) mm"
     }
 
-    /// « 14 h, 9°, nuageux, pluie 40 % » ; la probabilité seulement quand elle compte.
-    static func hour(_ hour: HourForecast, format: FrenchFormat) -> String {
-        var text = "\(format.spokenClock(hour.time)), \(format.temperature(hour.temperatureC)), "
-            + WeatherCode.label(hour.weatherCode).lowercased()
-        if let chance = RainChance.shown(hour.precipitationProbability) {
+    /// « 14 h, 9°, nuageux, pluie 40 % », « Demain 2 h, 7°, couvert » après minuit ; la probabilité seulement
+    /// quand elle compte.
+    static func hour(_ hour: HourForecast, now: Date, format: FrenchFormat) -> String {
+        let clock = format.spokenClock(hour.time)
+        let when = format.time.daysBetween(now, hour.time) == 1 ? "Demain \(clock)" : clock
+        return conditions(when: when, temperatureC: hour.temperatureC, code: hour.weatherCode,
+                          probability: hour.precipitationProbability, format: format)
+    }
+
+    /// Colonne « Maint. » : conditions actuelles, probabilité de l'heure en cours. « Maintenant, 9°, nuageux,
+    /// pluie 40 % ».
+    static func currentHour(temperatureC: Double, code: Int, probability: Int?, format: FrenchFormat) -> String {
+        conditions(when: "Maintenant", temperatureC: temperatureC, code: code, probability: probability, format: format)
+    }
+
+    private static func conditions(when: String, temperatureC: Double, code: Int, probability: Int?,
+                                   format: FrenchFormat) -> String {
+        var text = "\(when), \(format.temperature(temperatureC)), " + WeatherCode.label(code).lowercased()
+        if let chance = RainChance.shown(probability) {
             text += ", pluie \(format.percent(Double(chance)))"
         }
         return text

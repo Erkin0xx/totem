@@ -66,7 +66,7 @@ Prises avec Erki dans la conversation de cadrage (claude.ai). Elles sont aussi r
 - Profil Invité : pas de sélecteur de profil. Activation depuis les Réglages d'Erki (le menu lune garde un raccourci, la commande Claude `mode.activate` reste) ; en mode invité, l'engrenage n'ouvre qu'une sortie avec le code à 4 chiffres.
 - ntfy : retiré des docs maintenant ; le code garde ntfy en secours jusqu'à la validation de la PWA sur l'iPhone (décision 008).
 - Maison claire quitte la liste des styles dès maintenant ; un choix enregistré retombe sur la base.
-- Météo : plus de ressenti, vent, humidité ni description ; qualité de l'air et pollens en picto avec niveau coloré.
+- Météo : plus de ressenti, vent, humidité ni description ; qualité de l'air et pollens en picto avec niveau coloré. Révisé par la décision 030 (ressenti, vent et UV gardés ; air et pollen retirés).
 - Raccourcis iPhone : liens de partage iCloud saisis dans les Réglages, gardés sur l'iPad ; fichiers `.shortcut` signés plus tard.
 
 ## Lots
@@ -77,7 +77,7 @@ Prises avec Erki dans la conversation de cadrage (claude.ai). Elles sont aussi r
 | D1 Socle verre | Thème porteur de typo, matériaux et mise en page ; fond texturé ; cartes et boutons en verre ; Maison claire retirée ; point d'entrée par thème ; spécification « liquid glass noir » appliquée | | `lot2/verre` | fusionné (1242 tests ; décision 019) |
 | D2 Veille retirée | Écran Veille supprimé, retour automatique à l'accueil, réglage du délai | | `lot2/veille` | fusionné (1125 tests) |
 | D3 Navigation et accueil Pont | Barre verticale en verre, accueil Pont, QR Wi-Fi en fenêtre surgissante ; reprises de D1 : cartes repliées posées à la largeur de leur colonne et en aplat, pastille « +N » hors de la colonne étroite, carte pleine étirée centrée, agenda en lignes entières, vide de nuit entre message et agenda, fond de la feuille « Autres cartes » ; bandeau des messages en verre, statut du jour en pastille | D1 | `lot2/nav` | fusionné (1284 tests ; décision 021) |
-| D4 Pictos | Page Météo en pictos (maintenant, pluie, air, pollen, soleil, prévisions, radar, destinations), heure de pluie arrondie aux 5 min, carte Soleil de l'accueil en 284 pt ; statut et bandeau des messages traités en D3 | D1 | `lot2/pictos` | fusionné (1254 tests) |
+| D4 Pictos | Page Météo en pictos (maintenant, pluie, air, pollen, soleil, prévisions, radar, destinations), heure de pluie arrondie aux 5 min, carte Soleil de l'accueil en 284 pt ; statut et bandeau des messages traités en D3 | D1 | `lot2/pictos` | fusionné (1254 tests) Révisé par la décision 030 (ressenti, vent et UV gardés ; air et pollen retirés). |
 | D5 Profils | Activation Invité depuis les Réglages, engrenage Invité réduit ; écran Invité (U4) en verre noir | D1 | `lot2/profils` | fusionné (1302 tests ; décision 024) |
 | D6 Écrans plein écran | Bonne nuit, Énergie, Courses (nouvel écran `.shopping`, sans colis), Placer les lampes en verre noir ; Invité reporté au lot Profils | D1 | `lot2/ecrans` | fusionné (1268 tests ; décision 023 ; Invité restylé en D5) |
 | D7 Raccourcis iPhone | Section des Réglages avec QR, bouton dans la PWA | D0 | `lot2/raccourcis` | fusionné (1318 tests, 18 tests PWA ; décision 025) |

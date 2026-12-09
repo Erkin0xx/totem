@@ -11,7 +11,7 @@ Résumé de `src/lib/weather/`, `src/lib/calendar/`, `contracts/{weather,calenda
 - `current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,relative_humidity_2m`
 - `hourly=temperature_2m,precipitation_probability,weather_code`
 - `daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max`
-- `timezone=Europe/Paris`, `timeformat=unixtime`, `wind_speed_unit=kmh`, `forecast_days=6` (Totem : 8 pour afficher 7 jours, et ajouter `minutely_15=precipitation`, `daily=sunrise,sunset`)
+- `timezone=Europe/Paris`, `timeformat=unixtime`, `wind_speed_unit=kmh`, `forecast_days=6` (Totem : 11 pour afficher 10 jours, et ajouter `minutely_15=precipitation`, `daily=sunrise,sunset`, puis le vent, les rafales et l'UV, décision 030)
 
 `unixtime` : avec des heures ISO locales, Open-Meteo applique un décalage figé à toute la réponse, faux après un changement d'heure.
 
@@ -46,6 +46,8 @@ Résumé de `src/lib/weather/`, `src/lib/calendar/`, `contracts/{weather,calenda
 **Cache et erreurs (référence)** : données valables 10 min ; après un échec, pas d'appel pendant 60 s (429 en cas de quota) ; échec avec cache : dernier résultat servi (`fetchedAt` inchangé) ; échec sans cache : indisponible ; seule la qualité de l'air échoue : `airQuality` nil, le reste servi ; appels simultanés dédoublonnés. UI en erreur : pastille « Météo » avec « Réessayer ». **CDC** : prévisions toutes les 15 min, pluie dans l'heure toutes les 5 min, dernière valeur affichée hors ligne avec son heure.
 
 ## 2. Qualité de l'air
+
+Retirée de l'app le 9 décembre 2026 (décision 030) : section gardée pour l'historique.
 
 | AQI européen | Libellé |
 |---|---|

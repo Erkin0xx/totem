@@ -59,7 +59,7 @@ struct AgendaDay: Identifiable, Hashable, Sendable {
 ///
 /// Cinq jours glissants à l'écran, aujourd'hui en premier, et la bande défile jusqu'à quatorze jours. Quatorze :
 /// quel que soit le jour, la semaine suivante entière est à portée (un lundi, elle finit au treizième jour), et
-/// c'est l'horizon où se posent RTT, congés et télétravail. Au-delà, les prévisions s'arrêtent (8 jours) et la page
+/// c'est l'horizon où se posent RTT, congés et télétravail. Au-delà, les prévisions s'arrêtent (10 jours, `WeatherWindow.dayCount`) et la page
 /// Agenda prend le relais.
 enum AgendaWeekRules {
     /// Jours de la bande, aujourd'hui compris.

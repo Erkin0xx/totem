@@ -87,7 +87,7 @@ Tous `@MainActor`, implémentés par une classe `@Observable` Live et une Démo.
 | `HueService` | `connection` (nonConfigured, connecting, connected, unreachable(message)), `lights`, `rooms`, `zones`, `scenes`, `lastError` | `start()`, `stop()`, `setLight(id, LightPatch)`, `setRoom(id, LightPatch)`, `allOff()`, `activateScene(id)`, `playEffect(lightId, LightEffect)`, `blink(lightId)`, `snapshot(lightIds) -> LightSnapshot`, `restore(LightSnapshot)`, `discoverBridges()`, `pair(host)`, `unpair()` |
 | `MusicService` | `authorization`, `nowPlaying` (titre, artiste, pochette?), `isPlaying`, `playlists` | `play()`, `pause()`, `next()`, `previous()`, `playPlaylist(id)` |
 | `AirPlayMonitor` | `receiverVisible` (Geneva prête) | `start(receiverName)`, `stop()` |
-| `WeatherService` | `snapshot` (actuel, 12 h, 7 jours, lever et coucher), `airQuality` (AQI et pollens), `nowcast` (pluie dans l'heure), `fetchedAt`, `status` | `refresh(force)` |
+| `WeatherService` | `snapshot` (actuel avec vent et UV, 24 h, 10 jours, lever et coucher), `nowcast` (pluie dans l'heure), `fetchedAt`, `status` | `refresh(force)` |
 | `CalendarService` | `authorization`, `events` (aujourd'hui et demain matin), `calendars` | `events(in:)`, `dayStatuses(in:)`, `setStatus(DayStatus, DateInterval)`, `removeStatus(...)` |
 | `ContactsService` | `upcomingBirthdays` | `refresh()` |
 | `HolidayService` | | `isHoliday(Date)`, `holidays(year)` (API avec repli sur calcul local) |
@@ -107,7 +107,7 @@ Tous `@MainActor`, implémentés par une classe `@Observable` Live et une Démo.
 
 ## 4. Modèles principaux (`Core/Models`)
 
-Rangés par domaine dans `Core/<Domaine>/` (décision 002). `Light`, `Room`, `Zone`, `HueScene`, `LightPatch`, `LightEffect`, `LightSnapshot`, `LampPosition` · `NowPlaying`, `Playlist` · `WeatherSnapshot`, `HourForecast`, `DayForecast`, `AirQuality`, `RainNowcast` · `CalendarEvent`, `DayStatus` (rtt, cp, jtt, limoges), `Birthday`, `BinReminder` · `Recipe`, `Ingredient`, `RecipeStep`, `ShoppingItem`, `Message`, `RemoteCommand`, `CommandStatus`, `PresenceEvent`, `PresenceState` · `EnergyDay`, `EnergyPoint` · `KitchenTimer` · `HouseMode` (cinema, bonneNuit, invite) · `TotemSettings` (une struct `Codable` par section des Réglages).
+Rangés par domaine dans `Core/<Domaine>/` (décision 002). `Light`, `Room`, `Zone`, `HueScene`, `LightPatch`, `LightEffect`, `LightSnapshot`, `LampPosition` · `NowPlaying`, `Playlist` · `WeatherSnapshot`, `HourForecast`, `DayForecast`, `RainNowcast` · `CalendarEvent`, `DayStatus` (rtt, cp, jtt, limoges), `Birthday`, `BinReminder` · `Recipe`, `Ingredient`, `RecipeStep`, `ShoppingItem`, `Message`, `RemoteCommand`, `CommandStatus`, `PresenceEvent`, `PresenceState` · `EnergyDay`, `EnergyPoint` · `KitchenTimer` · `HouseMode` (cinema, bonneNuit, invite) · `TotemSettings` (une struct `Codable` par section des Réglages).
 
 Champs, bornes et défauts : ceux des résumés `docs/spec/`, adaptés (accents rétablis, `Date` au lieu de chaînes ISO).
 
@@ -177,6 +177,7 @@ Plan et suivi des lots V2-1 à V2-10 : `docs/V2.md`. Viennent ensuite les décis
 | Accueil v3 | fusionné (décision 029) | `lot2/accueil-v3` |
 | Agenda 5 jours + Musique | fusionné (1528 tests ; cinq jours glissants sur quatorze, retour sur aujourd'hui après une minute, musique à droite de la bande ; révision de la décision 029) | `lot2/agenda-musique` |
 | Volume façon Apple et glissement du dock | fusionné (1541 tests ; curseur de volume à la manière d'Apple sans boutons, suivi relatif ; dock révélé par un glissement depuis le bas, gestes système du bord bas différés ; révisions des décisions 003 et 028) | `lot2/volume-dock` |
+| Météo v2 | fusionné (1555 tests, corrections de revue appliquées ; page sans défilement à la manière de l'app Météo : maintenant avec ressenti, pluie toujours présente, 24 heures en bande qui défile sans changer de page, 10 jours à barres de plage neutres, vent, UV, lever et coucher ; air et pollen retirés de l'app ; décision 030) | `lot2/meteo-v2` |
 | Plan v2 | en revue, corrections de revue faites (1576 tests ; vue Pièces : une grande carte par pièce avec interrupteur, curseur vertical, scènes et lampes en tuiles, liste et détail au-delà de trois pièces ; plan dessiné en seconde vue ; « Tout éteindre » dans l'en-tête ; axe du curseur décidé une fois par geste, lanceur de scènes commun avec l'accueil ; décision 031) | `lot2/plan` |
 
 Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par Erki le 8 décembre). Aucun push sur `main`, aucun projet Supabase créé par les lots.
