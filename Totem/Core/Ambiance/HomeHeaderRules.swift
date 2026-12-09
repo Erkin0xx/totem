@@ -24,7 +24,7 @@ enum HomeHeaderPill: Hashable, Sendable {
 /// En-tête de l'accueil : horloge, date et au plus quatre pastilles (spécification, densité). Météo toujours,
 /// pluie si elle arrive dans l'heure, une pastille contextuelle, « N de plus » s'il y a des cartes repliées.
 /// Quatre au plus par construction : la pastille des cartes repliées ne peut pas être écartée, elle est leur seule
-/// entrée. L'air et le pollen ont quitté l'accueil (décision 029) : ils restent sur la page Météo.
+/// entrée. L'air et le pollen ont quitté l'accueil (décision 029), puis l'app (décision 030).
 enum HomeHeaderRules {
     static let maxPills = 4
     /// Un rendez-vous qui commence dans moins de ce délai passe dans la pastille.

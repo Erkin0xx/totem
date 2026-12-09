@@ -56,7 +56,6 @@ final class StubWeatherService: WeatherService {
     let mode = ServiceMode.demo
     let health = ServiceHealth.ok
     var snapshot: WeatherSnapshot?
-    var airQuality: AirQuality?
     var nowcast: RainNowcast?
     var status = FetchStatus.idle
 

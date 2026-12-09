@@ -48,14 +48,18 @@ struct PagerSwipeLock: UIViewRepresentable {
         }
 
         /// Au premier passage, les pages peuvent ne pas encore avoir leur largeur : nouvel essai à la mise en page.
+        /// L'échec n'est journalisé qu'ici, une fois la vue dimensionnée : à l'entrée dans la fenêtre, il est normal.
         override func layoutSubviews() {
             super.layoutSubviews()
-            if window != nil { install() }
+            guard window != nil, !install(), !hasLoggedMiss, bounds.width > 0, bounds.height > 0 else { return }
+            Log.app.notice("Verrou du balayage : défilement des pages introuvable")
+            hasLoggedMiss = true
         }
 
         /// Premier défilement au-dessus de la vue : celui à protéger ; le suivant qui défile à l'horizontale : les pages.
-        private func install() {
-            guard host == nil else { return }
+        @discardableResult
+        private func install() -> Bool {
+            guard host == nil else { return true }
             var scrollViews: [UIScrollView] = []
             var view = superview
             while let current = view {
@@ -64,14 +68,11 @@ struct PagerSwipeLock: UIViewRepresentable {
             }
             guard let inner = scrollViews.first,
                   let pager = scrollViews.dropFirst().first(where: { $0.contentSize.width > $0.bounds.width + 1 })
-            else {
-                if !hasLoggedMiss { Log.app.notice("Verrou du balayage : défilement des pages introuvable") }
-                hasLoggedMiss = true
-                return
-            }
+            else { return false }
             inner.addGestureRecognizer(tracker)
             host = inner
             self.pager = pager
+            return true
         }
 
         func uninstall() {

@@ -70,7 +70,7 @@ struct WeatherSettingsView: View {
                 Text("Données")
             } footer: {
                 // Attribution exigée par la licence d'Open-Meteo (CC BY 4.0).
-                Text("Actualisées toutes les 15 minutes. Weather data by Open-Meteo.com.")
+                Text("Actualisées toutes les 15 minutes. \(OpenMeteo.attribution).")
             }
         }
         .onAppear { fill(services.settings.value.weather) }
