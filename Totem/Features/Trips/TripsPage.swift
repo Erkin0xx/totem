@@ -201,7 +201,7 @@ private struct DisruptionsCard: View {
                 if disruptions.isEmpty {
                     Label("Aucune perturbation sur ces lignes", systemImage: "checkmark.circle")
                         .font(TotemFont.body)
-                        .foregroundStyle(theme.colors.positive)
+                        .foregroundStyle(theme.colors.textMuted)
                 } else {
                     ForEach(disruptions.prefix(4)) { disruption in
                         TransitDisruptionRow(disruption: disruption)
@@ -321,7 +321,7 @@ private struct TravelTimesCard: View {
                                                 now: now, format: format)
                             }
                             .buttonStyle(TileButtonStyle())
-                            .disabled(sendingId != nil)
+                            .disabled(sendingId == destination.id)
                             .accessibilityHint("Envoie le trajet Waze à l'iPhone")
                         }
                     }

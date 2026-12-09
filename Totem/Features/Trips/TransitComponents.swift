@@ -73,19 +73,18 @@ struct TransitGroupRow: View {
     let group: TransitGroup
     let now: Date
     let format: FrenchFormat
-    var compact = false
 
     var body: some View {
         let first = group.departures.first
-        HStack(alignment: .center, spacing: compact ? 10 : 14) {
-            TransitLineBadge(line: group.line, size: compact ? 30 : 40)
+        HStack(alignment: .center, spacing: 14) {
+            TransitLineBadge(line: group.line, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(group.destinationName.isEmpty ? group.line.name : group.destinationName)
-                    .font(compact ? TotemFont.bodyBold : TotemFont.tileName)
+                    .font(TotemFont.tileName)
                     .foregroundStyle(theme.colors.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                if !compact, !secondLine.isEmpty {
+                if !secondLine.isEmpty {
                     // Deux lignes plutôt qu'une coupée : les minutes ne se réduisent pas.
                     Text(secondLine)
                         .font(TotemFont.caption)
@@ -97,17 +96,8 @@ struct TransitGroupRow: View {
             Spacer(minLength: 8)
             if let first {
                 VStack(alignment: .trailing, spacing: 0) {
-                    if compact {
-                        Text(TransitRules.countdown(first.date, now: now, format: format))
-                            .font(.system(size: 20, weight: .bold).monospacedDigit())
-                            .foregroundStyle(first.date.timeIntervalSince(now) < 60 ? theme.colors.positive : theme.colors.text)
-                            .lineLimit(1)
-                            // Jamais coupé : c'est la destination qui se réduit dans une colonne étroite.
-                            .fixedSize()
-                    } else {
-                        countdown(first.date)
-                    }
-                    Text(compact ? compactCaption : format.clock(first.date))
+                    countdown(first.date)
+                    Text(format.clock(first.date))
                         .font(TotemFont.caption.monospacedDigit())
                         .foregroundStyle(theme.colors.textMuted)
                         .lineLimit(1)
@@ -115,7 +105,7 @@ struct TransitGroupRow: View {
                 }
             }
         }
-        .frame(minHeight: compact ? 40 : 56)
+        .frame(minHeight: 56)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
     }
@@ -153,13 +143,6 @@ struct TransitGroupRow: View {
         }
         // Coupure possible seulement après une virgule ou un point médian, jamais dans « 9 min ».
         return parts.map { $0.replacingOccurrences(of: " min", with: "\u{00A0}min") }.joined(separator: "\u{00A0}· ")
-    }
-
-    /// Carte d'accueil : passages suivants, et « théorique » si aucun n'est en temps réel.
-    private var compactCaption: String {
-        let following = followingText
-        guard group.realTimeKind != .realTime else { return following }
-        return following.isEmpty ? "théorique" : "\(following) · théorique"
     }
 
     private var followingText: String {
