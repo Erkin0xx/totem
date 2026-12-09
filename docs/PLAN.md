@@ -87,7 +87,7 @@ Tous `@MainActor`, implémentés par une classe `@Observable` Live et une Démo.
 | `HueService` | `connection` (nonConfigured, connecting, connected, unreachable(message)), `lights`, `rooms`, `zones`, `scenes`, `lastError` | `start()`, `stop()`, `setLight(id, LightPatch)`, `setRoom(id, LightPatch)`, `allOff()`, `activateScene(id)`, `playEffect(lightId, LightEffect)`, `blink(lightId)`, `snapshot(lightIds) -> LightSnapshot`, `restore(LightSnapshot)`, `discoverBridges()`, `pair(host)`, `unpair()` |
 | `MusicService` | `authorization`, `nowPlaying` (titre, artiste, pochette?), `isPlaying`, `playlists` | `play()`, `pause()`, `next()`, `previous()`, `playPlaylist(id)` |
 | `AirPlayMonitor` | `receiverVisible` (Geneva prête) | `start(receiverName)`, `stop()` |
-| `WeatherService` | `snapshot` (actuel, 12 h, 7 jours, lever et coucher), `airQuality` (AQI et pollens), `nowcast` (pluie dans l'heure), `fetchedAt`, `status` | `refresh(force)` |
+| `WeatherService` | `snapshot` (actuel avec vent et UV, 24 h, 10 jours, lever et coucher), `nowcast` (pluie dans l'heure), `fetchedAt`, `status` | `refresh(force)` |
 | `CalendarService` | `authorization`, `events` (aujourd'hui et demain matin), `calendars` | `events(in:)`, `dayStatuses(in:)`, `setStatus(DayStatus, DateInterval)`, `removeStatus(...)` |
 | `ContactsService` | `upcomingBirthdays` | `refresh()` |
 | `HolidayService` | | `isHoliday(Date)`, `holidays(year)` (API avec repli sur calcul local) |
@@ -176,6 +176,7 @@ Plan et suivi des lots V2-1 à V2-10 : `docs/V2.md`. Viennent ensuite les décis
 | File Hue | fusionné (1492 tests ; le dernier geste sur une pièce gagne, révision de la décision 004) | `lot2/hue-file` |
 | Accueil v3 | fusionné (décision 029) | `lot2/accueil-v3` |
 | Agenda 5 jours + Musique | fusionné (1528 tests ; cinq jours glissants sur quatorze, retour sur aujourd'hui après une minute, musique à droite de la bande ; révision de la décision 029) | `lot2/agenda-musique` |
+| Météo v2 | fait, en revue (1539 tests ; page sans défilement à la manière de l'app Météo : maintenant avec ressenti, pluie toujours présente, 24 heures en bande qui défile sans changer de page, 10 jours à barres de plage neutres, vent, UV, lever et coucher ; air et pollen retirés de l'app ; décision 030) | `lot2/meteo-v2` |
 
 Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par Erki le 8 décembre). Aucun push sur `main`, aucun projet Supabase créé par les lots.
 

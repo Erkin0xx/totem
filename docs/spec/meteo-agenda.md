@@ -47,6 +47,8 @@ Résumé de `src/lib/weather/`, `src/lib/calendar/`, `contracts/{weather,calenda
 
 ## 2. Qualité de l'air
 
+Retirée de l'app le 9 décembre 2026 (décision 030) : section gardée pour l'historique.
+
 | AQI européen | Libellé |
 |---|---|
 | < 20 | Bon |
