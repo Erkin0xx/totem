@@ -12,7 +12,8 @@ import UIKit
 /// Les écrans plein écran (Réglages, Invité, Bonne nuit) sont présentés hors de la vue racine : il n'y reçoit rien.
 struct DockSwipeGesture: UIViewRepresentable {
     let dock: DockController
-    /// Faux quand une fenêtre couvre les pages (QR du Wi-Fi, écran noir).
+    /// Faux quand le glissement ne peut pas agir (dock interdit ou épinglé, QR du Wi-Fi, écran noir). Passé à faux
+    /// pendant un geste, celui-ci est annulé et le dock redescend.
     var isEnabled: Bool
 
     func makeCoordinator() -> Coordinator {
@@ -27,7 +28,7 @@ struct DockSwipeGesture: UIViewRepresentable {
 
     func updateUIView(_ view: InstallView, context: Context) {
         context.coordinator.dock = dock
-        context.coordinator.isEnabled = isEnabled
+        context.coordinator.setEnabled(isEnabled)
     }
 
     static func dismantleUIView(_ view: InstallView, coordinator: Coordinator) {
@@ -57,7 +58,6 @@ struct DockSwipeGesture: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var dock: DockController
-        var isEnabled = true
         private let pan = UIPanGestureRecognizer()
         private weak var root: UIView?
 
@@ -74,6 +74,10 @@ struct DockSwipeGesture: UIViewRepresentable {
                   view.isDescendant(of: rootView) else { return }
             rootView.addGestureRecognizer(pan)
             root = rootView
+        }
+
+        func setEnabled(_ isEnabled: Bool) {
+            if pan.isEnabled != isEnabled { pan.isEnabled = isEnabled }
         }
 
         func uninstall() {
@@ -99,7 +103,7 @@ struct DockSwipeGesture: UIViewRepresentable {
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard isEnabled, dock.acceptsSwipe, let view = gestureRecognizer.view else { return false }
+            guard dock.acceptsSwipe, let view = gestureRecognizer.view else { return false }
             return DockSwipeRules.startsInZone(touch.location(in: view), in: view.bounds.size)
         }
 

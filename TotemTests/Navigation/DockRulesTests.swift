@@ -152,7 +152,7 @@ struct DockSwipeRulesTests {
         #expect(DockSwipeRules.startsInZone(CGPoint(x: 1020, y: 750), in: screen))
         #expect(DockSwipeRules.startsInZone(CGPoint(x: 512, y: 748), in: screen))
         // La bande est la marge des pages : aucune carte n'y descend.
-        #expect(DockSwipeRules.edgeBand <= 20)
+        #expect(DockSwipeRules.edgeBand <= Theme.base.space.pageMargin)
     }
 
     @Test func theSwipeAlsoStartsOnTheHandleButNotOnACardAboveTheEdge() {
