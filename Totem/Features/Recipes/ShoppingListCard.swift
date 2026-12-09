@@ -11,21 +11,53 @@ struct ShoppingListCard: View {
         let recipes = services.supabase.recipes
         let items = recipes.shoppingItems
         let actions = ShoppingListActions(services: services, feedback: feedback)
-        Card(padding: 16) {
-            VStack(alignment: .leading, spacing: 12) {
+        // Les actions sont en haut, comme dans Rappels : le bas de la carte passe sous le dock quand il est montré.
+        Card(padding: theme.space.cardPaddingCompact) {
+            VStack(alignment: .leading, spacing: theme.space.grid) {
                 SectionTitle(title: "Courses") {
-                    Text(ShoppingListSummary.remainingText(items))
-                        .font(TotemFont.status)
-                        .foregroundStyle(theme.colors.textMuted)
-                        .lineLimit(1)
-                        .fixedSize()
-                    RoundIconButton(systemImage: "arrow.up.left.and.arrow.down.right",
-                                    label: "Ouvrir les courses en plein écran", kind: .secondary, diameter: 44) {
-                        services.router.present(.shopping)
+                    HStack(spacing: 0) {
+                        RoundIconButton(systemImage: "iphone.and.arrow.forward", label: "Envoyer la liste vers l'iPhone",
+                                        kind: .secondary, diameter: 44) {
+                            Task { await actions.sendToPhone() }
+                        }
+                        .disabled(ShoppingListSummary.remainingCount(items) == 0)
+                        RoundIconButton(systemImage: "arrow.up.left.and.arrow.down.right",
+                                        label: "Ouvrir les courses en plein écran", kind: .secondary, diameter: 44) {
+                            services.router.present(.shopping)
+                        }
                     }
+                    // Zones tactiles de 60 pt qui débordent sur la marge de la carte ; les ronds de 44 pt restent
+                    // à 16 pt du bord, comme le texte.
+                    .padding(.vertical, -8)
                     .padding(.trailing, -8)
                 }
                 ShoppingAddRow(onError: feedback.show)
+                HStack(spacing: theme.space.iconGap) {
+                    Text([ShoppingListSummary.remainingText(items), ShoppingListSummary.checkedText(items)]
+                        .compactMap { $0 }.joined(separator: " · "))
+                        .font(TotemFont.status)
+                        .foregroundStyle(theme.colors.textMuted)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if items.contains(where: \.checked) {
+                        Button("Vider") {
+                            Task { await actions.clearChecked() }
+                        }
+                        .font(TotemFont.bodyStrong)
+                        .foregroundStyle(theme.colors.text)
+                        .frame(minWidth: theme.space.minTouchFloor, minHeight: theme.space.minTouchFloor)
+                        .contentShape(Rectangle())
+                        .accessibilityLabel("Vider les articles cochés")
+                    }
+                }
+                .frame(minHeight: theme.space.minTouchFloor)
+                if let message = feedback.message {
+                    Text(message)
+                        .font(TotemFont.body)
+                        .foregroundStyle(theme.colors.textMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.updatesFrequently)
+                }
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(items) { item in
@@ -36,36 +68,6 @@ struct ShoppingListCard: View {
                 }
                 .scrollIndicators(.hidden)
                 .frame(maxHeight: .infinity)
-                if let message = feedback.message {
-                    Text(message)
-                        .font(TotemFont.body)
-                        .foregroundStyle(theme.colors.textMuted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                HStack(spacing: 8) {
-                    Button {
-                        Task { await actions.clearChecked() }
-                    } label: {
-                        // Étroit : le picto des cochés remplace « les cochés », sans couper le texte.
-                        ViewThatFits(in: .horizontal) {
-                            Text("Vider les cochés").fixedSize()
-                            Label("Vider", systemImage: "checkmark.circle").fixedSize()
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(SurfaceButtonStyle(minHeight: theme.space.minTouch))
-                    .disabled(!items.contains(where: \.checked))
-                    .accessibilityLabel("Vider les articles cochés")
-                    Button {
-                        Task { await actions.sendToPhone() }
-                    } label: {
-                        Label("iPhone", systemImage: "iphone.and.arrow.forward")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(SurfaceButtonStyle(minHeight: theme.space.minTouch))
-                    .disabled(ShoppingListSummary.remainingCount(items) == 0)
-                    .accessibilityLabel("Envoyer la liste vers l'iPhone")
-                }
             }
         }
         .frame(maxHeight: .infinity)

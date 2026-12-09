@@ -6,12 +6,13 @@ import SwiftUI
 struct CookingView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let recipeId: Recipe.ID
     @State private var stepIndex = 0
 
     var body: some View {
         let recipe = services.supabase.recipes.recipes.first { $0.id == recipeId }
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: theme.space.section) {
             header(recipe)
             if let recipe, !recipe.steps.isEmpty {
                 let index = min(stepIndex, recipe.steps.count - 1)
@@ -55,26 +56,32 @@ struct CookingView: View {
                 Text("Étape \(min(stepIndex, recipe.steps.count - 1) + 1) sur \(recipe.steps.count)")
                     .font(TotemFont.pillValue)
                     .foregroundStyle(theme.colors.textMuted)
+                    .contentTransition(.numericText())
             }
         }
     }
 
     private func stepArea(_ recipe: Recipe, index: Int) -> some View {
         let isLast = index == recipe.steps.count - 1
-        return VStack(alignment: .leading, spacing: 16) {
+        return VStack(alignment: .leading, spacing: theme.space.gutter) {
             ProgressCapsule(fraction: Double(index + 1) / Double(recipe.steps.count))
+            // La plus grande taille de l'échelle, lisible depuis le plan de travail ; une étape longue se réduit.
             Text(recipe.steps[index].text)
-                .font(.system(size: 52, weight: .semibold))
+                .font(theme.typography.display)
+                .tracking(theme.typography.displayTracking)
                 .foregroundStyle(theme.colors.text)
-                .minimumScaleFactor(0.4)
+                .minimumScaleFactor(0.5)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .id(index)
+                .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                                                  removal: .opacity))
             Text(isLast ? "Dernière étape. Bon appétit !" : "Toucher pour passer à l'étape suivante")
                 .font(TotemFont.bodyBold)
                 .foregroundStyle(theme.colors.textMuted)
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            stepIndex = min(index + 1, recipe.steps.count - 1)
+            go(to: index + 1, in: recipe)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Étape \(index + 1) sur \(recipe.steps.count). \(recipe.steps[index].text)")
@@ -86,13 +93,12 @@ struct CookingView: View {
         let step = recipe.steps[index]
         return HStack(spacing: 12) {
             Button {
-                stepIndex = max(0, index - 1)
+                go(to: index - 1, in: recipe)
             } label: {
                 Label("Précédente", systemImage: "chevron.left")
             }
             .buttonStyle(SurfaceButtonStyle(minHeight: 60))
             .disabled(index == 0)
-            .opacity(index == 0 ? 0.4 : 1)
             Spacer()
             if let duration = step.durationSec {
                 Button {
@@ -105,14 +111,23 @@ struct CookingView: View {
             }
             Spacer()
             Button {
-                stepIndex = min(index + 1, recipe.steps.count - 1)
+                go(to: index + 1, in: recipe)
             } label: {
                 Label("Suivante", systemImage: "chevron.right")
                     .labelStyle(TrailingIconLabelStyle())
             }
             .buttonStyle(SurfaceButtonStyle(minHeight: 60))
             .disabled(index == recipe.steps.count - 1)
-            .opacity(index == recipe.steps.count - 1 ? 0.4 : 1)
+        }
+    }
+
+    /// L'étape suivante glisse depuis la droite (sans verre dessous : fond de l'écran) ; fondu seul avec
+    /// « Réduire les animations ».
+    private func go(to index: Int, in recipe: Recipe) {
+        let target = min(max(0, index), recipe.steps.count - 1)
+        guard target != stepIndex else { return }
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.3)) {
+            stepIndex = target
         }
     }
 
