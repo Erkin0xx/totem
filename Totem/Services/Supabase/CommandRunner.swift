@@ -84,7 +84,7 @@ final class CommandRunner {
         case .activateScene(let scene, let room): try await house.activateScene(named: scene, room: room)
         case .setRoom(let room, let on, let brightness): try await house.setRoom(named: room, on: on, brightness: brightness)
         case .allOff: try await house.allOff()
-        case .music(let action): await house.music(action)
+        case .music(let action): try await house.music(action)
         case .activateMode(let mode): try await house.activateMode(mode)
         }
     }

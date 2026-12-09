@@ -23,7 +23,9 @@ struct FireplaceView: View {
         // Le feu se regarde le soir, quel que soit le style choisi.
         .environment(\.theme, .base)
         .preferredColorScheme(.dark)
-        .task { await session.begin() }
+        // Ouverte pendant que le pont se reconnecte (retour au premier plan) : le feu prend les lampes dès qu'il
+        // répond. `begin()` ne fait rien si la cheminée brûle déjà.
+        .task(id: services.hue.connection == .connected) { await session.begin() }
         .onDisappear {
             services.ambiance.fireplaceOpenedFromSettings = false
             let router = services.router

@@ -39,7 +39,12 @@ struct GoodNightView: View {
                          accessibilityLabel: isAwake ? "Terminer la nuit et revenir à \(destination)"
                                                      : "Arrêter Bonne nuit et revenir à \(destination)") {
                     Task {
-                        try? await services.modes.deactivate(.goodNight)
+                        do {
+                            try await services.modes.deactivate(.goodNight)
+                        } catch {
+                            // La sortie de Bonne nuit ne lève pas d'erreur aujourd'hui ; on revient à l'accueil quand même.
+                            Log.app.error("Bonne nuit non arrêtée : \(error.localizedDescription, privacy: .public)")
+                        }
                         // La page seule : `show(.home)` fermerait aussi l'écran Invité que la désactivation vient de remettre.
                         services.router.page = .home
                     }

@@ -131,13 +131,7 @@ struct PlanPage: View {
         let hue = services.hue
         guard LampPlacementRules.canBlink(light, chargerId: hue.chargerPlugId) else { return }
         let id = light.id
-        Task {
-            do {
-                try await hue.blink(id)
-            } catch {
-                Log.hue.error("Clignotement refusé : \(error.localizedDescription, privacy: .public)")
-            }
-        }
+        hue.perform("Clignotement") { try await hue.blink(id) }
     }
 
     private var placingButton: some View {
@@ -149,9 +143,22 @@ struct PlanPage: View {
         .buttonStyle(SurfaceButtonStyle(minHeight: 60))
     }
 
+    /// Consigne du plan ; une commande en échec la remplace le temps de son message.
+    @ViewBuilder
     private func bottomBar(hue: any HueService, layout: LampLayout) -> some View {
         let reserve = layout.unplaced(hue.lights)
-        return HStack(spacing: 8) {
+        if let error = hue.lastError {
+            Label(error, systemImage: "exclamationmark.triangle.fill")
+                .font(TotemFont.body)
+                .foregroundStyle(theme.colors.warning)
+                .lineLimit(1)
+        } else {
+            hint(reserve: reserve)
+        }
+    }
+
+    private func hint(reserve: [Light]) -> some View {
+        HStack(spacing: 8) {
             Image(systemName: "hand.tap")
             Text(reserve.isEmpty
                  ? "Toucher une lampe : allumer ou éteindre. Appui long : luminosité, couleur, effets."
@@ -186,7 +193,7 @@ struct PlanPage: View {
             return
         }
         let hue = services.hue
-        Task { try? await hue.setLight(light.id, LightPatch(on: !light.isOn)) }
+        hue.perform("Lampe \(light.name)") { try await hue.setLight(light.id, LightPatch(on: !light.isOn)) }
     }
 }
 

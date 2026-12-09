@@ -141,6 +141,8 @@ private struct GuestScenesRow: View {
     @Environment(\.theme) private var theme
     @State private var activeId: String?
     @State private var feedback: String?
+    /// Scène dont le lancement a échoué : le message reste sur sa carte, décochée.
+    @State private var failedId: String?
 
     var body: some View {
         let hue = services.hue
@@ -187,7 +189,7 @@ private struct GuestScenesRow: View {
                             .foregroundStyle(theme.colors.text)
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
-                        if let feedback, isActive {
+                        if let feedback, scene.id == failedId {
                             Text(feedback)
                                 .font(TotemFont.body)
                                 .foregroundStyle(theme.colors.warning)
@@ -209,12 +211,17 @@ private struct GuestScenesRow: View {
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
     }
 
+    /// Cochée tout de suite, décochée si la scène échoue.
     private func activate(_ scene: HueScene) async {
+        let previous = activeId
         activeId = scene.id
+        failedId = nil
         do {
             try await services.hue.activateScene(scene.id)
             feedback = nil
         } catch {
+            if activeId == scene.id { activeId = previous }
+            failedId = scene.id
             feedback = "Ambiance non lancée"
             Log.app.error("Invité : scène non lancée, \(error.localizedDescription, privacy: .public)")
         }

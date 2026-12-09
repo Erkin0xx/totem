@@ -93,7 +93,13 @@ struct WeatherSettingsView: View {
         settings.placeName = placeName.nonEmptyTrimmed ?? WeatherSettings().placeName
         services.settings.value.weather = settings
         message = "Enregistré."
-        Task { await services.weather.refresh(force: true) }
+        let store = services.settings
+        let namer = PlaceNamerFactory.make(mode: services.weather.mode)
+        Task {
+            await services.weather.refresh(force: true)
+            await WeatherPlaceRules.nameIfNeeded(store, namer: namer)
+            placeName = store.value.weather.placeName
+        }
     }
 
     private static func text(_ value: Double) -> String {
