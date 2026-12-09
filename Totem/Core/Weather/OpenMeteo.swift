@@ -8,7 +8,8 @@ enum OpenMeteo {
     static let requestTimeout: TimeInterval = 8
 
     /// Prévisions complètes : actuel (vent, rafales, UV), heures (UV, nébulosités par couche pour le ciel du soir),
-    /// 10 jours, lever et coucher, et les quarts d'heure des deux prochaines heures.
+    /// 11 jours (10 affichés plus la marge de la nuit, avant le prochain appel), lever et coucher, et les quarts
+    /// d'heure des deux prochaines heures.
     static func forecastURL(_ coordinates: Coordinates) -> URL {
         url(forecastEndpoint, coordinates, [
             ("current", "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m,"
@@ -20,7 +21,7 @@ enum OpenMeteo {
             ("minutely_15", "precipitation"),
             ("past_minutely_15", "1"),
             ("forecast_minutely_15", "8"),
-            ("forecast_days", "\(WeatherWindow.dayCount)"),
+            ("forecast_days", "\(WeatherWindow.dayCount + 1)"),
             ("wind_speed_unit", "kmh"),
         ])
     }

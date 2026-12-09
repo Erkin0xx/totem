@@ -116,7 +116,7 @@ struct OpenMeteoRequestTests {
         #expect(url.contains("timezone=Europe/Paris"))
         #expect(url.contains("timeformat=unixtime"))
         #expect(url.contains("wind_speed_unit=kmh"))
-        #expect(url.contains("forecast_days=10"))
+        #expect(url.contains("forecast_days=11"))
         #expect(url.contains("minutely_15=precipitation"))
         let current = query(url, "current")
         #expect(current.contains("apparent_temperature"))

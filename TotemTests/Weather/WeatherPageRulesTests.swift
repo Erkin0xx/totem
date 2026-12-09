@@ -133,7 +133,6 @@ struct WindRulesTests {
         for (degrees, point) in expected {
             #expect(CompassPoint.from(degrees: degrees) == point, "\(degrees)")
         }
-        #expect(CompassPoint.southWest.short == "SO")
         #expect(CompassPoint.west.origin == "d'ouest")
     }
 

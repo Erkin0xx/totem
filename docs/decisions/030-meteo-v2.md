@@ -54,7 +54,7 @@ La carte est toujours là, pour que la page garde sa forme. Règle `RainGlance`,
 
 ### 6. Dix jours
 
-- `WeatherWindow.dayCount` passe de 7 à 10, et `forecast_days` de 8 à 10. Effet de bord voulu : la bande des jours de l'accueil montre le ciel sur dix jours au lieu de sept, sans changer son code.
+- `WeatherWindow.dayCount` passe de 7 à 10, et `forecast_days` de 8 à 11 : un jour de marge, pour que la liste garde dix lignes après minuit, avant le prochain appel ou hors ligne. Effet de bord voulu : la bande des jours de l'accueil montre le ciel sur dix jours au lieu de sept, sans changer son code.
 - Chaque ligne : le jour (« Aujourd'hui » en gras, « Demain », « Ven. 11 »), le ciel avec la probabilité dessous si elle atteint 30 %, le minimum, la barre de plage, le maximum.
 - **Barres de plage** (`TemperatureRangeRules`, testée) : chaque jour sur l'échelle commune aux dix jours, température actuelle comprise. Un repère montre la température actuelle sur la barre d'aujourd'hui. Une barre fait au moins 4 % de la largeur, pour qu'un jour sans amplitude reste visible.
 - **Écart assumé avec l'app Météo** : barres neutres, du gris au blanc, sans le dégradé bleu, vert, jaune et orange. Il reprendrait le vert et l'orange des états, et la page n'a droit qu'à deux couleurs sémantiques (`ScreenColorBudget`).
@@ -96,7 +96,8 @@ L'onglet reste tel quel. La carte n'existe que l'onglet ouvert, page visible, ho
 ## À vérifier sur l'iPad 6
 
 - Fluidité de la bande des heures (Instruments, Core Animation) et retour du verre à l'arrêt.
-- Le geste au doigt réel sur la bande en butée : le simulateur ne sait pas faire glisser un doigt, le verrou n'y est vérifié que par sa pose (pas de message « Verrou du balayage : défilement des pages introuvable »).
+- Le geste au doigt réel sur la bande en butée. Le simulateur ne sait pas faire glisser un doigt : seule la pose du verrou y est vérifiée, par un journal temporaire hors dépôt (verrou posé sur la bande de 564 pt, défilement des pages de 8 192 pt). Le message « Verrou du balayage : défilement des pages introuvable » paraît quand même à chaque lancement : c'est le premier essai, avant la mise en page, que le suivant rattrape.
 - VoiceOver : actions « Heures suivantes », « Heures précédentes », « Revenir à maintenant ».
+- Le retour de la bande sur maintenant en quittant la page.
 - Lisibilité à 2 m des en-têtes de carte en 13 pt, qui sont des légendes, pas des valeurs.
 - Données réelles : vent, rafales et UV d'Open-Meteo à Toulouse, en hiver comme en été.

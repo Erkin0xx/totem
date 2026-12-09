@@ -145,20 +145,6 @@ enum TemperatureRangeRules {
 enum CompassPoint: Int, CaseIterable, Sendable {
     case north, northEast, east, southEast, south, southWest, west, northWest
 
-    /// « NO », comme sur une boussole française.
-    var short: String {
-        switch self {
-        case .north: "N"
-        case .northEast: "NE"
-        case .east: "E"
-        case .southEast: "SE"
-        case .south: "S"
-        case .southWest: "SO"
-        case .west: "O"
-        case .northWest: "NO"
-        }
-    }
-
     /// « Vent d'ouest », « Vent du nord-est ».
     var origin: String {
         switch self {
