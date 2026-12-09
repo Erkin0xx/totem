@@ -6,7 +6,7 @@ import SwiftUI
 // Pourquoi : iOS n'offre aucune API publique pour régler le volume général depuis une app.
 // La seule voie admise par l'App Store est `MPVolumeView`, dont le curseur système règle le volume
 // de la sortie en cours (haut-parleur ou récepteur AirPlay). Pour garder le curseur dessiné de Totem
-// et les boutons - et +, on pilote le `UISlider` interne de `MPVolumeView` : on lui donne une valeur
+// (`VolumeSlider`), on pilote le `UISlider` interne de `MPVolumeView` : on lui donne une valeur
 // et on émet `.valueChanged`, comme si l'utilisateur l'avait glissé.
 //
 // Limites :
@@ -17,7 +17,7 @@ import SwiftUI
 // - le simulateur n'a pas de volume système : le volume y est simulé par le service.
 //
 // Repli : si le curseur interne est introuvable, `VolumeControl` affiche le curseur système seul
-// (`SystemVolumeHost(visible: true)`), sans boutons - et +.
+// (`SystemVolumeHost(visible: true)`).
 @MainActor
 @Observable
 final class SystemVolumeBridge {

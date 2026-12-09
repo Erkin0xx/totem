@@ -34,7 +34,7 @@ struct HomeMusicCard: View {
                 } else {
                     TransportControls(music: music)
                 }
-                VolumeControl(showsValue: false)
+                VolumeControl()
             }
         }
     }
