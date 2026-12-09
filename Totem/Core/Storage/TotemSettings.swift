@@ -110,11 +110,16 @@ final class SettingsStore {
         }
     }
 
+    /// La migration vient de couper la courbe de luminosité : le moteur remet une fois la luminosité du jour.
+    @ObservationIgnored let migrationTurnedOffBrightnessCurve: Bool
+
     init(store: any LocalStore) {
         self.store = store
         let loaded = store.load(TotemSettings.self, key: Self.key)
         var settings = loaded ?? TotemSettings()
+        let curveWasOn = settings.automations.screenBrightnessEnabled
         let migrated = TotemSettingsMigration.migrate(&settings)
+        migrationTurnedOffBrightnessCurve = loaded != nil && curveWasOn && !settings.automations.screenBrightnessEnabled
         value = settings
         // `didSet` ne joue pas dans l'initialiseur : la migration s'enregistre ici, une seule fois.
         if loaded != nil, migrated { persist() }

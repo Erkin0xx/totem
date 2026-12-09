@@ -102,9 +102,9 @@ final class TestAutomationHost: AutomationHost {
     var messages: any MessagesService { stubMessages }
     var notifier: any NotifierService { demoNotifier }
 
-    init(clock: TestClock, time: TimeContext = .paris) {
-        settings = SettingsStore(store: InMemoryLocalStore())
-        demoHue = DemoHueService(settings: settings)
+    init(clock: TestClock, time: TimeContext = .paris, settings: SettingsStore? = nil) {
+        self.settings = settings ?? SettingsStore(store: InMemoryLocalStore())
+        demoHue = DemoHueService(settings: self.settings)
         recordingHouse = RecordingHouse(hue: demoHue)
         house = recordingHouse
         demoDevice = DemoDeviceService(clock: clock)

@@ -39,6 +39,10 @@ final class AutomationEngine {
     @ObservationIgnored private var outlookToken: UUID?
     @ObservationIgnored private var observationGeneration = 0
     @ObservationIgnored private var lastAppliedBrightness: Double?
+    /// La courbe tenait la luminosité au dernier passage. À sa coupure (à la main ou par la migration de la
+    /// décision 027), l'écran repasse une fois à la luminosité du jour : l'iPad mural ne se verrouille jamais et
+    /// resterait sinon à la valeur de nuit.
+    @ObservationIgnored private var curveHeldBrightness: Bool
     @ObservationIgnored private var blackoutLiftedAt = Date.distantPast
     @ObservationIgnored private var wasBlackout = false
     @ObservationIgnored private var savedState: AutomationState?
@@ -63,6 +67,8 @@ final class AutomationEngine {
         let journal = store.load(AutomationJournal.self, key: Self.journalKey) ?? AutomationJournal()
         self.state = state
         self.journal = journal
+        curveHeldBrightness = host.settings.migrationTurnedOffBrightnessCurve
+            || host.settings.value.automations.screenBrightnessEnabled
         savedState = state
         savedJournal = journal
     }
@@ -301,12 +307,29 @@ final class AutomationEngine {
             setBlackout(true, now: now)
             return
         }
-        guard !router.isBlackout, settings.screenBrightnessEnabled, let sun else { return }
+        guard settings.screenBrightnessEnabled else {
+            releaseBrightnessIfNeeded(day: settings.dayBrightness)
+            return
+        }
+        curveHeldBrightness = true
+        guard !router.isBlackout, let sun else { return }
         let target = BrightnessCurve.level(at: now, sun: sun, day: settings.dayBrightness, night: settings.nightBrightness,
                                            transitionMinutes: settings.brightnessTransitionMinutes)
         guard BrightnessCurve.shouldApply(target: target, lastApplied: lastAppliedBrightness) else { return }
         host.device.setBrightness(target)
         lastAppliedBrightness = target
+    }
+
+    private func releaseBrightnessIfNeeded(day: Double) {
+        guard curveHeldBrightness else { return }
+        curveHeldBrightness = false
+        lastAppliedBrightness = nil
+        if host.router.isBlackout {
+            state.brightnessBeforeBlackout = day
+        } else {
+            host.device.setBrightness(day)
+        }
+        log(.brightness, "Luminosité qui suit le soleil coupée : écran remis à \(Int((day * 100).rounded())) %")
     }
 
     /// Cible de la courbe à l'instant, nil si la courbe est désactivée.

@@ -45,4 +45,22 @@ struct SettingsMigrationTests {
         let second = SettingsStore(store: store)
         #expect(second.value.automations.screenBrightnessEnabled)
     }
+
+    /// Bloc illisible (type faux, version absurde) : la migration passe, et le pont Hue enregistré reste.
+    @MainActor @Test func corruptedSettingsKeepTheHueBridge() throws {
+        let store = InMemoryLocalStore()
+        let json = #"""
+        {"version":"un","automations":{"screenBrightnessEnabled":"oui","dayBrightness":[]},
+         "hue":{"bridgeHost":"192.168.1.20","bridgeId":"ecb5fa","homeRoomIds":["1","4"]},"music":42}
+        """#
+        try store.save(try JSONCoding.decoder.decode(TotemSettings.self, from: Data(json.utf8)), key: "settings")
+        let settings = SettingsStore(store: store)
+        #expect(settings.value.version == TotemSettingsMigration.currentVersion)
+        #expect(!settings.value.automations.screenBrightnessEnabled)
+        #expect(settings.value.hue.bridgeHost == "192.168.1.20")
+        #expect(settings.value.hue.bridgeId == "ecb5fa")
+        #expect(settings.value.hue.homeRoomIds == ["1", "4"])
+        let saved = try #require(store.load(TotemSettings.self, key: "settings"))
+        #expect(saved.hue == settings.value.hue)
+    }
 }
