@@ -52,3 +52,12 @@ Date : 9 décembre 2026. La passe de contrôle a relevé des écarts à la spéc
 2. **Le nom de la pièce est répété devant le curseur**, à la largeur du nom seulement : avec une seule cible, l'anneau ne suffit plus à dire quelle pièce le curseur règle.
 3. **La prise du chargeur ne compte plus dans l'état d'une tuile** ni dans l'injoignabilité de la carte : le Bureau paraissait allumé alors qu'un toucher l'allumait.
 4. **« Tout allumer » remplace « Tout éteindre »** quand rien n'est allumé et qu'au moins une pièce peut s'allumer (`HueHomeRules`). Le bouton est grisé pendant sa commande et garde son libellé au moins 1,5 s (`HueAllSwitchGuard`) : la réponse optimiste le retournait aussitôt, et un double toucher rallumait toute la maison.
+
+## Révision du 9 décembre 2026 : Accueil v3
+
+Voir la décision 029. Les points ci-dessous remplacent ce qui précède quand ils le contredisent.
+
+1. **Cartes** : `HomeCardSlot` garde messages, lampes, agenda, Soleil du matin, musique, anniversaires, consommation, Waze et dates importantes. Trajets, poubelles, sport, santé, sorties et coucher du soleil quittent l'accueil et restent sur leurs pages. Les poubelles passent dans la pastille de contexte de l'en-tête et dans l'agenda de la semaine. Rangs : les anniversaires et les dates importantes passent avant la consommation ; Waze reste au matin d'un départ et en journée.
+2. **Gabarit** : la rangée 1 prend la hauteur de son contenu, au plus la moitié de la zone. La rangée 2 accueille la bande de la semaine (format par défaut) ou, au format Journée, la colonne principale et deux colonnes. La règle des cartes seules (F2, point 8) ne vaut plus que dans la rangée 2.
+3. **En-tête** : la pastille air et pollen disparaît (F2, points 2 et 7) ; une pastille de contexte la remplace, et « +N » devient « N de plus ». Les actions rapides (Réveil, AirPlay, QR Wi-Fi) prennent la droite de la ligne de la date. L'en-tête passe de 96 à 128 pt.
+4. **Lampes** : les tuiles (F2, point 6 ; P1, points 1 à 4) cèdent la place à une ligne par pièce, avec curseur et interrupteur. « Tout éteindre » et « Tout allumer » ne reviennent qu'au-delà de quatre pièces, sous la forme d'un interrupteur général. Deux modes remplacent la rangée de scènes et le bouton « … ».

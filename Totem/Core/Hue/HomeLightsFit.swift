@@ -1,50 +1,33 @@
 import CoreGraphics
 
-/// Place des tuiles et des scènes dans la carte des lampes de l'accueil : rien n'est jamais rogné.
+/// Lignes de pièces de la carte des lampes de l'accueil (décision 029) : rien n'est jamais rogné.
 enum HomeLightsFit {
-    struct TileGrid: Equatable, Sendable {
-        var columns: Int
-        /// Rangées entières qui tiennent dans la carte.
-        var visibleRows: Int
-        /// Hauteur de la zone visible : un nombre entier de rangées.
-        var height: CGFloat
+    /// Au-delà de ce nombre de pièces, la carte gagne un interrupteur général discret dans son en-tête ; en deçà,
+    /// les interrupteurs des pièces suffisent.
+    static let generalSwitchThreshold = 4
+
+    static func showsGeneralSwitch(roomCount: Int) -> Bool {
+        roomCount > generalSwitchThreshold
     }
 
-    /// Colonnes d'au moins `minWidth`, et autant de rangées entières que la hauteur en laisse (au moins une).
-    /// Les pièces sont réparties sur toutes les rangées qui tiennent, avec le moins de colonnes qu'il faut : la
-    /// nuit, la carte prend toute la largeur et cinq pièces sur une seule rangée laissaient une bande vide sous
-    /// les tuiles ; sur deux rangées de trois, la zone est remplie.
-    static func tileGrid(count: Int, width: CGFloat, height: CGFloat, minWidth: CGFloat, tileHeight: CGFloat,
-                         spacing: CGFloat) -> TileGrid {
-        let maxColumns = max(1, Int((width + spacing) / (minWidth + spacing)))
-        let rowsThatFit = max(1, Int((height + spacing) / (tileHeight + spacing)))
-        let balanced = (max(1, count) + rowsThatFit - 1) / rowsThatFit
-        let columns = min(maxColumns, max(1, balanced))
-        let rowsNeeded = max(1, (count + columns - 1) / columns)
-        let rows = min(rowsNeeded, rowsThatFit)
-        return TileGrid(columns: columns, visibleRows: rows, height: CGFloat(rows) * (tileHeight + spacing) - spacing)
+    /// Lignes entières qui tiennent dans `height`, au moins une ; une hauteur infinie n'en limite pas le nombre.
+    static func rowCapacity(height: CGFloat, rowHeight: CGFloat, spacing: CGFloat) -> Int {
+        guard height.isFinite else { return .max }
+        return max(1, Int((height + spacing + 0.5) / (rowHeight + spacing)))
     }
 
-    /// Tuiles affichées et pièces restantes. Si toutes tiennent dans les rangées visibles, toutes ; sinon la
-    /// dernière place devient une tuile « +N » (qui ouvre le plan) : rien n'est caché sans le dire.
-    static func visibleTiles(count: Int, grid: TileGrid) -> (shown: Int, more: Int) {
-        let capacity = grid.columns * grid.visibleRows
+    /// Pièces affichées et restantes. Si toutes tiennent, toutes ; sinon la dernière ligne mène au plan : rien n'est
+    /// caché sans le dire.
+    static func visibleRooms(count: Int, capacity: Int) -> (shown: Int, more: Int) {
         guard count > capacity else { return (count, 0) }
         let shown = max(0, capacity - 1)
         return (shown, count - shown)
     }
 
-    /// Nombre de scènes affichées entières dans la largeur ; s'il en manque, la place de « … » est gardée.
-    static func visibleScenes(widths: [CGFloat], available: CGFloat, spacing: CGFloat, moreWidth: CGFloat) -> Int {
-        let all = widths.reduce(0, +) + spacing * CGFloat(max(0, widths.count - 1))
-        if all <= available { return widths.count }
-        var used = moreWidth
-        var count = 0
-        for width in widths {
-            guard used + width + spacing <= available else { break }
-            used += width + spacing
-            count += 1
-        }
-        return count
+    /// Hauteur des lignes qui tiennent dans `height` (toutes si `height` est nil) : un nombre entier de lignes.
+    static func rowsHeight(count: Int, height: CGFloat?, rowHeight: CGFloat, spacing: CGFloat) -> CGFloat {
+        let all = max(1, count)
+        let rows = height.map { min(all, rowCapacity(height: $0, rowHeight: rowHeight, spacing: spacing)) } ?? all
+        return CGFloat(rows) * (rowHeight + spacing) - spacing
     }
 }

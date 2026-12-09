@@ -24,9 +24,11 @@ struct PagerView: View {
         let isDockAllowed = DockRules.isAllowed(isGuestActive: services.modes.isActive(.guest),
                                                 isGoodNightActive: services.modes.isActive(.goodNight))
         ZStack {
+            let wifi = $showsWifi
             pages(router: router)
                 // Un toucher sur la page referme le dock, comme dans iPadOS ; le toucher agit quand même.
                 .simultaneousGesture(TapGesture().onEnded { dock.hide() })
+                .environment(\.showGuestWifi, GuestWifiAction { wifi.wrappedValue = true })
             DockOverlay(dock: dock, current: router.page ?? .home, select: { router.page = $0 },
                         showWifi: { showsWifi = true })
         }

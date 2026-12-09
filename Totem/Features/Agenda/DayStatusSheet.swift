@@ -1,11 +1,13 @@
 import SwiftUI
 
 /// Pose d'un statut du jour (RTT, CP, JTT, Limoges) pour aujourd'hui, un autre jour ou une période,
-/// et liste des statuts à venir avec retrait de ceux posés par Totem.
+/// et liste des statuts à venir avec retrait de ceux posés par Totem. Ouverte depuis un jour de la bande de la
+/// semaine (`focus`), elle montre d'abord ce jour : son statut, ses rendez-vous, et le propose pour la pose.
 struct DayStatusSheet: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
+    var focus: AgendaDay?
 
     enum When: String, CaseIterable, Identifiable {
         case today, tomorrow, day, period
@@ -34,6 +36,9 @@ struct DayStatusSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: theme.space.section) {
+                    if let focus {
+                        DayFocusSummary(day: focus, format: format)
+                    }
                     CardLabel("Statut")
                     HStack(spacing: 12) {
                         ForEach(DayStatusKind.allCases) { option in
@@ -88,7 +93,7 @@ struct DayStatusSheet: View {
                 .padding(24)
             }
             .background(theme.colors.background)
-            .navigationTitle("Statut du jour")
+            .navigationTitle(focus.map { format.longDate($0.date) } ?? "Statut du jour")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -101,8 +106,12 @@ struct DayStatusSheet: View {
         .preferredColorScheme(theme.colorScheme)
         .task {
             let now = services.environment.clock.now
-            day = now
-            lastDay = now
+            day = focus?.date ?? now
+            lastDay = day
+            if let focus, !focus.isToday {
+                let time = services.environment.time
+                when = time.isSameDay(focus.date, time.startOfDay(now, offsetDays: 1)) ? .tomorrow : .day
+            }
             await reload()
         }
     }
@@ -192,5 +201,68 @@ struct DayStatusSheet: View {
         let start = time.startOfDay(services.environment.clock.now)
         let end = time.startOfDay(start, offsetDays: 365)
         upcoming = await services.calendar.dayStatuses(in: DateInterval(start: start, end: end))
+    }
+}
+
+/// Le jour touché dans la bande de la semaine : statut, rendez-vous, anniversaires et bacs.
+private struct DayFocusSummary: View {
+    @Environment(\.theme) private var theme
+    let day: AgendaDay
+    let format: FrenchFormat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.space.grid) {
+            if let tag = day.tag {
+                Text(tag.label)
+                    .font(TotemFont.bodyBold)
+                    .foregroundStyle(theme.colors.text)
+            }
+            if day.events.isEmpty && day.birthdays.isEmpty && day.bins.isEmpty {
+                Text("Rien de prévu")
+                    .font(TotemFont.body)
+                    .foregroundStyle(theme.colors.textMuted)
+            }
+            ForEach(day.birthdays) { birthday in
+                line(color: nil, symbol: "gift.fill", title: "Anniversaire de \(birthday.name)",
+                     trailing: birthday.age.map { "\($0) ans" } ?? "")
+            }
+            ForEach(day.events) { event in
+                line(color: Color(hexString: event.colorHex), symbol: nil, title: event.title,
+                     trailing: event.isAllDay ? "Journée" : "\(format.clock(event.start)) à \(format.clock(event.end))")
+            }
+            ForEach(day.bins) { bin in
+                line(color: nil, symbol: "trash.fill", title: "\(bin.label) ramassé", trailing: "")
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.colors.surface, in: .rect(cornerRadius: theme.shape.controlRadius))
+    }
+
+    private func line(color: Color?, symbol: String?, title: String, trailing: String) -> some View {
+        HStack(spacing: 12) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(color ?? theme.colors.textMuted)
+                    .frame(width: 24)
+            } else {
+                Capsule()
+                    .fill(color ?? theme.colors.textMuted)
+                    .frame(width: 4, height: 24)
+                    .frame(width: 24)
+            }
+            Text(title)
+                .font(TotemFont.body)
+                .foregroundStyle(theme.colors.text)
+                .lineLimit(2)
+            Spacer(minLength: 8)
+            Text(trailing)
+                .font(TotemFont.body.monospacedDigit())
+                .foregroundStyle(theme.colors.textMuted)
+                .fixedSize()
+        }
+        .frame(minHeight: 32)
+        .accessibilityElement(children: .combine)
     }
 }

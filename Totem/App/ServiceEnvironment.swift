@@ -9,6 +9,8 @@ struct ServiceEnvironment: Sendable {
     var http: any HTTPTransport
     /// Mode d'un domaine que l'utilisateur n'a pas réglé : démo dans le simulateur, réel sur l'iPad.
     var defaultMode: ServiceMode
+    /// Foyer des lampes de démo : celui d'Erki dans l'app, cinq pièces pour les tests (`DemoHousehold`).
+    var demoHousehold = DemoHousehold.large
 
     static func live() -> ServiceEnvironment {
         #if targetEnvironment(simulator)
@@ -27,8 +29,17 @@ struct ServiceEnvironment: Sendable {
             secrets: secrets,
             store: FileLocalStore.applicationSupport(),
             http: URLSessionTransport(),
-            defaultMode: defaultMode
+            defaultMode: defaultMode,
+            demoHousehold: launchHousehold()
         )
+    }
+
+    /// Le foyer d'Erki ; en Debug, `-TotemDemoRooms 5` rend la démo à cinq pièces, pour la mise en page.
+    private static func launchHousehold() -> DemoHousehold {
+        #if DEBUG
+        if UserDefaults.standard.integer(forKey: "TotemDemoRooms") >= 5 { return .large }
+        #endif
+        return .erki
     }
 
     /// Paris ; en Debug, `-TotemTimeZone America/Los_Angeles` change l'heure murale, pour capturer de jour

@@ -5,6 +5,9 @@ struct CalendarSettings: Codable, Equatable, Sendable {
     var visibleCalendarIds: [String] = []
     var partnerCalendarId: String?
     var partnerColorHex: String = "#FF9F0A"
+    /// Agenda sur l'accueil : la journée ou la semaine (décision 029). Le gabarit repasse seul à la journée quand
+    /// la semaine ne tient pas.
+    var homeFormat: HomeAgendaFormat = .week
 
     init() {}
 
@@ -13,6 +16,7 @@ struct CalendarSettings: Codable, Equatable, Sendable {
         visibleCalendarIds = c.value(.visibleCalendarIds, default: [])
         partnerCalendarId = c.value(.partnerCalendarId, default: nil)
         partnerColorHex = c.value(.partnerColorHex, default: "#FF9F0A")
+        homeFormat = c.value(.homeFormat, default: .week)
     }
 }
 

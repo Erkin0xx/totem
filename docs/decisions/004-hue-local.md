@@ -34,7 +34,7 @@ Totem parle au pont Hue en CLIP v2 sur le réseau local, en HTTPS, avec le certi
 
 ## Révision du 9 décembre (lot File Hue) : le dernier geste sur une pièce gagne
 
-Règle : quel que soit le chemin (tuile, curseur de pièce, scène, « Tout allumer », Plan, Bonne nuit, Cheminée), l'état final d'une lampe est celui du dernier geste qui la touche. Moyens, dans `HueCommandLane` et `LiveHueService` :
+Règle : quel que soit le chemin (interrupteur ou curseur de pièce, scène, « Tout allumer », Plan, Bonne nuit, Cheminée), l'état final d'une lampe est celui du dernier geste qui la touche. Moyens, dans `HueCommandLane` et `LiveHueService` :
 
 - **Une seule file à deux voies.** Les deux files deviennent deux voies d'une même file : lampes (100 ms) et groupes (150 ms, 1 s par `grouped_light`) gardent leur cadence, mais partagent l'ordre. Chaque commande déclare les lampes qu'elle touche (`Slot.scope`) : elle ne part jamais avant une commande plus ancienne qui touche une de ses lampes, et attend la réponse de celle-ci, au plus 1 s (`HueCadence.answer`), car deux requêtes en vol peuvent être traitées dans le désordre par le pont. Une commande de lampe arrivée après une commande de pièce en attente passe donc derrière elle.
 - **Une fusion ne saute jamais un geste.** Une commande ne fusionne avec celle de même clé en attente que si rien de plus récent sur les mêmes lampes n'attend entre les deux ; sinon elle prend sa place au bout de la file. Conséquence : une commande de la prise ou un effet qui s'intercale empêche la fusion, et une pièce peut alors avoir deux commandes de groupe en attente, espacées d'une seconde.

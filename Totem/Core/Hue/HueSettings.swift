@@ -9,8 +9,9 @@ struct HueSettings: Codable, Equatable, Sendable {
     var chargerPlugId: String?
     /// Pièces affichées sur l'accueil, dans l'ordre. Vide : toutes.
     var homeRoomIds: [String] = []
-    /// Scènes mises en avant sur l'accueil.
-    var homeSceneIds: [String] = []
+    /// Les deux modes de l'accueil (décision 029), dans l'ordre des boutons ; nil : choix automatique
+    /// (`HomeModeRules.modes`).
+    var homeModeSceneIds: [String?] = [nil, nil]
     /// Dimensions du rectangle de l'appartement sur la page Plan, en mètres.
     var planWidth: Double = HueSettings.defaultPlanWidth
     var planDepth: Double = HueSettings.defaultPlanDepth
@@ -28,8 +29,24 @@ struct HueSettings: Codable, Equatable, Sendable {
         kitchenLightId = c.value(.kitchenLightId, default: nil)
         chargerPlugId = c.value(.chargerPlugId, default: nil)
         homeRoomIds = c.value(.homeRoomIds, default: [])
-        homeSceneIds = c.value(.homeSceneIds, default: [])
+        let stored: [String?]? = c.value(.homeModeSceneIds, default: nil)
+        let legacy = try? decoder.container(keyedBy: LegacyKeys.self)
+        homeModeSceneIds = Self.modes(stored: stored, legacySceneIds: legacy?.value(.homeSceneIds, default: nil))
         planWidth = c.value(.planWidth, default: Self.defaultPlanWidth)
         planDepth = c.value(.planDepth, default: Self.defaultPlanDepth)
+    }
+
+    /// Scènes mises en avant sur l'accueil avant les modes (décision 029), relues une fois.
+    private enum LegacyKeys: String, CodingKey {
+        case homeSceneIds
+    }
+
+    /// Modes à la lecture : ceux enregistrés s'il y en a un de réglé, sinon les deux premières scènes choisies pour
+    /// l'ancienne rangée de scènes, sinon le choix automatique. L'ancienne clé n'est pas réécrite : elle disparaît à
+    /// la première sauvegarde des réglages.
+    static func modes(stored: [String?]?, legacySceneIds: [String]?) -> [String?] {
+        if let stored, stored.contains(where: { $0 != nil }) || (legacySceneIds ?? []).isEmpty { return stored }
+        let legacy = Array((legacySceneIds ?? []).prefix(HomeModeRules.modeCount)).map { Optional($0) }
+        return legacy + Array(repeating: nil, count: HomeModeRules.modeCount - legacy.count)
     }
 }

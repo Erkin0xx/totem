@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Agenda du jour et du lendemain matin ; le calendrier de sa copine dans sa couleur. Accès aux statuts du jour.
-/// Seulement des lignes entières : ce qui ne tient pas est compté par « +N » dans l'en-tête (`AgendaFit`).
+/// Agenda de l'accueil au format Journée : rendez-vous du jour (puis du lendemain matin), anniversaire du jour,
+/// statut du jour ; le calendrier de sa copine dans sa couleur. Seulement des lignes entières : ce qui ne tient pas
+/// est compté par « N de plus » dans l'en-tête (`AgendaFit`). Le format Semaine est `HomeAgendaWeek`.
 struct HomeAgendaCard: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -18,9 +19,11 @@ struct HomeAgendaCard: View {
             let time = services.environment.time
             let format = FrenchFormat(time: time)
             let groups = AgendaRules.split(calendar.events, now: context.date, time: time)
+            let birthdays = services.contacts.upcomingBirthdays.filter { time.isSameDay($0.date, context.date) }
             let lines = calendar.authorization == .fullAccess
-                ? AgendaLine.lines(today: AgendaRules.homeOrder(groups.today, now: context.date),
-                                   tomorrow: AgendaRules.homeOrder(groups.tomorrow, now: context.date))
+                ? AgendaLine.lines(birthdays: birthdays,
+                                   today: AgendaRules.homeOrder(withoutStatuses(groups.today), now: context.date),
+                                   tomorrow: AgendaRules.homeOrder(withoutStatuses(groups.tomorrow), now: context.date))
                 : []
             let fit = AgendaFit.fit(lines.map(\.fit), available: fillsHeight ? listHeight : .infinity,
                                     spacing: AgendaLine.spacing, maxEvents: AgendaLine.maxEvents)
@@ -66,6 +69,11 @@ struct HomeAgendaCard: View {
         .onHomeReturnOrCover { showsStatuses = false }
     }
 
+    /// Les statuts posés en journée entière (« JTT ») sont dans la pastille de statut de la carte, pas dans la liste.
+    private func withoutStatuses(_ events: [CalendarEvent]) -> [CalendarEvent] {
+        events.filter { !($0.isAllDay && DayStatusRules.kind(ofTitle: $0.title) != nil) }
+    }
+
     private func header(calendar: any CalendarService, hiddenEvents: Int) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "calendar")
@@ -76,7 +84,7 @@ struct HomeAgendaCard: View {
             DemoBadgeIfNeeded(mode: calendar.mode)
             Spacer(minLength: 8)
             if hiddenEvents > 0 {
-                Text("+\(hiddenEvents)")
+                Text(HomeHeaderRules.foldedText(hiddenEvents))
                     .font(TotemFont.caption.monospacedDigit())
                     .foregroundStyle(theme.colors.text)
                     .padding(.horizontal, 10)
@@ -87,7 +95,7 @@ struct HomeAgendaCard: View {
             // Statut posé : pastille neutre qui ouvre la feuille ; sinon un bouton rond.
             if let todayStatus {
                 Button { showsStatuses = true } label: {
-                    Text(todayStatus.kind.title)
+                    Text(AgendaDayTag.label(todayStatus.kind))
                         .font(TotemFont.caption)
                         .foregroundStyle(theme.colors.text)
                         .padding(.horizontal, 14)
@@ -98,7 +106,7 @@ struct HomeAgendaCard: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(calendar.authorization != .fullAccess)
-                .accessibilityLabel("Statut du jour : \(todayStatus.kind.title)")
+                .accessibilityLabel("Statut du jour : \(AgendaDayTag.label(todayStatus.kind))")
                 .accessibilityHint("Ouvre les statuts du jour")
             } else {
                 RoundIconButton(systemImage: "calendar.badge.plus", label: "Poser un statut du jour", kind: .secondary,
@@ -122,6 +130,7 @@ private struct TodayKey: Hashable {
 private enum AgendaLine: Identifiable {
     case tomorrow
     case event(CalendarEvent)
+    case birthday(Birthday)
 
     static let eventHeight: CGFloat = 32
     static let labelHeight: CGFloat = 20
@@ -133,18 +142,20 @@ private enum AgendaLine: Identifiable {
         switch self {
         case .tomorrow: "demain"
         case .event(let event): event.id
+        case .birthday(let birthday): "anniversaire-\(birthday.id)"
         }
     }
 
     var fit: AgendaFit.Line {
         switch self {
         case .tomorrow: AgendaFit.Line(height: Self.labelHeight, isEvent: false)
-        case .event: AgendaFit.Line(height: Self.eventHeight, isEvent: true)
+        case .event, .birthday: AgendaFit.Line(height: Self.eventHeight, isEvent: true)
         }
     }
 
-    static func lines(today: [CalendarEvent], tomorrow: [CalendarEvent]) -> [AgendaLine] {
-        today.map(AgendaLine.event) + (tomorrow.isEmpty ? [] : [.tomorrow] + tomorrow.map(AgendaLine.event))
+    static func lines(birthdays: [Birthday], today: [CalendarEvent], tomorrow: [CalendarEvent]) -> [AgendaLine] {
+        birthdays.map(AgendaLine.birthday) + today.map(AgendaLine.event)
+            + (tomorrow.isEmpty ? [] : [.tomorrow] + tomorrow.map(AgendaLine.event))
     }
 }
 
@@ -168,6 +179,9 @@ private struct AgendaList: View {
                 case .event(let event):
                     EventRow(event: event, now: now, format: format)
                         .frame(height: AgendaLine.eventHeight)
+                case .birthday(let birthday):
+                    BirthdayRow(birthday: birthday)
+                        .frame(height: AgendaLine.eventHeight)
                 }
             }
         }
@@ -175,7 +189,7 @@ private struct AgendaList: View {
     }
 }
 
-/// Barre de la couleur du calendrier, titre, heure de début ; en cours : point blanc et heure de fin.
+/// Rail neutre, point de la couleur du calendrier, titre, heure de début ; en cours : point blanc et heure de fin.
 private struct EventRow: View {
     @Environment(\.theme) private var theme
     let event: CalendarEvent
@@ -186,8 +200,11 @@ private struct EventRow: View {
         let isOngoing = !event.isAllDay && event.start <= now && now < event.end
         HStack(spacing: theme.space.grid) {
             Capsule()
-                .fill(Color(hexString: event.colorHex) ?? theme.colors.textMuted)
+                .fill(theme.colors.textTertiary)
                 .frame(width: 4, height: 24)
+            Circle()
+                .fill(Color(hexString: event.colorHex) ?? theme.colors.textMuted)
+                .frame(width: 8, height: 8)
             Text(event.title)
                 .font(TotemFont.body)
                 .foregroundStyle(theme.colors.text)
@@ -219,5 +236,38 @@ private struct EventRow: View {
         if event.isAllDay { return "\(event.title), toute la journée\(owner)" }
         if isOngoing { return "\(event.title), en cours jusqu'à \(format.clock(event.end))\(owner)" }
         return "\(event.title), à \(format.clock(event.start))\(owner)"
+    }
+}
+
+/// Anniversaire du jour, en tête de la liste.
+private struct BirthdayRow: View {
+    @Environment(\.theme) private var theme
+    let birthday: Birthday
+
+    var body: some View {
+        HStack(spacing: theme.space.grid) {
+            Capsule()
+                .fill(theme.colors.textTertiary)
+                .frame(width: 4, height: 24)
+            Circle()
+                .fill(theme.colors.textMuted)
+                .frame(width: 8, height: 8)
+            Text("Anniversaire de \(birthday.name)")
+                .font(TotemFont.body)
+                .foregroundStyle(theme.colors.text)
+                .lineLimit(1)
+            Spacer(minLength: theme.space.iconGap)
+            if let age = birthday.age {
+                Text("\(age) ans")
+                    .font(TotemFont.body.monospacedDigit())
+                    .foregroundStyle(theme.colors.textMuted)
+                    .fixedSize()
+            }
+            Image(systemName: "gift.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(theme.colors.textMuted)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Anniversaire de \(birthday.name)" + (birthday.age.map { ", \($0) ans" } ?? ""))
     }
 }
