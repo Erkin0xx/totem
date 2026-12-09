@@ -273,8 +273,7 @@ struct HueFinishTests {
         let service = try await startConnected(charger: R.chargerId)
         defer { service.stop() }
         let scene = Task { try await service.activateScene(R.lectureId) }
-        await letTasksRun()
-        #expect(transport.puts.count == 1)
+        #expect(await waitUntil { transport.puts.count == 1 })
         await advance(0.5)
         #expect(try await scene.value)
         #expect(transport.puts.map(\.path) == [lightPath(F.colorLightId), lightPath(F.whiteLightId)])
@@ -284,6 +283,21 @@ struct HueFinishTests {
         #expect(service.light(F.whiteLightId)?.isOn == true)
         #expect(service.light(F.whiteLightId)?.mirek == 300)
         #expect(service.lastError == nil)
+    }
+
+    /// Une lampe de la scène lampe par lampe ne répond pas : les autres partent quand même, la scène est en échec
+    /// avec son seul message, et la prise n'est toujours pas touchée.
+    @Test func aLampByLampSceneWithAFailingLampFails() async throws {
+        let service = try await startConnected(charger: R.chargerId)
+        defer { service.stop() }
+        transport.setFailingPath(lightPath(F.colorLightId))
+        let scene = Task { try await service.activateScene(R.lectureId) }
+        await advance(0.5)
+        await #expect(throws: HueError.sceneFailed) { try await scene.value }
+        #expect(transport.puts.map(\.path) == [lightPath(F.colorLightId), lightPath(F.whiteLightId)])
+        #expect(service.light(F.whiteLightId)?.isOn == true)
+        #expect(service.light(R.chargerId)?.isOn == true)
+        #expect(service.lastError == HueError.sceneFailed.localizedDescription)
     }
 
     /// « Jour » laisse la prise allumée comme elle l'est : vrai rappel de scène, rien à rétablir.
