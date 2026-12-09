@@ -171,6 +171,7 @@ Plan et suivi des lots V2-1 à V2-10 : `docs/V2.md`. Viennent ensuite les décis
 | F3 Docs à jour | fusionné | `lot2/docs-final` |
 | R1 Réglages façon Apple | fait, en attente de revue (1438 tests ; décision 027) | `lot2/reglages` |
 | N1 Dock en bas et transitions de page | fait, revu, corrigé, en attente de fusion (1454 tests après fusion de v2 avec P1 et R1 ; décision 028) | `lot2/dock` |
+| Finition A (Accueil, Plan, Musique, Bonne nuit, Invité, Cheminée, Réveils de demain) | fait, en revue (1461 tests) | `lot2/finition-a` |
 
 Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par Erki le 8 décembre). Aucun push sur `main`, aucun projet Supabase créé par les lots.
 
@@ -231,6 +232,7 @@ Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par 
 - Pièce allumée en moins de 500 ms ; changement fait dans l'app Hue visible sans rien toucher.
 - Pont débranché puis rebranché, retour de veille : reprise seule.
 - « Tout éteindre » et extinction d'une pièce sans couper la prise du chargeur ; allumer sa pièce ne la rallume pas.
+- « Tout allumer » et « Tout éteindre » : tuiles qui répondent aussitôt, lampes qui suivent sans commande perdue (groupes espacés d'une seconde, lampe par lampe quand c'est plus court, lot Finition A).
 - Effets, glisser des lampes sur le Plan sans tourner la page.
 
 ### Son
