@@ -1,6 +1,6 @@
 # 021 Barre de navigation verticale et QR du Wi-Fi en fenêtre surgissante
 
-Date : 8 décembre 2026. Statut : adoptée (lot D3 Navigation et accueil Pont).
+Date : 8 décembre 2026. Statut : adoptée (lot D3 Navigation et accueil Pont). Points 1 à 3 (barre verticale) remplacés par la décision 028 : dock en bas qui se cache, pages sur toute la largeur.
 
 ## Contexte
 

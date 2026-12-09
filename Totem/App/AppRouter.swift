@@ -29,7 +29,7 @@ enum Screen: Identifiable, Hashable, Sendable {
     /// Liste de courses en plein écran, ouverte depuis la carte de la page Recettes.
     case shopping
     case fireplace
-    /// Réveils de demain, ouverts depuis le menu lune de la barre de navigation.
+    /// Réveils de demain, ouverts depuis le menu lune du dock.
     case wakeAlarms
 
     var id: String {

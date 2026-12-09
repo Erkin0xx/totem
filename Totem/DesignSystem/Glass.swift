@@ -70,12 +70,14 @@ extension EnvironmentValues {
     @Entry var flattensGlass = false
 }
 
-/// Défilement vertical dont les cartes sont en aplat, sans flou ni ombre.
+/// Défilement vertical dont les cartes sont en aplat, sans flou ni ombre. Sa dernière ligne remonte au-dessus de
+/// la poignée du dock (`DockMetrics.handleClearance`).
 struct FlatGlassScrollView<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
         ScrollView(.vertical) { content }
+            .contentMargins(.bottom, DockMetrics.handleClearance, for: .scrollContent)
             .environment(\.flattensGlass, true)
     }
 }

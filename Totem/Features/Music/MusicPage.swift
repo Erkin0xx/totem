@@ -185,6 +185,7 @@ private struct PlaylistPosters: View {
                         }
                     }
                 }
+                .contentMargins(.bottom, DockMetrics.handleClearance, for: .scrollContent)
                 .scrollIndicators(.hidden)
             }
         }

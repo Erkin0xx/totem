@@ -68,7 +68,7 @@ extension FullScreenHeader where Trailing == EmptyView {
     }
 }
 
-/// Marges des écrans plein écran sans barre de navigation : 28 sur les bords, gouttière de 16 sous l'en-tête.
+/// Marges des écrans plein écran, sans dock : 28 sur les bords, gouttière de 16 sous l'en-tête.
 struct FullScreenScaffold<Header: View, Content: View>: View {
     @Environment(\.theme) private var theme
     @ViewBuilder var header: Header

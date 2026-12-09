@@ -56,7 +56,7 @@ Chaque service a un mode démo activable dans les Réglages. Le simulateur déma
 
 ## 4. Navigation
 
-Huit pages côte à côte, l'accueil en premier. On passe de l'une à l'autre par le balayage horizontal façon CarPlay ou par la barre de navigation verticale en verre, à gauche de l'écran (décision 021) : un rond par page, la page affichée en blanc, puis, après un filet, le menu lune (Bonne nuit, Cheminée, Invité, Réveils de demain), le bouton Wi-Fi et l'engrenage des Réglages. Plus d'indicateur de page. Les écrans dédiés s'ouvrent par-dessus en plein écran et ramènent à la page d'origine.
+Huit pages côte à côte sur toute la largeur, l'accueil en premier. On passe de l'une à l'autre par le balayage horizontal (la page suit le doigt puis se cale) ou par le dock en verre centré en bas de l'écran, à la manière de celui d'iPadOS (décision 028) : un rond par page, la page affichée en blanc, puis, après un filet, le menu lune (Bonne nuit, Cheminée, Invité, Réveils de demain), le bouton Wi-Fi et l'engrenage des Réglages. Un toucher dans le dock fait défiler jusqu'à la page en ressort doux. Le dock se pose par-dessus les pages et se cache seul après quelques secondes sans toucher (délai réglable, 5 s par défaut) ; une poignée discrète reste en bas, et seul un toucher dessus le montre. Il n'apparaît pas en mode Invité ni en Bonne nuit. Plus d'indicateur de page. Les écrans dédiés s'ouvrent par-dessus en plein écran et ramènent à la page d'origine.
 
 | Page | Contenu | Version |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ Huit pages côte à côte, l'accueil en premier. On passe de l'une à l'autre pa
 | 7. Trajets | Métro Tisséo (prochains passages, perturbations), carte du trafic et temps de trajet | V2 |
 | 8. Quotidien | Travail (RTT, CP, JTT, Limoges, ponts, état des sites), vie administrative (abonnements, échéances, épargne, vacances scolaires), dates importantes, rapports, mails importants, sorties du week-end | V2 |
 
-Toujours visibles sur chaque page, dans la barre de navigation : l'engrenage (Réglages) et le bouton Wi-Fi. En mode Erki, aucun QR code n'est affiché en permanence : le bouton Wi-Fi ouvre le QR code dans une fenêtre surgissante, fermée d'un toucher à côté.
+Sur chaque page, dans le dock : l'engrenage (Réglages) et le bouton Wi-Fi. En mode Erki, aucun QR code n'est affiché en permanence : le bouton Wi-Fi ouvre le QR code dans une fenêtre surgissante, fermée d'un toucher à côté.
 
 Écrans dédiés : Bonne nuit, Invité, Mode cuisine, Énergie, Réglages, et en V2 Courses, Cheminée et Réveils de demain. Le QR code du Wi-Fi n'est pas un écran : c'est une fenêtre surgissante posée par-dessus la page (décision 021).
 

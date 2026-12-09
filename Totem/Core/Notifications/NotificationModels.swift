@@ -76,6 +76,8 @@ struct WazeDestination: Identifiable, Hashable, Sendable, Codable {
 struct ScreensSettings: Codable, Equatable, Sendable {
     /// Minutes sans interaction avant le retour à l'accueil. 0 : jamais.
     var homeReturnAfterMinutes: Int = HomeReturnRules.defaultMinutes
+    /// Secondes sans toucher avant que le dock du bas se cache (`DockRules.hideChoices`).
+    var dockHideAfterSeconds: Int = DockRules.defaultHideSeconds
     var guestWifiSSID: String = ""
     var guestSceneIds: [String] = []
     var goodNightBedsideLightId: String?
@@ -98,6 +100,7 @@ struct ScreensSettings: Codable, Equatable, Sendable {
         let legacy = try? decoder.container(keyedBy: LegacyKeys.self)
         let legacyMinutes = legacy?.value(.standbyAfterMinutes, default: HomeReturnRules.defaultMinutes)
         homeReturnAfterMinutes = c.value(.homeReturnAfterMinutes, default: legacyMinutes ?? HomeReturnRules.defaultMinutes)
+        dockHideAfterSeconds = c.value(.dockHideAfterSeconds, default: DockRules.defaultHideSeconds)
         guestWifiSSID = c.value(.guestWifiSSID, default: "")
         guestSceneIds = c.value(.guestSceneIds, default: [])
         goodNightBedsideLightId = c.value(.goodNightBedsideLightId, default: nil)
