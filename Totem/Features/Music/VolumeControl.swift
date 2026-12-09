@@ -34,7 +34,7 @@ struct VolumeControl: View {
                 .padding(.horizontal, 4)
                 stepButton(up: true, music: music)
                 if showsValue {
-                    Text("\(VolumeRules.percent(draft ?? music.volume)) %")
+                    Text("\(VolumeRules.percent(draft ?? music.volume))\u{202F}%")
                         .font(TotemFont.bodyBold.monospacedDigit())
                         .foregroundStyle(theme.colors.textMuted)
                         .frame(width: 52, alignment: .trailing)

@@ -14,8 +14,12 @@ struct MusicPage: View {
                              configured: services.settings.value.music.airplayReceiverName.nonEmptyTrimmed != nil)
         } content: {
             HStack(alignment: .top, spacing: theme.space.column) {
+                // Toute la hauteur, jusqu'à la marge de la poignée comme les playlists : les deux colonnes finissent
+                // à la même ligne.
                 NowPlayingPanel(music: music)
                     .frame(width: 400)
+                    .frame(maxHeight: .infinity)
+                    .padding(.bottom, DockMetrics.handleClearance)
                 VStack(alignment: .leading, spacing: theme.space.section) {
                     if services.modes.isActive(.cinema) {
                         CinemaBanner(message: message)
@@ -58,7 +62,7 @@ private struct NowPlayingPanel: View {
                 TransportControls(music: music, prominent: true)
                 VolumeControl()
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
