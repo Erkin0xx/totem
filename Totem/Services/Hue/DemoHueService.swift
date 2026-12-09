@@ -170,6 +170,19 @@ final class DemoHueService: HueService {
         }
     }
 
+    @ObservationIgnored private var errorTask: Task<Void, Never>?
+
+    func reportFailure(_ error: any Error) {
+        guard let message = HueFailure.message(for: error), lastError != message else { return }
+        lastError = message
+        errorTask?.cancel()
+        errorTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            self?.lastError = nil
+        }
+    }
+
     func discoverBridges() async -> [BridgeCandidate] {
         [BridgeCandidate(id: "demo-pont", host: "192.168.1.20", name: "Pont Hue (démo)")]
     }

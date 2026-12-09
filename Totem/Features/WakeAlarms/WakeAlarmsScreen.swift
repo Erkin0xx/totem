@@ -141,8 +141,8 @@ struct WakeAlarmsScreen: View {
                     .font(TotemFont.caption)
                     .foregroundStyle(theme.colors.textTertiary)
                 Spacer(minLength: 0)
-                if let feedback {
-                    Text(feedback)
+                if let message = feedback ?? writeBlockedReason {
+                    Text(message)
                         .font(TotemFont.body)
                         .foregroundStyle(theme.colors.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -170,6 +170,14 @@ struct WakeAlarmsScreen: View {
             .frame(maxHeight: .infinity, alignment: .top)
         }
         .frame(maxHeight: .infinity)
+    }
+
+    /// Pourquoi « Enregistrer » est grisé en mode réel : sans cette ligne, un compte absent de `members`
+    /// ne voit qu'un bouton inerte.
+    private var writeBlockedReason: String? {
+        let service = services.supabase.wakeAlarms
+        guard service.mode == .live, !service.canWrite else { return nil }
+        return service.health.message ?? "Ce compte Supabase n'a pas le droit d'écrire : l'ajouter à la table members."
     }
 
     private func save(_ current: WakeAlarmsSnapshot) async {

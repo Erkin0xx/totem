@@ -375,6 +375,67 @@ struct LiveHueServiceTests {
         #expect(service.connection == .connected)
     }
 
+    // MARK: Accueil
+
+    @Test func allOnRelightsRoomsThroughTheirGroup() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        try await service.allOff()
+        #expect(HueHomeRules.allSwitch(lights: service.lights, rooms: service.rooms, chargerId: service.chargerPlugId) == .allOn)
+        // La file des groupes espace deux commandes de 300 ms : l'horloge de test doit avancer.
+        let task = Task { try await service.allOn() }
+        await advance(0.5)
+        try await task.value
+        let put = try #require(transport.puts.last)
+        #expect(put.path == "/clip/v2/resource/grouped_light/\(F.roomGroupId)")
+        #expect(put.body == ["on": ["on": true]])
+        #expect(service.light(F.colorLightId)?.isOn == true)
+        #expect(HueHomeRules.allSwitch(lights: service.lights, rooms: service.rooms, chargerId: service.chargerPlugId) == .allOff)
+    }
+
+    @Test func aFailedGestureShowsItsMessage() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        transport.setFailingPuts(true)
+        await service.perform("Pièce") { try await service.setRoom(F.roomId, LightPatch(on: false)) }.value
+        #expect(service.lastError == "Les lampes n'ont pas répondu.")
+        #expect(service.tileState(F.roomId) == .partial(lit: 1, total: 2))
+    }
+
+    @Test func aGestureBeforePairingSaysSo() async {
+        let service = makeService(paired: false)
+        await service.start()
+        await service.perform("Tout éteindre") { try await service.allOff() }.value
+        #expect(service.lastError == "Hue n'est pas encore relié.")
+        #expect(transport.puts.isEmpty)
+    }
+
+    @Test func aRoomWithoutGroupIsCommandedLampByLamp() async throws {
+        let room = #"{"errors":[],"data":[{"id":"\#(F.roomId)","metadata":{"name":"Salon"},"children":[{"rid":"\#(F.colorDeviceId)","rtype":"device"}],"type":"room"}]}"#
+        transport.setResponse("/clip/v2/resource/room", status: 200, body: room)
+        let service = try await startConnected()
+        defer { service.stop() }
+        #expect(service.room(F.roomId)?.groupedLightId == nil)
+        try await service.setRoom(F.roomId, LightPatch(on: false))
+        #expect(transport.puts.map(\.path) == ["/clip/v2/resource/light/\(F.colorLightId)"])
+        #expect(service.tileState(F.roomId) == .off)
+    }
+
+    @Test func aChangeMadeInTheHueAppReachesTheTile() async throws {
+        let service = try await startConnected()
+        defer { service.stop() }
+        #expect(service.tileState(F.roomId) == .partial(lit: 1, total: 2))
+        // L'app Hue éteint la pièce : le pont annonce le groupe et chacune de ses lampes.
+        let off = #"[{"type":"update","data":[{"id":"\#(F.roomGroupId)","type":"grouped_light","on":{"on":false}},{"id":"\#(F.colorLightId)","type":"light","on":{"on":false}}]}]"#
+        transport.emit("data: " + off + "\n\n")
+        #expect(await waitUntil { service.tileState(F.roomId) == .off })
+        #expect(HueHomeRules.allSwitch(lights: service.lights, rooms: service.rooms, chargerId: F.orphanLightId) == .allOn)
+        let on = #"[{"type":"update","data":[{"id":"\#(F.colorLightId)","type":"light","on":{"on":true},"dimming":{"brightness":20.0}}]}]"#
+        transport.emit("data: " + on + "\n\n")
+        #expect(await waitUntil { service.tileState(F.roomId) == .partial(lit: 1, total: 2) })
+        #expect(service.light(F.colorLightId)?.brightness == 20)
+    }
+
     // MARK: Appairage
 
     @Test func pairingWaitsForTheButtonThenStoresTheKey() async throws {

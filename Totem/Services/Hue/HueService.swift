@@ -31,9 +31,47 @@ protocol HueService: TotemService {
     func discoverBridges() async -> [BridgeCandidate]
     func pair(host: String) async throws
     func unpair()
+
+    /// Affiche l'échec d'une commande lancée d'un geste dans `lastError` pendant quelques secondes. Le même
+    /// message déjà affiché (le service l'a signalé lui-même avant de lever l'erreur) n'est pas relancé.
+    func reportFailure(_ error: any Error)
 }
 
 extension HueService {
+    func reportFailure(_ error: any Error) {}
+
+    /// Lance une commande depuis un geste. Un échec part au journal et s'affiche dans la carte : jamais avalé.
+    @discardableResult
+    func perform(_ what: String, _ command: @escaping @MainActor () async throws -> Void) -> Task<Void, Never> {
+        Task {
+            do {
+                try await command()
+            } catch is CancellationError {
+            } catch {
+                Log.hue.error("\(what, privacy: .public) en échec : \(error.localizedDescription, privacy: .public)")
+                reportFailure(error)
+            }
+        }
+    }
+
+    /// « Tout allumer » : chaque pièce qui a une lampe éteinte se rallume dans son dernier réglage, par son groupe,
+    /// sans la prise du chargeur (que `setRoom` épargne). Les pièces partent ensemble, à la cadence du pont.
+    func allOn() async throws {
+        let targets = HueHomeRules.roomsToTurnOn(rooms: rooms, lights: lights, chargerId: chargerPlugId)
+        let tasks = targets.map { id in
+            Task { try await self.setRoom(id, LightPatch(on: true)) }
+        }
+        var failure: (any Error)?
+        for task in tasks {
+            do {
+                try await task.value
+            } catch {
+                failure = failure ?? error
+            }
+        }
+        if let failure { throw failure }
+    }
+
     func lights(in roomId: Room.ID) -> [Light] {
         lights.filter { $0.roomId == roomId }
     }
@@ -45,6 +83,11 @@ extension HueService {
     /// La prise du chargeur ne compte pas : elle reste allumée quand on éteint la pièce.
     func isRoomOn(_ roomId: Room.ID) -> Bool {
         lights(in: roomId).contains { $0.isOn && $0.id != chargerPlugId }
+    }
+
+    /// État de la tuile d'une pièce, prise du chargeur exclue.
+    func tileState(_ roomId: Room.ID) -> LampTileState {
+        HueHomeRules.tileState(lights(in: roomId), chargerId: chargerPlugId)
     }
 
     /// Vrai s'il reste quelque chose à éteindre, prise du chargeur exclue.

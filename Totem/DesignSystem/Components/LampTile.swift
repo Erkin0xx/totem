@@ -18,10 +18,15 @@ enum LampTileState: Hashable, Sendable {
 
 /// Tuile de lampe : l'état se lit à la couleur. Allumée, le fond prend la couleur réelle de la lampe à 22 %
 /// (au-delà, le texte blanc perd son contraste sur les jaunes pâles), bordure à 45 %, rond plein avec halo.
-/// Le rond à gauche allume ou éteint ; le reste choisit la tuile (curseur de luminosité).
+///
+/// Geste à la manière de l'app Maison : un toucher n'importe où sur la tuile allume ou éteint, et la désigne
+/// pour le curseur de luminosité ; un appui long la désigne sans rien allumer ni éteindre, pour régler une
+/// pièce déjà allumée. Erki ne voyait pas que seul le rond allumait : toute la tuile est désormais le bouton.
 struct LampTile: View {
     /// Couleur d'une lampe blanche sans couleur (ambiance blanche).
     static let warmWhiteHex = "#FFF1DC"
+    /// Durée d'appui qui choisit la tuile sans la basculer.
+    static let selectPressDuration: Double = 0.45
 
     @Environment(\.theme) private var theme
     @Environment(\.allowedTones) private var allowedTones
@@ -35,23 +40,19 @@ struct LampTile: View {
     let toggle: () -> Void
     let select: () -> Void
 
+    /// Le bouton se déclenche aussi au relâcher d'un appui long : ce relâcher-là ne doit pas basculer la pièce.
+    /// Remis à faux au début de chaque appui (deux signaux, pour qu'aucun toucher ne soit avalé).
+    @State private var pressSelected = false
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: theme.shape.controlRadius, style: .continuous)
         let hex = colorHex ?? Self.warmWhiteHex
         let tint = Color(hexString: hex) ?? Color(hex: 0xFFF1DC)
-        HStack(spacing: 0) {
-            Button(action: toggle) {
+        Button(action: tap) {
+            HStack(spacing: 0) {
                 IconCircle(systemImage: symbol, fill: state.isLit ? tint : theme.materials.control,
                            foreground: iconColor(hex: hex), diameter: 40, glows: state.isLit)
                     .frame(width: height, height: height)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(TileVeilStyle())
-            .disabled(state == .unreachable)
-            .accessibilityLabel("\(name), \(spokenState)")
-            .accessibilityHint(state.isLit ? "Toucher pour éteindre" : "Toucher pour allumer")
-
-            Button(action: select) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name)
                         .font(TotemFont.body)
@@ -62,12 +63,19 @@ struct LampTile: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .padding(.trailing, theme.space.grid)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(TileVeilStyle())
-            .accessibilityLabel("Régler la luminosité de \(name)")
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .contentShape(shape)
         }
+        .buttonStyle(TileVeilStyle { pressSelected = false })
+        .disabled(state == .unreachable)
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: Self.selectPressDuration)
+                .onChanged { _ in pressSelected = false }
+                .onEnded { _ in
+                    pressSelected = true
+                    select()
+                }
+        )
         .frame(height: height)
         .background(state.isLit ? tint.opacity(0.22) : Color.white.opacity(0.04))
         .clipShape(shape)
@@ -78,6 +86,26 @@ struct LampTile: View {
                 shape.strokeBorder(state.isLit ? tint.opacity(0.45) : Color.white.opacity(0.06), lineWidth: 1)
             }
         }
+        .accessibilityLabel("\(name), \(spokenState)")
+        .accessibilityHint(hint)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAction(named: "Régler la luminosité", select)
+    }
+
+    private var hint: String {
+        switch state {
+        case .on, .partial: "Toucher pour éteindre"
+        case .off: "Toucher pour allumer"
+        case .unreachable: ""
+        }
+    }
+
+    private func tap() {
+        guard !pressSelected else {
+            pressSelected = false
+            return
+        }
+        toggle()
     }
 
     private var symbol: String {
@@ -135,10 +163,15 @@ struct LampTile: View {
     }
 }
 
-/// Pression d'une zone de tuile : voile blanc à 8 %, instantané.
+/// Pression de la tuile : voile blanc à 8 %, instantané. Signale chaque nouvel appui.
 private struct TileVeilStyle: ButtonStyle {
+    let pressBegan: () -> Void
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(configuration.isPressed ? Color.white.opacity(0.08) : Color.clear)
+            .onChange(of: configuration.isPressed) { _, pressed in
+                if pressed { pressBegan() }
+            }
     }
 }

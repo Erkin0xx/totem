@@ -157,6 +157,7 @@ private struct RecipeDetailCard: View {
     let recipe: Recipe
     @State private var feedback: String?
     @State private var feedbackTask: Task<Void, Never>?
+    @State private var isAdding = false
 
     var body: some View {
         Card {
@@ -191,6 +192,7 @@ private struct RecipeDetailCard: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: 60))
+                    .disabled(isAdding)
                     .accessibilityLabel("Ajouter les ingrédients de \(recipe.title) à la liste de courses")
                 }
                 if let feedback {
@@ -237,7 +239,11 @@ private struct RecipeDetailCard: View {
         return total > 0 ? ", \(KitchenFormat.duration(TimeInterval(total))) minutées" : ""
     }
 
+    /// Le plan est calculé avant la réponse de Supabase : un second toucher pendant l'envoi ajouterait tout deux fois.
     private func addToShoppingList() async {
+        guard !isAdding else { return }
+        isAdding = true
+        defer { isAdding = false }
         let recipes = services.supabase.recipes
         let plan = ShoppingListBuilder.plan(for: recipe, existing: recipes.shoppingItems)
         do {

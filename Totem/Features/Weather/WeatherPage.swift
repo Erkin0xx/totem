@@ -13,7 +13,9 @@ struct WeatherPage: View {
         TimelineView(.everyMinute) { context in
             let weather = services.weather
             let format = FrenchFormat(time: services.environment.time)
-            PageScaffold(title: "Météo", mode: weather.mode) {
+            let settings = services.settings.value.weather
+            let place = WeatherPlaceRules.label(placeName: settings.placeName, mode: weather.mode)
+            PageScaffold(title: "Météo", mode: weather.mode, subtitle: place) {
                 trailing(weather: weather, now: context.date, format: format)
             } content: {
                 if tab == .radar {

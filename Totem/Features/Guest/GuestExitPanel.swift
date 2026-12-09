@@ -148,7 +148,11 @@ struct GuestExitPanel: View {
 
     private func submit(_ handler: GuestModeHandler?) async {
         guard let handler else {
-            try? await services.modes.deactivate(.guest)
+            do {
+                try await services.modes.deactivate(.guest)
+            } catch {
+                Log.app.error("Mode Invité non quitté : \(error.localizedDescription, privacy: .public)")
+            }
             return
         }
         isChecking = true
