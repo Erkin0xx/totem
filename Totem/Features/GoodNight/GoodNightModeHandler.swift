@@ -244,7 +244,11 @@ final class GoodNightModeHandler: HouseModeHandler {
         guard isCurrent(generation) else { return }
         Log.app.info("Bonne nuit : heure du réveil")
         task = nil
-        try? await services.modes.deactivate(.goodNight)
+        do {
+            try await services.modes.deactivate(.goodNight)
+        } catch {
+            Log.app.error("Bonne nuit : fin au réveil impossible, \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     // MARK: Écran

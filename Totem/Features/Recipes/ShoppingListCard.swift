@@ -124,6 +124,7 @@ struct ShoppingAddRow: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     @State private var label = ""
+    @State private var isAdding = false
     @State private var quantity = ""
     @FocusState private var focusedField: Field?
     let onError: @MainActor (any Error) -> Void
@@ -144,7 +145,7 @@ struct ShoppingAddRow: View {
             RoundIconButton(systemImage: "plus", label: "Ajouter l'article", kind: .primary, diameter: 44) {
                 Task { await add() }
             }
-            .disabled(label.nonEmptyTrimmed == nil)
+            .disabled(label.nonEmptyTrimmed == nil || isAdding)
         }
         .textFieldStyle(.plain)
         .font(TotemFont.body)
@@ -155,6 +156,9 @@ struct ShoppingAddRow: View {
     }
 
     private func add() async {
+        guard !isAdding, label.nonEmptyTrimmed != nil else { return }
+        isAdding = true
+        defer { isAdding = false }
         do {
             try await services.supabase.recipes.addShoppingItem(label: label, quantity: quantity)
             label = ""

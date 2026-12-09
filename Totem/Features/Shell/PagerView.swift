@@ -124,6 +124,8 @@ struct PageScaffold<Trailing: View, Content: View>: View {
     @Environment(\.theme) private var theme
     let title: String
     var mode: ServiceMode?
+    /// Contexte de la page (lieu de la météo), en gris à côté du titre.
+    var subtitle: String?
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
 
@@ -134,6 +136,13 @@ struct PageScaffold<Trailing: View, Content: View>: View {
                     .font(TotemFont.pageTitle)
                     .foregroundStyle(theme.colors.text)
                     .accessibilityAddTraits(.isHeader)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(TotemFont.body)
+                        .foregroundStyle(theme.colors.textMuted)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
                 if let mode { DemoBadgeIfNeeded(mode: mode) }
                 Spacer()
                 trailing

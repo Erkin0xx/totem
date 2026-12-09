@@ -15,6 +15,15 @@ enum HouseMode: String, CaseIterable, Codable, Sendable, Identifiable {
         case .guest: "Invité"
         }
     }
+
+    /// Modes que celui-ci termine sans les rejouer : Bonne nuit met fin au film sans rallumer le salon
+    /// d'avant le film (sinon « Fin du film », le lendemain, rallumerait la soirée de la veille).
+    var abandons: [HouseMode] {
+        switch self {
+        case .goodNight: [.cinema]
+        case .cinema, .guest: []
+        }
+    }
 }
 
 enum MusicAction: String, Codable, Sendable, CaseIterable {

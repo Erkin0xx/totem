@@ -2,10 +2,13 @@ import Foundation
 
 enum CinemaModeError: LocalizedError, Equatable {
     case noScene
+    /// Fin du film terminée malgré des lampes qui n'ont pas retrouvé leur état d'avant.
+    case partialRestore
 
     var errorDescription: String? {
         switch self {
         case .noScene: "Aucune scène Cinéma. Choisis-en une dans Réglages, Musique."
+        case .partialRestore: "Film terminé, mais certaines lampes n'ont pas répondu."
         }
     }
 }

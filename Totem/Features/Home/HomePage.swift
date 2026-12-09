@@ -109,7 +109,7 @@ struct HomePage: View {
         if hue.lastError != nil { return true }
         if case .unreachable = hue.connection { return true }
         let rooms = HueSelection.homeRooms(hue.rooms, chosen: services.settings.value.hue.homeRoomIds)
-        return rooms.contains { HomeLightsSection.state(hue.lights(in: $0.id)) == .unreachable }
+        return rooms.contains { hue.tileState($0.id) == .unreachable }
     }
 
     /// Carte datée du jour, placée avant les autres : anniversaire ou date importante aujourd'hui, bacs à sortir,

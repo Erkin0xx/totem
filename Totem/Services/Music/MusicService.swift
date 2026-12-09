@@ -36,14 +36,16 @@ extension MusicService {
     }
 }
 
-enum MusicError: LocalizedError {
+enum MusicError: LocalizedError, Equatable {
     case playlistNotFound
     case notAuthorized
+    case nothingQueued
 
     var errorDescription: String? {
         switch self {
         case .playlistNotFound: "Playlist introuvable."
         case .notAuthorized: "Totem n'a pas accès à Musique. Autorise-le dans les Réglages de l'iPad."
+        case .nothingQueued: "Rien à lire : choisis d'abord une playlist sur l'iPad."
         }
     }
 }

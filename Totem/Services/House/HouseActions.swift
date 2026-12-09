@@ -7,7 +7,7 @@ protocol HouseActions: AnyObject {
     func activateScene(named name: String, room: String?) async throws
     /// `on` nil avec une luminosité : la pièce s'allume.
     func setRoom(named name: String, on: Bool?, brightness: Int?) async throws
-    func music(_ action: MusicAction) async
+    func music(_ action: MusicAction) async throws
     func activateMode(_ mode: HouseMode) async throws
     func deactivateMode(_ mode: HouseMode) async throws
 }
@@ -66,8 +66,10 @@ final class HouseController: HouseActions {
         try await hue.setRoom(room.id, patch)
     }
 
-    func music(_ action: MusicAction) async {
-        await services.music.perform(action)
+    func music(_ action: MusicAction) async throws {
+        let music = services.music
+        try MusicCommandRules.check(action, authorization: music.authorization, hasQueue: music.nowPlaying != nil)
+        await music.perform(action)
     }
 
     func activateMode(_ mode: HouseMode) async throws {
