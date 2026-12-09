@@ -160,7 +160,7 @@ struct WakeAlarmsScreen: View {
                 Button {
                     Task { await save(snapshot) }
                 } label: {
-                    Text(isSaving ? "Envoi..." : "Enregistrer")
+                    Text(isSaving ? "Envoi…" : "Enregistrer")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PrimaryButtonStyle(minHeight: theme.space.minTouch))
@@ -177,7 +177,7 @@ struct WakeAlarmsScreen: View {
     private var writeBlockedReason: String? {
         let service = services.supabase.wakeAlarms
         guard service.mode == .live, !service.canWrite else { return nil }
-        return service.health.message ?? "Ce compte Supabase n'a pas le droit d'écrire : l'ajouter à la table members."
+        return service.health.message ?? "Ce compte ne peut pas enregistrer. Ajoute-le aux membres de la maison dans Supabase."
     }
 
     private func save(_ current: WakeAlarmsSnapshot) async {

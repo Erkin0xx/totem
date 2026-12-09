@@ -40,7 +40,7 @@ struct ScreenModesTests {
         #expect(!services.music.isPlaying)
         #expect(handler.routine.state(of: .lights) == .done("3 lampes"))
         #expect(handler.routine.state(of: .bedside) == .done("Chevet"))
-        #expect(handler.routine.state(of: .music) == .done("En pause"))
+        #expect(handler.routine.state(of: .music) == .done("Lumière bleue"))
         #expect(handler.routine.summary?.day == iso("2026-12-08T00:00:00+01:00"))
         #expect(handler.routine.summary?.bins.map(\.label) == ["Bac vert"])
 
@@ -83,7 +83,7 @@ struct ScreenModesTests {
         let handler = try #require(GoodNightModeHandler.current(services))
         await waitUntil { handler.routine.phase == .summary }
         #expect(handler.routine.state(of: .bedside) == .failed("Lampe introuvable"))
-        #expect(handler.routine.state(of: .music) == .done("En pause"))
+        #expect(handler.routine.state(of: .music) == .done("Lumière bleue"))
         if case .done = handler.routine.state(of: .lights) {} else { Issue.record("le fondu doit continuer") }
     }
 

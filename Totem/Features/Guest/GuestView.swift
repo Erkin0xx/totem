@@ -49,8 +49,8 @@ private struct GuestHeader: View {
     var body: some View {
         HStack(alignment: .center, spacing: theme.space.grid) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("MODE INVITÉ")
-                    .font(TotemFont.caption)
+                Text("Mode invité")
+                    .font(TotemFont.body)
                     .foregroundStyle(theme.colors.textMuted)
                     .accessibilityHidden(true)
                 Text("Bienvenue")

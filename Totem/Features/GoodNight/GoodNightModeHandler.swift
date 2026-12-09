@@ -229,8 +229,11 @@ final class GoodNightModeHandler: HouseModeHandler {
             record(.done("Rien en lecture"), for: .music, generation)
             return
         }
+        // Le titre arrêté, comme le nom du chevet pour l'étape 2 : « En pause » répétait l'intitulé de l'étape.
+        let title = music.nowPlaying?.title.nonEmptyTrimmed
         await music.pause()
-        record(music.isPlaying ? .failed("La lecture continue") : .done("En pause"), for: .music, generation)
+        record(music.isPlaying ? .failed("La lecture continue") : .done(title ?? "Lecture arrêtée"), for: .music,
+               generation)
     }
 
     private func waitForMorning(_ generation: Int) async {
