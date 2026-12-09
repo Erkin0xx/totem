@@ -6,8 +6,8 @@ struct LifeReportCards: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(spacing: theme.space.column) {
-            LazyVGrid(columns: columns, alignment: .leading, spacing: theme.space.column) {
+        VStack(spacing: theme.space.gutter) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: theme.space.gutter) {
                 HouseReportCard()
                 MailDigestCard()
             }
@@ -17,7 +17,7 @@ struct LifeReportCards: View {
     }
 
     private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: theme.space.column, alignment: .top), count: 2)
+        Array(repeating: GridItem(.flexible(), spacing: theme.space.gutter, alignment: .top), count: 2)
     }
 }
 
@@ -103,15 +103,15 @@ private struct HouseReportCard: View {
             ("fork.knife", "Recettes", "\(totals.recipes.count)", totals.timers > 0 ? "\(totals.timers) minuteur\(totals.timers > 1 ? "s" : "")" : nil),
             ("flame.fill", "Cheminée", "\(totals.fireplaceSessions)", nil),
         ]
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .topLeading), count: 3)
-        return LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: theme.space.grid, alignment: .topLeading), count: 3)
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: theme.space.grid) {
             ForEach(tiles, id: \.1) { icon, label, value, detail in
                 VStack(alignment: .leading, spacing: 4) {
                     Image(systemName: icon)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(theme.colors.textMuted)
                     Text(value)
-                        .font(.system(size: 22, weight: .bold).monospacedDigit())
+                        .font(theme.typography.title.monospacedDigit())
                         .foregroundStyle(theme.colors.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -121,7 +121,7 @@ private struct HouseReportCard: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
-                .padding(10)
+                .padding(theme.space.grid)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(theme.colors.surface2, in: .rect(cornerRadius: theme.shape.controlRadius))
                 .accessibilityElement(children: .combine)
@@ -247,7 +247,7 @@ private struct MailDigestCard: View {
         } label: {
             Image(systemName: icon)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(status == .done ? theme.colors.positive : theme.colors.textMuted)
+                .foregroundStyle(status == .done ? theme.colors.text : theme.colors.textMuted)
                 .frame(width: 44, height: 44)
                 .background(theme.colors.surface2, in: Circle())
                 .contentShape(Circle())
@@ -366,7 +366,7 @@ struct OutingRow: View {
                 if !compact, let price = OutingFormat.price(pick) {
                     Text(price)
                         .font(TotemFont.badge)
-                        .foregroundStyle(pick.isFree == true ? theme.colors.positive : theme.colors.textMuted)
+                        .foregroundStyle(pick.isFree == true ? theme.colors.text : theme.colors.textMuted)
                 }
             }
             Spacer(minLength: 0)

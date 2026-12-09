@@ -95,11 +95,17 @@ struct TimerPresetButtons: View {
                     services.kitchenTimers.start(preset)
                 } label: {
                     VStack(spacing: 2) {
-                        // Deux boutons par rangée dans une carte de 268 pt : « Œufs mollets » doit pouvoir se réduire.
-                        Text(preset.name).lineLimit(1).minimumScaleFactor(0.6)
+                        // Deux boutons par rangée dans une carte de 270 pt : un nom trop long (« Œufs mollets »)
+                        // passe à la taille de légende plutôt que d'être réduit à une taille hors de l'échelle.
+                        ViewThatFits(in: .horizontal) {
+                            Text(preset.name)
+                            Text(preset.name).font(TotemFont.caption)
+                            Text(preset.name).font(TotemFont.caption).minimumScaleFactor(0.8)
+                        }
+                        .lineLimit(1)
                         Text(KitchenFormat.duration(preset.duration))
-                            .font(TotemFont.caption)
-                            .opacity(0.7)
+                            .font(TotemFont.caption.monospacedDigit())
+                            .foregroundStyle(theme.colors.textMuted)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -117,17 +123,19 @@ struct KitchenTimersCard: View {
     @State private var isEditingPresets = false
 
     var body: some View {
-        Card(padding: 16) {
-            VStack(alignment: .leading, spacing: 10) {
+        Card(padding: theme.space.cardPaddingCompact) {
+            VStack(alignment: .leading, spacing: theme.space.grid) {
                 SectionTitle(title: "Minuteurs") {
                     Button("Modifier") { isEditingPresets = true }
                         .font(TotemFont.bodyBold)
                         .foregroundStyle(theme.colors.accent)
                         .frame(minWidth: 60, minHeight: 44)
+                        .contentShape(Rectangle())
+                        .padding(.vertical, -8)
                         .accessibilityLabel("Modifier les préréglages des minuteurs")
                 }
                 KitchenTimersTimeline { timers, now in
-                    VStack(spacing: 8) {
+                    VStack(spacing: theme.space.iconGap) {
                         ForEach(timers) { timer in
                             KitchenTimerChip(timer: timer, now: now)
                         }

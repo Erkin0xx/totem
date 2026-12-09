@@ -24,6 +24,8 @@ enum WeatherTab: String, CaseIterable, Identifiable {
 /// Sélecteur d'onglet en pictos, à grosses cibles (le segmenté système est trop petit). Le titre va à VoiceOver.
 struct WeatherTabSwitch: View {
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var selection
     @Binding var tab: WeatherTab
 
     var body: some View {
@@ -36,7 +38,13 @@ struct WeatherTabSwitch: View {
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(item == tab ? theme.colors.text : theme.colors.textMuted)
                         .frame(width: 64, height: 44)
-                        .background(item == tab ? theme.colors.surface3 : .clear, in: Capsule())
+                        .background {
+                            if item == tab {
+                                Capsule()
+                                    .fill(theme.colors.surface3)
+                                    .matchedGeometryEffect(id: "selection", in: selection)
+                            }
+                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -47,6 +55,8 @@ struct WeatherTabSwitch: View {
         .padding(4)
         .background(theme.colors.surface, in: Capsule())
         .frame(minHeight: theme.space.minTouch)
+        // Sur le fond de la page, pas sur du verre : la pastille peut glisser d'un onglet à l'autre.
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: tab)
     }
 }
 
@@ -62,8 +72,8 @@ struct WeatherExtrasView: View {
                                                         isBlackout: router.isBlackout, isSceneActive: scenePhase == .active)
         let extras = services.weatherExtras
         let places = places(mode: extras.destinations.mode)
-        VStack(spacing: 12) {
-            HStack(alignment: .top, spacing: 16) {
+        VStack(spacing: theme.space.grid) {
+            HStack(alignment: .top, spacing: theme.space.gutter) {
                 RadarCard(radar: extras.radar, home: services.settings.value.weather.coordinates, isActive: isActive)
                 DestinationsCard(service: extras.destinations, places: places, isActive: isActive)
                     .frame(width: 370)
@@ -79,6 +89,8 @@ struct WeatherExtrasView: View {
             .font(TotemFont.caption)
             .frame(maxWidth: .infinity, alignment: .center)
         }
+        // Sans défilement : le lien de RainViewer reste au-dessus de la zone de la poignée du dock.
+        .padding(.bottom, DockMetrics.handleClearance)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             Task { await extras.radar.tiles.purge() }
         }
@@ -126,8 +138,8 @@ private struct RadarCard: View {
         TimelineView(.everyMinute) { context in
             let format = FrenchFormat(time: services.environment.time)
             let frames = radar.catalog.map { RadarFrameSelection.frames($0, now: context.date) } ?? []
-            Card(padding: 16) {
-                VStack(alignment: .leading, spacing: 12) {
+            Card {
+                VStack(alignment: .leading, spacing: theme.space.grid) {
                     header(frames: frames, now: context.date, format: format)
                     if let catalog = radar.catalog, !frames.isEmpty {
                         // Aucune MKMapView ne reste en vie sous Bonne nuit, l'écran noir ou en arrière-plan.
@@ -267,8 +279,8 @@ private struct DestinationsCard: View {
     var body: some View {
         TimelineView(.everyMinute) { context in
             let format = FrenchFormat(time: services.environment.time)
-            Card(padding: 16) {
-                VStack(alignment: .leading, spacing: 12) {
+            Card {
+                VStack(alignment: .leading, spacing: theme.space.grid) {
                     let offlineSince = offlineSince(now: context.date)
                     HStack(spacing: theme.space.iconGap) {
                         Image(systemName: "car.fill")

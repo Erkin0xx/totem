@@ -57,9 +57,10 @@ struct EnergyDetailView: View {
 
     private func consumption(_ summary: EnergySummary, format: EnergyFormat) -> some View {
         let day = summary.day
-        let reference = summary.reference.map { format.referenceLabel($0.date, now: services.environment.clock.now) }
         let trend = EnergyTrend.of(summary)
-        let gap = summary.deltaPercent.map { "\(format.signedPercent($0)) vs \((reference ?? "").lowercased())" }
+        let gap = summary.deltaPercent.flatMap { percent in
+            summary.reference.map { format.gapText(percent, reference: $0.date) }
+        }
         return EnergyStat(
             systemImage: "bolt.fill",
             caption: "Consommation",
@@ -154,7 +155,7 @@ struct EnergyDetailView: View {
             VStack(alignment: .leading, spacing: theme.space.gutter) {
                 switch (energy.health, energy.status) {
                 case (.notConfigured(let message), _):
-                    Text("Conso API n'est pas encore configuré.")
+                    Text("Linky n'est pas encore relié.")
                         .font(TotemFont.title)
                         .foregroundStyle(theme.colors.text)
                     Text(message)
@@ -268,7 +269,7 @@ private struct EnergyNotesCard: View {
                             .foregroundStyle(theme.colors.textMuted)
                         if let delta = summary.deltaKWh, summary.isComparable {
                             let day = format.dayLabel(summary.day.date, now: services.environment.clock.now)
-                            Text("\(format.signedKWh(delta)) \(day.lowercased())")
+                            Text(format.deltaText(delta, dayLabel: day))
                                 .font(TotemFont.body)
                                 .foregroundStyle(theme.colors.text)
                         }

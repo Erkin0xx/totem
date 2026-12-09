@@ -18,8 +18,8 @@ struct RecipesPage: View {
         PageScaffold(title: "Recettes", mode: recipes.mode) {
             RecipeFilterBar(filter: $filter, pendingIdeas: MealIdeaRules.pendingCount(ideas))
         } content: {
-            HStack(alignment: .top, spacing: theme.space.column) {
-                VStack(spacing: 16) {
+            HStack(alignment: .top, spacing: theme.space.gutter) {
+                VStack(spacing: theme.space.gutter) {
                     if filter == .ideas {
                         MealIdeaList(ideas: ideas, selectedId: selectedIdea?.id) { selectedIdeaId = $0 }
                     } else {
@@ -47,6 +47,8 @@ struct RecipesPage: View {
                     .frame(width: 310)
                     .frame(maxHeight: .infinity, alignment: .top)
             }
+            // Page sans défilement : le bas des trois colonnes s'arrête au-dessus de la poignée du dock.
+            .padding(.bottom, DockMetrics.handleClearance)
         }
     }
 }
@@ -54,6 +56,8 @@ struct RecipesPage: View {
 /// Toutes, Favorites, Idées repas (avec le nombre d'idées en attente).
 private struct RecipeFilterBar: View {
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var selection
     @Binding var filter: RecipeFilter
     let pendingIdeas: Int
 
@@ -78,7 +82,13 @@ private struct RecipeFilterBar: View {
                     .foregroundStyle(isSelected ? theme.colors.primaryText : theme.colors.text)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
-                    .background(isSelected ? theme.colors.primary : Color.clear, in: Capsule())
+                    .background {
+                        if isSelected {
+                            Capsule()
+                                .fill(theme.colors.primary)
+                                .matchedGeometryEffect(id: "selection", in: selection)
+                        }
+                    }
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -88,6 +98,8 @@ private struct RecipeFilterBar: View {
         }
         .padding(3)
         .background(theme.colors.surface, in: Capsule())
+        // Sur le fond de la page, pas sur du verre : la pastille blanche glisse vers le filtre choisi.
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: filter)
     }
 }
 
@@ -102,7 +114,7 @@ private struct RecipeList: View {
         let format = FrenchFormat(time: services.environment.time)
         let now = services.environment.clock.now
         ScrollView {
-            LazyVStack(spacing: 10) {
+            LazyVStack(spacing: theme.space.iconGap) {
                 ForEach(recipes) { recipe in
                     let isSelected = recipe.id == selectedId
                     Button {
@@ -131,17 +143,9 @@ private struct RecipeList: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
                         .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-                        .background(isSelected ? theme.colors.surface2 : theme.colors.surface,
-                                    in: .rect(cornerRadius: theme.shape.controlRadius))
-                        .overlay {
-                            if isSelected {
-                                RoundedRectangle(cornerRadius: theme.shape.controlRadius)
-                                    .strokeBorder(theme.colors.primary, lineWidth: 2)
-                            }
-                        }
-                        .contentShape(.rect(cornerRadius: theme.shape.controlRadius))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TileButtonStyle(fill: isSelected ? theme.colors.surface2 : theme.colors.surface,
+                                                 isSelected: isSelected))
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
@@ -161,8 +165,8 @@ private struct RecipeDetailCard: View {
 
     var body: some View {
         Card {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.space.grid) {
+                HStack(alignment: .top, spacing: theme.space.iconGap) {
                     Text(recipe.title)
                         .font(TotemFont.pageTitle)
                         .foregroundStyle(theme.colors.text)
@@ -170,7 +174,10 @@ private struct RecipeDetailCard: View {
                         .minimumScaleFactor(0.7)
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
+                    // Zone tactile de 60 pt qui déborde sur la marge de la carte sans grandir l'en-tête.
                     FavoriteButton(recipe: recipe) { show($0) }
+                        .padding(.vertical, -18)
+                        .padding(.trailing, -14)
                 }
                 Text("\(KitchenFormat.count(recipe.servings, "personne")), \(KitchenFormat.count(recipe.steps.count, "étape"))\(totalDuration)")
                     .font(TotemFont.status)

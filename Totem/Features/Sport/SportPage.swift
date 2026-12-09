@@ -11,22 +11,22 @@ struct SportPage: View {
             let now = context.date
             let format = SportFormat(time: services.environment.time)
             PageScaffold(title: "Sport", mode: sport.mode) {
-                VStack(alignment: .leading, spacing: theme.space.section) {
+                VStack(alignment: .leading, spacing: theme.space.gutter) {
                     SportHeadlineCard(headline: SportAgenda.headline(now: now, calendar: sport.data.calendar,
                                                                      games: sport.data.rugbyGames),
                                       now: now, format: format)
-                    HStack(alignment: .top, spacing: theme.space.column) {
-                        FlatGlassScrollView {
+                    // Un seul défilement pour les deux colonnes, comme la page Quotidien : elles montent ensemble
+                    // et finissent toutes deux au-dessus de la poignée du dock.
+                    FlatGlassScrollView {
+                        HStack(alignment: .top, spacing: theme.space.gutter) {
                             F1Column(sport: sport, now: now, format: format)
-                                .padding(.bottom, 8)
-                        }
-                        .scrollIndicators(.hidden)
-                        FlatGlassScrollView {
+                                .frame(maxWidth: .infinity, alignment: .top)
                             RugbyColumn(sport: sport, now: now, format: format)
-                                .padding(.bottom, 8)
+                                .frame(maxWidth: .infinity, alignment: .top)
                         }
-                        .scrollIndicators(.hidden)
+                        .padding(.top, theme.space.iconGap)
                     }
+                    .scrollIndicators(.hidden)
                 }
             }
         }
@@ -47,26 +47,26 @@ private struct SportHeadlineCard: View {
     let format: SportFormat
 
     var body: some View {
-        Card(padding: 22) {
-            HStack(alignment: .center, spacing: 24) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
+        Card {
+            HStack(alignment: .center, spacing: theme.space.section) {
+                VStack(alignment: .leading, spacing: theme.space.iconGap) {
+                    HStack(spacing: theme.space.iconGap) {
                         if isLive { LiveDot() }
                         CardLabel(label)
                     }
                     Text(title)
-                        .font(.system(size: 30, weight: .bold))
-                        .tracking(-0.5)
+                        .font(theme.typography.value)
+                        .tracking(theme.typography.valueTracking)
                         .foregroundStyle(theme.colors.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Text(subtitle)
-                        .font(.system(size: 17, weight: .medium))
+                        .font(theme.typography.body)
                         .foregroundStyle(theme.colors.textMuted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
-                Spacer(minLength: 12)
+                Spacer(minLength: theme.space.grid)
                 trailing
             }
             .frame(minHeight: 96)
@@ -120,18 +120,22 @@ private struct SportHeadlineCard: View {
         switch headline {
         case .rugbyLive(let game):
             Text(format.score(game))
-                .font(.system(size: 56, weight: .bold).monospacedDigit())
+                .font(theme.typography.display)
+                .tracking(theme.typography.displayTracking)
                 .foregroundStyle(theme.colors.text)
+                .lineLimit(1)
+                .fixedSize()
         case .f1Live:
             Text("En cours")
-                .font(.system(size: 34, weight: .bold))
+                .font(theme.typography.value)
                 .foregroundStyle(theme.colors.danger)
         case .upcoming(let event):
             Text(format.countdown(to: event.start, now: now))
-                .font(.system(size: 40, weight: .bold).monospacedDigit())
+                .font(theme.typography.value)
+                .tracking(theme.typography.valueTracking)
                 .foregroundStyle(theme.colors.text)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .fixedSize()
         case nil:
             EmptyView()
         }
@@ -149,7 +153,7 @@ private struct F1Column: View {
 
     var body: some View {
         let data = sport.data
-        VStack(alignment: .leading, spacing: theme.space.grid) {
+        VStack(alignment: .leading, spacing: theme.space.gutter) {
             SectionTitle(title: "Formule 1") {
                 if case .stale(let message) = sport.f1Status { StatusNote(text: message) }
             }
@@ -225,23 +229,27 @@ private struct WeekendCard: View {
     let format: SportFormat
 
     var body: some View {
-        Card(padding: 18) {
-            VStack(alignment: .leading, spacing: 8) {
+        Card {
+            VStack(alignment: .leading, spacing: theme.space.iconGap) {
                 CardLabel("Manche \(race.round) · \(race.frenchName)")
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
                 ForEach(race.sessions, id: \.kind) { session in
                     let done = session.end <= now
                     let live = SportAgenda.isOngoing(session, now: now)
-                    HStack(spacing: 10) {
+                    HStack(spacing: theme.space.iconGap) {
                         Text(session.kind.label)
-                            .font(session.kind == .race ? TotemFont.tileName : .system(size: 17))
+                            .font(session.kind == .race ? theme.typography.bodyStrong : theme.typography.body)
                             .foregroundStyle(done ? theme.colors.textMuted : theme.colors.text)
                         if live { LiveDot() }
-                        Spacer(minLength: 8)
+                        Spacer(minLength: theme.space.iconGap)
                         Text(format.when(session.start, now: now, hasTime: session.hasTime))
-                            .font(.system(size: 17).monospacedDigit())
+                            .font(theme.typography.body.monospacedDigit())
                             .foregroundStyle(done ? theme.colors.textMuted : theme.colors.text)
                     }
-                    .frame(minHeight: 28)
+                    .lineLimit(1)
+                    .frame(minHeight: 32)
+                    .accessibilityElement(children: .combine)
                 }
             }
         }
@@ -259,7 +267,7 @@ private struct RugbyColumn: View {
 
     var body: some View {
         let data = sport.data
-        VStack(alignment: .leading, spacing: theme.space.grid) {
+        VStack(alignment: .leading, spacing: theme.space.gutter) {
             SectionTitle(title: "Rugby") {
                 switch sport.rugbyStatus {
                 case .stale(let message), .failed(let message): StatusNote(text: message)
@@ -268,13 +276,14 @@ private struct RugbyColumn: View {
             }
             if !sport.isRugbyConfigured {
                 Card {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Clé API-Sports à saisir")
+                    VStack(alignment: .leading, spacing: theme.space.grid) {
+                        Text("Matchs de rugby à relier")
                             .font(TotemFont.tileName)
                             .foregroundStyle(theme.colors.text)
-                        Text("Matchs du Stade toulousain et de l'UBB : clé gratuite à saisir dans Réglages, Sport.")
+                        Text("Pour suivre le Stade toulousain et l'UBB, saisis la clé gratuite d'API-Sports dans Réglages, Sport.")
                             .font(TotemFont.body)
                             .foregroundStyle(theme.colors.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
                         Button("Ouvrir les Réglages") { services.router.presentSettings(.sport) }
                             .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
                     }
@@ -347,8 +356,9 @@ private struct GameRow: View {
             Spacer(minLength: 8)
             if game.status.phase == .finished || live {
                 Text(format.score(game))
-                    .font(.system(size: 20, weight: .bold).monospacedDigit())
+                    .font(theme.typography.title.monospacedDigit())
                     .foregroundStyle(theme.colors.text)
+                    .fixedSize()
             } else if game.status.phase == .postponed || game.status.phase == .cancelled {
                 Text(game.status.label)
                     .font(TotemFont.bodyBold)
@@ -372,10 +382,11 @@ private struct Top14Card: View {
     let table: RugbyTable
 
     var body: some View {
-        Card(padding: 18) {
+        Card {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     CardLabel("Top 14")
+                        .accessibilityAddTraits(.isHeader)
                     Spacer()
                     Text("J").frame(width: 30, alignment: .trailing)
                     Text("Diff.").frame(width: 52, alignment: .trailing)
@@ -403,8 +414,8 @@ private struct Top14Card: View {
                             .fontWeight(.semibold)
                             .foregroundStyle(theme.colors.text)
                     }
-                    .font(.system(size: 17).monospacedDigit())
-                    .frame(minHeight: 30)
+                    .font(theme.typography.body.monospacedDigit())
+                    .frame(minHeight: 32)
                     .accessibilityElement(children: .combine)
                 }
             }

@@ -230,15 +230,15 @@ enum SiteRules {
 
     // MARK: Affichage
 
-    /// « 200 · 184 ms », « Erreur 503, à confirmer », « Délai dépassé depuis 13:40 ».
+    /// « En ligne · 184 ms », « Erreur 503, à confirmer », « Délai dépassé depuis 13:40 ».
     static func stateText(_ status: SiteStatus, format: FrenchFormat) -> String {
         switch status.light {
         case .unknown:
             return status.failure == .deviceOffline ? "iPad hors ligne, vérification reportée" : "Pas encore vérifié"
         case .up:
-            let code = status.statusCode.map(String.init) ?? "OK"
-            guard let time = status.responseTime else { return code }
-            return "\(code) · \(Int((time * 1000).rounded())) ms"
+            // Le code HTTP ne dit rien de plus qu'« en ligne » ; le temps de réponse, lui, sert.
+            guard let time = status.responseTime else { return "En ligne" }
+            return "En ligne · \(Int((time * 1000).rounded()))\u{00A0}ms"
         case .suspect:
             return "\(status.failure?.text ?? "Échec"), à confirmer"
         case .down:

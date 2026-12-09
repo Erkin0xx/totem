@@ -12,7 +12,7 @@ struct MealIdeaList: View {
         let format = FrenchFormat(time: services.environment.time)
         let now = services.environment.clock.now
         ScrollView {
-            LazyVStack(spacing: 10) {
+            LazyVStack(spacing: theme.space.iconGap) {
                 ForEach(ideas) { idea in
                     let isSelected = idea.id == selectedId
                     Button {
@@ -32,17 +32,9 @@ struct MealIdeaList: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
                         .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-                        .background(isSelected ? theme.colors.surface2 : theme.colors.surface,
-                                    in: .rect(cornerRadius: theme.shape.controlRadius))
-                        .overlay {
-                            if isSelected {
-                                RoundedRectangle(cornerRadius: theme.shape.controlRadius)
-                                    .strokeBorder(theme.colors.primary, lineWidth: 2)
-                            }
-                        }
-                        .contentShape(.rect(cornerRadius: theme.shape.controlRadius))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TileButtonStyle(fill: isSelected ? theme.colors.surface2 : theme.colors.surface,
+                                                 isSelected: isSelected))
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }

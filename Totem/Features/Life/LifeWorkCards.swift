@@ -73,13 +73,12 @@ private struct LeaveBalanceCard: View {
         let time = services.environment.time
         let now = services.environment.clock.now
         Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    CardLabel("Jours")
-                    Spacer()
+            VStack(alignment: .leading, spacing: theme.space.grid) {
+                SectionTitle(title: "Jours") {
                     Text(LeaveRules.yearText(LeaveRules.trackedYear(now: now, time: time), time: time))
                         .font(TotemFont.caption)
                         .foregroundStyle(theme.colors.textMuted)
+                        .fixedSize()
                     DemoBadgeIfNeeded(mode: services.calendar.mode)
                 }
                 if let overview {
@@ -150,10 +149,8 @@ private struct BridgesCard: View {
         let format = FrenchFormat(time: time)
         let now = services.environment.clock.now
         Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    CardLabel("Ponts à poser")
-                    Spacer()
+            VStack(alignment: .leading, spacing: theme.space.grid) {
+                SectionTitle(title: "Ponts à poser") {
                     DemoBadgeIfNeeded(mode: services.calendar.mode)
                 }
                 if let overview {
@@ -177,10 +174,14 @@ private struct BridgesCard: View {
                         Text(feedback)
                             .font(TotemFont.caption)
                             .foregroundStyle(theme.colors.textMuted)
-                    } else if bridges.contains(where: { $0.partnerFree == true }), bridges.contains(where: { $0.partnerFree == false }) {
-                        Text("En tête : les jours où \(overview.partnerName ?? "ta copine") est libre aussi.")
+                    } else if bridges.contains(where: { $0.partnerFree == true }) {
+                        let partner = overview.partnerName ?? "ta copine"
+                        Text(bridges.contains(where: { $0.partnerFree == false })
+                             ? "En tête, avec son nom : les jours où \(partner) est libre aussi."
+                             : "\(overview.partnerName ?? "Ta copine") est libre aussi ces jours-là.")
                             .font(TotemFont.caption)
                             .foregroundStyle(theme.colors.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
                     Skeleton(height: 56)
@@ -207,40 +208,57 @@ private struct BridgesCard: View {
             feedback = nil
             pending = bridge
         } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(BridgeRules.daysText(bridge, format: format))
-                        .font(TotemFont.eventTitle)
-                        .foregroundStyle(theme.colors.text)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Spacer(minLength: 4)
-                    if bridge.partnerFree == true {
-                        Text("\(partnerName ?? "À deux") libre")
-                            .font(TotemFont.badge)
-                            .foregroundStyle(theme.colors.positive)
-                            .lineLimit(1)
-                            .padding(.horizontal, 8)
-                            .frame(height: 20)
-                            .overlay(Capsule().strokeBorder(theme.colors.positive.opacity(0.5), lineWidth: 1))
+            VStack(alignment: .leading, spacing: 4) {
+                let days = Text(BridgeRules.daysText(bridge, format: format))
+                    .font(TotemFont.eventTitle)
+                    .foregroundStyle(theme.colors.text)
+                    .multilineTextAlignment(.leading)
+                // La pastille passe sous les jours plutôt que de couper « Du 28 au 31 décembre » en deux lignes.
+                if bridge.partnerFree == true {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: theme.space.iconGap) {
+                            days.lineLimit(1).fixedSize()
+                            Spacer(minLength: 4)
+                            partnerBadge(partnerName)
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            days.lineLimit(2)
+                            partnerBadge(partnerName)
+                        }
                     }
+                } else {
+                    days.lineLimit(2)
                 }
                 Text("\(BridgeRules.holidaysText(bridge)) · \(BridgeRules.gainText(bridge))")
                     .font(TotemFont.caption)
                     .foregroundStyle(theme.colors.textMuted)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, theme.space.grid)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-            .background(theme.colors.surface2, in: .rect(cornerRadius: theme.shape.controlRadius))
-            .contentShape(.rect(cornerRadius: theme.shape.controlRadius))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TileButtonStyle())
         .disabled(!canPose || isPosing)
         .accessibilityLabel("\(BridgeRules.daysText(bridge, format: format)), \(BridgeRules.holidaysText(bridge)), \(BridgeRules.gainText(bridge))")
         .accessibilityHint("Poser les RTT")
+    }
+
+    /// Pastille blanche au nom de la personne libre aussi (« Léa ») ; la légende sous la liste dit ce qu'elle
+    /// veut dire, VoiceOver la lit en entier. Pas de vert : la page garde l'orange et le rouge pour les alertes.
+    private func partnerBadge(_ partnerName: String?) -> some View {
+        Label(partnerName ?? "À deux", systemImage: "person.fill")
+            .labelStyle(BadgeLabelStyle())
+            .font(TotemFont.badge)
+            .foregroundStyle(theme.colors.text)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+            .overlay(Capsule().strokeBorder(theme.colors.text.opacity(0.4), lineWidth: 1))
+            .fixedSize()
+            .accessibilityLabel("\(partnerName ?? "À deux") libre")
     }
 
     private func pose(_ bridge: Bridge) async {
@@ -271,17 +289,15 @@ private struct SitesStatusCard: View {
         let format = FrenchFormat(time: time)
         let now = services.environment.clock.now
         Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    CardLabel("État des sites")
+            VStack(alignment: .leading, spacing: theme.space.grid) {
+                SectionTitle(title: "État des sites") {
                     DemoBadgeIfNeeded(mode: sites.mode)
-                    Spacer()
                     if !sites.statuses.isEmpty {
                         Button {
                             Task { await services.sites.checkNow() }
                         } label: {
                             Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 17, weight: .semibold))
+                                .font(.system(size: 20, weight: .semibold))
                                 .foregroundStyle(theme.colors.textMuted)
                                 .frame(width: theme.space.minTouch, height: theme.space.minTouch)
                                 .contentShape(Rectangle())
@@ -289,9 +305,12 @@ private struct SitesStatusCard: View {
                         .buttonStyle(.plain)
                         .disabled(sites.isChecking)
                         .accessibilityLabel("Vérifier les sites maintenant")
+                        // Zone tactile de 60 pt qui déborde sur la marge de la carte : l'en-tête garde la hauteur
+                        // de ses voisins, et les trois titres de la rangée restent alignés.
+                        .padding(.vertical, -16)
+                        .padding(.trailing, -16)
                     }
                 }
-                .frame(minHeight: theme.space.minTouch)
                 if sites.statuses.isEmpty {
                     Text("Ajouter des sites dans Réglages, Agenda et travail.")
                         .font(TotemFont.body)
@@ -303,7 +322,7 @@ private struct SitesStatusCard: View {
                         SiteRow(status: status, format: format, now: now)
                     }
                     if sites.isChecking {
-                        Text("Vérification en cours")
+                        Text("Vérification en cours…")
                             .font(TotemFont.caption)
                             .foregroundStyle(theme.colors.textMuted)
                     } else if let last = sites.lastRun {
@@ -326,8 +345,10 @@ private struct SiteRow: View {
     var body: some View {
         let expiry = SiteRules.expiryText(status, now: now, time: format.time)
         HStack(alignment: .top, spacing: 12) {
+            // Pas encore vérifié : un anneau vide plutôt qu'un point, pour ne pas le confondre avec « en ligne ».
             Circle()
-                .fill(color)
+                .fill(status.light == .unknown ? Color.clear : color)
+                .overlay { Circle().strokeBorder(color, lineWidth: status.light == .unknown ? 2 : 0) }
                 .frame(width: 12, height: 12)
                 .padding(.top, 5)
             VStack(alignment: .leading, spacing: 2) {
@@ -356,9 +377,20 @@ private struct SiteRow: View {
     private var color: Color {
         switch status.light {
         case .unknown: theme.colors.textMuted
-        case .up: theme.colors.positive
+        // En ligne : point neutre. Seuls les sites à surveiller se colorent, en orange ou en rouge.
+        case .up: theme.colors.textMuted
         case .suspect: theme.colors.warning
         case .down: theme.colors.danger
+        }
+    }
+}
+
+/// Picto et texte serrés, pour une pastille de 22 pt.
+private struct BadgeLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            configuration.title
         }
     }
 }

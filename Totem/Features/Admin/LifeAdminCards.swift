@@ -9,7 +9,7 @@ struct LifeAdminCards: View {
     @State private var editing: AdminEditorKind?
 
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: theme.space.column) {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: theme.space.gutter) {
             SubscriptionsCard { editing = .subscriptions }
             DeadlinesCard { editing = .deadlines }
             SavingsCard { editing = .goals }
@@ -25,7 +25,7 @@ struct LifeAdminCards: View {
     }
 
     private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: theme.space.column, alignment: .top), count: 2)
+        Array(repeating: GridItem(.flexible(), spacing: theme.space.gutter, alignment: .top), count: 2)
     }
 
     private func refreshHolidays() async {
@@ -107,12 +107,13 @@ private struct SubscriptionsCard: View {
             Card {
                 VStack(alignment: .leading, spacing: 12) {
                     AdminCardHeader(title: "Abonnements", editLabel: "Modifier les abonnements") { edit() }
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: theme.space.iconGap) {
                         Text(text.format.euros(monthly, alwaysCents: true))
-                            .font(.system(size: 34, weight: .bold).monospacedDigit())
+                            .font(theme.typography.value)
+                            .tracking(theme.typography.valueTracking)
                             .foregroundStyle(theme.colors.text)
                         Text("par mois")
-                            .font(TotemFont.bodyBold)
+                            .font(TotemFont.body)
                             .foregroundStyle(theme.colors.textMuted)
                     }
                     .accessibilityElement(children: .combine)
@@ -158,7 +159,7 @@ private struct SubscriptionsCard: View {
                 .foregroundStyle(theme.colors.text)
                 .frame(minWidth: 76, alignment: .trailing)
         }
-        .frame(minHeight: 32)
+        .frame(minHeight: theme.space.minTouchFloor)
         .accessibilityElement(children: .combine)
     }
 }
@@ -183,7 +184,7 @@ private struct DeadlinesCard: View {
                     AdminCardHeader(title: "À venir", editLabel: "Modifier les échéances", edit: edit)
                     if upcoming.isEmpty {
                         EmptyLine(text: deadlines.isEmpty
-                                  ? "Aucune échéance saisie : assurance, contrôle technique, impôts, passeport..."
+                                  ? "Aucune échéance saisie : assurance, contrôle technique, impôts, passeport…"
                                   : "Aucune échéance à venir.")
                     } else {
                         ForEach(upcoming.prefix(Self.maxRows)) { due in
@@ -260,7 +261,7 @@ private struct SavingsCard: View {
                 Spacer(minLength: 8)
                 Text(text.format.percent(progress.fraction * 100))
                     .font(TotemFont.bodyBold.monospacedDigit())
-                    .foregroundStyle(progress.state == .reached ? theme.colors.positive : theme.colors.text)
+                    .foregroundStyle(theme.colors.text)
             }
             ProgressCapsule(fraction: progress.fraction)
             HStack {
@@ -348,7 +349,8 @@ private struct SchoolHolidaysCard: View {
     private func big(caption: String, title: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(caption)
-                .font(.system(size: 30, weight: .bold))
+                .font(theme.typography.value)
+                .tracking(theme.typography.valueTracking)
                 .foregroundStyle(theme.colors.text)
             Text(title)
                 .font(TotemFont.tileName)

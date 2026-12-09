@@ -73,19 +73,18 @@ struct TransitGroupRow: View {
     let group: TransitGroup
     let now: Date
     let format: FrenchFormat
-    var compact = false
 
     var body: some View {
         let first = group.departures.first
-        HStack(alignment: .center, spacing: compact ? 10 : 14) {
-            TransitLineBadge(line: group.line, size: compact ? 30 : 40)
+        HStack(alignment: .center, spacing: 14) {
+            TransitLineBadge(line: group.line, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(group.destinationName.isEmpty ? group.line.name : group.destinationName)
-                    .font(compact ? TotemFont.bodyBold : TotemFont.tileName)
+                    .font(TotemFont.tileName)
                     .foregroundStyle(theme.colors.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                if !compact, !secondLine.isEmpty {
+                if !secondLine.isEmpty {
                     // Deux lignes plutôt qu'une coupée : les minutes ne se réduisent pas.
                     Text(secondLine)
                         .font(TotemFont.caption)
@@ -97,13 +96,8 @@ struct TransitGroupRow: View {
             Spacer(minLength: 8)
             if let first {
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text(TransitRules.countdown(first.date, now: now, format: format))
-                        .font(.system(size: compact ? 20 : 28, weight: .bold).monospacedDigit())
-                        .foregroundStyle(first.date.timeIntervalSince(now) < 60 ? theme.colors.positive : theme.colors.text)
-                        .lineLimit(1)
-                        // Jamais coupé : c'est la destination qui se réduit dans une colonne étroite.
-                        .fixedSize()
-                    Text(compact ? compactCaption : format.clock(first.date))
+                    countdown(first.date)
+                    Text(format.clock(first.date))
                         .font(TotemFont.caption.monospacedDigit())
                         .foregroundStyle(theme.colors.textMuted)
                         .lineLimit(1)
@@ -111,9 +105,29 @@ struct TransitGroupRow: View {
                 }
             }
         }
-        .frame(minHeight: compact ? 40 : 56)
+        .frame(minHeight: 56)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
+    }
+
+    /// Le chiffre en grand, lisible à 2 m, l'unité en petit à côté. « Imminent » reste en blanc : les
+    /// perturbations prennent déjà l'orange et le rouge, et l'écran n'a droit qu'à deux couleurs d'état.
+    private func countdown(_ date: Date) -> some View {
+        let parts = TransitRules.countdownParts(date, now: now, format: format)
+        let imminent = date.timeIntervalSince(now) < 60
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(parts.value)
+                .font(imminent ? theme.typography.title : theme.typography.value)
+                .tracking(imminent ? 0 : theme.typography.valueTracking)
+            if let unit = parts.unit {
+                Text(unit)
+                    .font(theme.typography.body)
+                    .foregroundStyle(theme.colors.textMuted)
+            }
+        }
+        .foregroundStyle(theme.colors.text)
+        .lineLimit(1)
+        .fixedSize()
     }
 
     /// « puis 7 min, 11 min », suivi de « théorique » ou « en partie théorique » ; le temps réel est l'état normal
@@ -129,13 +143,6 @@ struct TransitGroupRow: View {
         }
         // Coupure possible seulement après une virgule ou un point médian, jamais dans « 9 min ».
         return parts.map { $0.replacingOccurrences(of: " min", with: "\u{00A0}min") }.joined(separator: "\u{00A0}· ")
-    }
-
-    /// Carte d'accueil : passages suivants, et « théorique » si aucun n'est en temps réel.
-    private var compactCaption: String {
-        let following = followingText
-        guard group.realTimeKind != .realTime else { return following }
-        return following.isEmpty ? "théorique" : "\(following) · théorique"
     }
 
     private var followingText: String {
