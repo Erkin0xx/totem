@@ -26,6 +26,14 @@ enum GoodNightRules {
     static let bedsideMirek = 454
     static let fadeMilliseconds = 15_000
 
+    /// Libellé de l'étape musique : le titre arrêté, comme le nom du chevet pour l'étape 2 (« En pause » répétait
+    /// l'intitulé de l'étape). nil si la lecture continue malgré la pause.
+    static func musicStepLabel(wasPlaying: Bool, title: String?, stillPlaying: Bool) -> String? {
+        guard wasPlaying else { return "Rien en lecture" }
+        guard !stillPlaying else { return nil }
+        return title?.nonEmptyTrimmed ?? "Lecture arrêtée"
+    }
+
     static func summaryDay(now: Date, time: TimeContext) -> Date {
         let hour = time.wallClock(of: now).hour
         return time.startOfDay(now, offsetDays: hour < lateNightEndHour ? 0 : 1)

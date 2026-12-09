@@ -62,6 +62,23 @@ struct ScreenModesTests {
         #expect(!services.modes.isActive(.goodNight))
     }
 
+    @Test func goodNightNamesTheStoppedTrack() {
+        #expect(GoodNightRules.musicStepLabel(wasPlaying: true, title: " Lumière bleue ", stillPlaying: false) == "Lumière bleue")
+        #expect(GoodNightRules.musicStepLabel(wasPlaying: true, title: nil, stillPlaying: false) == "Lecture arrêtée")
+        #expect(GoodNightRules.musicStepLabel(wasPlaying: true, title: "  ", stillPlaying: false) == "Lecture arrêtée")
+        #expect(GoodNightRules.musicStepLabel(wasPlaying: false, title: "Lumière bleue", stillPlaying: false) == "Rien en lecture")
+        #expect(GoodNightRules.musicStepLabel(wasPlaying: true, title: "Lumière bleue", stillPlaying: true) == nil)
+    }
+
+    @Test func goodNightWithNothingPlaying() async throws {
+        let services = makeServices()
+        await services.music.pause()
+        try await services.house.activateMode(.goodNight)
+        let handler = try #require(GoodNightModeHandler.current(services))
+        await waitUntil { handler.routine.phase == .summary }
+        #expect(handler.routine.state(of: .music) == .done("Rien en lecture"))
+    }
+
     @Test func goodNightEndsAtWakeTime() async throws {
         let services = makeServices()
         try await services.house.activateMode(.goodNight)

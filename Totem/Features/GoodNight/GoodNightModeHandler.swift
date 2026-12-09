@@ -225,15 +225,11 @@ final class GoodNightModeHandler: HouseModeHandler {
 
     private func pauseMusic(_ generation: Int) async {
         let music = services.music
-        guard music.isPlaying else {
-            record(.done("Rien en lecture"), for: .music, generation)
-            return
-        }
-        // Le titre arrêté, comme le nom du chevet pour l'étape 2 : « En pause » répétait l'intitulé de l'étape.
-        let title = music.nowPlaying?.title.nonEmptyTrimmed
-        await music.pause()
-        record(music.isPlaying ? .failed("La lecture continue") : .done(title ?? "Lecture arrêtée"), for: .music,
-               generation)
+        let wasPlaying = music.isPlaying
+        let title = music.nowPlaying?.title
+        if wasPlaying { await music.pause() }
+        let label = GoodNightRules.musicStepLabel(wasPlaying: wasPlaying, title: title, stillPlaying: music.isPlaying)
+        record(label.map { .done($0) } ?? .failed("La lecture continue"), for: .music, generation)
     }
 
     private func waitForMorning(_ generation: Int) async {
