@@ -139,6 +139,38 @@ struct SliderTrackingTests {
         #expect(SliderTracking.value(1.7, moved: 0, trackWidth: 200) == 1)
     }
 
+    @Test func aDragStartsAtZeroStepsByDeltaAndCommitsOnlyWhatChanged() {
+        var drag = SliderDrag()
+        // Premier mouvement : translation comptée depuis zéro, pas de saut.
+        let first = drag.move(value: 0.4, translation: 20, trackWidth: 200)
+        #expect(near(first ?? -1, 0.5))
+        let second = drag.move(value: first ?? 0, translation: 60, trackWidth: 200)
+        #expect(near(second ?? -1, 0.7))
+        #expect(drag.isActive && drag.hasChanged)
+        #expect(drag.finish(value: 0.7) == 0.7)
+        #expect(drag == SliderDrag())
+    }
+
+    @Test func aTapWithoutMovementSendsNothing() {
+        var drag = SliderDrag()
+        #expect(drag.move(value: 0.4, translation: 0, trackWidth: 200) == nil)
+        #expect(drag.finish(value: 0.4) == nil)
+        // Rien de commencé : rien à envoyer.
+        #expect(drag.finish(value: 0.4) == nil)
+        // En butée, pousser plus loin ne change rien.
+        #expect(drag.move(value: 1, translation: 40, trackWidth: 200) == nil)
+        #expect(drag.finish(value: 1) == nil)
+    }
+
+    @Test func aCancelledDragDoesNotLeakItsTranslationIntoTheNextOne() {
+        var drag = SliderDrag()
+        _ = drag.move(value: 0.2, translation: 120, trackWidth: 200)
+        // Geste annulé (écran présenté, bouton d'accueil) : même chemin que la fin, la valeur atteinte est envoyée.
+        #expect(near(drag.finish(value: 0.8) ?? -1, 0.8))
+        // Le geste suivant repart de zéro : 10 pt font 5 %, pas -120 + 10.
+        #expect(near(drag.move(value: 0.8, translation: 10, trackWidth: 200) ?? -1, 0.85))
+    }
+
     private func near(_ a: Double, _ b: Double) -> Bool {
         abs(a - b) < 1e-9
     }

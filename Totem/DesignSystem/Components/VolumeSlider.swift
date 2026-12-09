@@ -13,44 +13,60 @@ struct VolumeSlider: View {
     /// De 0 à 1. Écrite à chaque mouvement du doigt : au parent de limiter le débit des commandes.
     @Binding var value: Double
     var accessibilityLabel = "Volume"
-    /// Au relâcher et après chaque pas VoiceOver, avec la valeur finale.
+    /// Valeur finale d'un geste qui l'a changée (relâché ou annulé), ou d'un pas VoiceOver. Le pas VoiceOver ne passe
+    /// que par ici : au parent d'appliquer la valeur.
     var onCommit: (Double) -> Void = { _ in }
 
-    @State private var isTracking = false
+    /// Remis à faux par SwiftUI à la fin du geste comme à son annulation, où `onEnded` n'est pas appelé.
+    @GestureState private var isTracking = false
+    @State private var drag = SliderDrag()
     @State private var trackWidth: CGFloat = 0
-    @State private var lastTranslation: CGFloat = 0
 
     var body: some View {
+        // Ligne de 44 pt dans la carte, zone de contact de `minTouch` : agrandie par le padding, puis rendue à la
+        // mise en page par un padding négatif.
+        let reach = max(0, (theme.space.minTouch - VolumeSliderMetrics.lineHeight) / 2)
         HStack(spacing: VolumeSliderMetrics.iconGap) {
             icon("speaker.fill")
             track
             icon("speaker.wave.3.fill")
         }
-        .frame(height: VolumeSliderMetrics.touchHeight)
+        .frame(height: VolumeSliderMetrics.lineHeight)
+        .padding(.vertical, reach)
         .contentShape(Rectangle())
-        .gesture(drag)
+        .gesture(dragGesture)
+        .padding(.vertical, -reach)
         .opacity(isEnabled ? 1 : 0.4)
+        .onChange(of: isTracking) { _, tracking in
+            guard !tracking, let final = drag.finish(value: value) else { return }
+            onCommit(final)
+        }
         .accessibilityElement()
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue("\(VolumeRules.percent(value))\u{202F}%")
         .accessibilityAdjustableAction { direction in
             switch direction {
-            case .increment: value = VolumeRules.stepped(value, up: true)
-            case .decrement: value = VolumeRules.stepped(value, up: false)
-            @unknown default: return
+            case .increment: onCommit(VolumeRules.stepped(value, up: true))
+            case .decrement: onCommit(VolumeRules.stepped(value, up: false))
+            @unknown default: break
             }
-            onCommit(value)
         }
+    }
+
+    private var emphasis: Animation? {
+        reduceMotion ? nil : .spring(duration: 0.25, bounce: 0)
     }
 
     private func icon(_ name: String) -> some View {
         Image(systemName: name)
             .font(.system(size: VolumeSliderMetrics.iconSize, weight: .semibold))
-            .foregroundStyle(isTracking ? theme.colors.text : theme.colors.textMuted)
+            .animation(emphasis) { content in
+                content.foregroundStyle(isTracking ? theme.colors.text : theme.colors.textMuted)
+            }
     }
 
     /// Le remplissage est un rectangle découpé par la capsule de la piste, comme chez Apple : bout gauche arrondi,
-    /// bord droit franc qui suit le doigt.
+    /// bord droit franc qui suit le doigt, sans animation.
     private var track: some View {
         Capsule()
             .fill(theme.colors.track)
@@ -60,7 +76,10 @@ struct VolumeSlider: View {
                     .frame(width: trackWidth * SliderTracking.clamped(value))
             }
             .clipShape(Capsule())
-            .frame(height: isTracking ? VolumeSliderMetrics.activeTrackHeight : VolumeSliderMetrics.trackHeight)
+            .animation(emphasis) { content in
+                content.frame(height: isTracking ? VolumeSliderMetrics.activeTrackHeight
+                                                 : VolumeSliderMetrics.trackHeight)
+            }
             .frame(maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
@@ -69,36 +88,23 @@ struct VolumeSlider: View {
             }
     }
 
-    private var drag: some Gesture {
+    private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 0)
+            .updating($isTracking) { _, tracking, _ in
+                tracking = true
+            }
             .onChanged { gesture in
-                if !isTracking {
-                    lastTranslation = 0
-                    setTracking(true)
+                if let next = drag.move(value: value, translation: gesture.translation.width, trackWidth: trackWidth) {
+                    value = next
                 }
-                let delta = gesture.translation.width - lastTranslation
-                lastTranslation = gesture.translation.width
-                let next = SliderTracking.value(value, moved: delta, trackWidth: trackWidth)
-                if next != value { value = next }
             }
-            .onEnded { _ in
-                lastTranslation = 0
-                setTracking(false)
-                onCommit(value)
-            }
-    }
-
-    private func setTracking(_ tracking: Bool) {
-        withAnimation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0)) {
-            isTracking = tracking
-        }
     }
 }
 
 /// Dimensions du curseur de volume.
 enum VolumeSliderMetrics {
-    /// Zone tactile : toute la ligne, pictos compris.
-    static let touchHeight: CGFloat = 44
+    /// Hauteur de la ligne dans la mise en page ; la zone de contact déborde jusqu'à `theme.space.minTouch`.
+    static let lineHeight: CGFloat = 44
     static let trackHeight: CGFloat = 7
     /// Piste sous le doigt, un peu plus épaisse.
     static let activeTrackHeight: CGFloat = 12

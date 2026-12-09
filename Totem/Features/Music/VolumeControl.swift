@@ -18,9 +18,9 @@ struct VolumeControl: View {
                     .foregroundStyle(theme.colors.textMuted)
                     .accessibilityHidden(true)
                 SystemVolumeHost(visible: true, tint: theme.colors.primary)
-                    .frame(height: VolumeSliderMetrics.touchHeight)
+                    .frame(height: VolumeSliderMetrics.lineHeight)
             }
-            .frame(minHeight: VolumeSliderMetrics.touchHeight)
+            .frame(minHeight: theme.space.minTouch)
         } else {
             VolumeSlider(value: binding(music)) { value in
                 music.setVolume(value)
