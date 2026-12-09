@@ -196,7 +196,7 @@ struct SiteRulesTests {
         status.light = .up
         status.statusCode = 200
         status.responseTime = 0.1844
-        #expect(SiteRules.stateText(status, format: format) == "200 · 184 ms")
+        #expect(SiteRules.stateText(status, format: format) == "En ligne · 184\u{00A0}ms")
         status.light = .down
         status.failure = .timeout
         status.failingSince = now

@@ -59,6 +59,15 @@ enum TravelTimeFormat {
         "arrivée \(format.clock(now.addingTimeInterval(seconds)))"
     }
 
+    /// Légende d'une estimation : l'heure d'arrivée si elle est fraîche, sinon l'heure du calcul, pour que
+    /// l'on sache de quand date le chiffre affiché.
+    static func caption(_ estimate: TravelEstimate, now: Date, format: FrenchFormat) -> String {
+        guard now.timeIntervalSince(estimate.computedAt) > TravelTimePolicy.staleAfter else {
+            return arrival(estimate.seconds, now: now, format: format)
+        }
+        return "calculé à \(format.clock(estimate.computedAt))"
+    }
+
     /// « 12 km », « 850 m ».
     static func distance(_ meters: Double) -> String {
         if meters < 1000 { return "\(Int((meters / 50).rounded() * 50)) m" }

@@ -162,6 +162,14 @@ struct TransitPolicyTests {
         #expect(TravelTimeFormat.distance(830) == "850 m")
         #expect(TravelTimeFormat.distance(287_400) == "287 km")
     }
+
+    @Test func travelTimeCaptionSaysWhenTheEstimateIsOld() {
+        let format = FrenchFormat(time: .paris)
+        let estimate = TravelEstimate(destinationId: UUID(), seconds: 25 * 60, distanceMeters: nil, computedAt: now)
+        #expect(TravelTimeFormat.caption(estimate, now: now.addingTimeInterval(600), format: format) == "arrivée 8:35")
+        #expect(TravelTimeFormat.caption(estimate, now: now.addingTimeInterval(TravelTimePolicy.staleAfter + 60),
+                                         format: format) == "calculé à 8:00")
+    }
 }
 
 struct TransitSettingsRulesTests {

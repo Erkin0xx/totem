@@ -22,6 +22,15 @@ struct TransitRulesTests {
         #expect(TransitRules.minutesUntil(at(-40), now: now) == 0)
     }
 
+    @Test func countdownPartsSplitValueAndUnit() {
+        let imminent = TransitRules.countdownParts(at(45), now: now, format: format)
+        #expect(imminent.value == "Imminent" && imminent.unit == nil)
+        let soon = TransitRules.countdownParts(at(3 * 60 + 50), now: now, format: format)
+        #expect(soon.value == "3" && soon.unit == "min")
+        let later = TransitRules.countdownParts(at(75 * 60), now: now, format: format)
+        #expect(later.value == format.clock(at(75 * 60)) && later.unit == nil)
+    }
+
     @Test func countdownTexts() {
         #expect(TransitRules.countdown(at(-20), now: now, format: format) == "imminent")
         #expect(TransitRules.countdown(at(45), now: now, format: format) == "imminent")

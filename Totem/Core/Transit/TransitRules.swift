@@ -98,6 +98,14 @@ enum TransitRules {
         return "dans \(minutes) min"
     }
 
+    /// Prochain passage en grand sur la page Trajets : le chiffre seul, l'unité à part en plus petit
+    /// (« 3 » et « min »), l'heure sans unité au-delà d'une heure, « Imminent » sous la minute.
+    static func countdownParts(_ date: Date, now: Date, format: FrenchFormat) -> (value: String, unit: String?) {
+        if date.timeIntervalSince(now) < 60 { return ("Imminent", nil) }
+        let minutes = minutesUntil(date, now: now)
+        return minutes >= 60 ? (format.clock(date), nil) : ("\(minutes)", "min")
+    }
+
     /// Version courte pour les passages suivants : « 3 min », « 14:05 ».
     static func shortCountdown(_ date: Date, now: Date, format: FrenchFormat) -> String {
         let seconds = date.timeIntervalSince(now)

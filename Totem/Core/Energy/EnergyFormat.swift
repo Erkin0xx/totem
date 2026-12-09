@@ -54,6 +54,24 @@ struct EnergyFormat: Sendable {
         format.relativeDay(day, now: now, short: true)
     }
 
+    /// Jour de comparaison dans une phrase : « mardi 1er », « dimanche 29 ».
+    func referenceDay(_ day: Date) -> String {
+        let number = format.time.calendar.component(.day, from: day)
+        return "\(format.time.weekday(of: day).name.lowercased()) \(number == 1 ? "1er" : String(number))"
+    }
+
+    /// Écart de la carte Consommation : « −11 % par rapport au mardi 1er ».
+    func gapText(_ percent: Double, reference: Date) -> String {
+        "\(signedPercent(percent)) par rapport au \(referenceDay(reference))"
+    }
+
+    /// Écart en kWh vu depuis le jour affiché : « Hier : 1,5 kWh de moins », « Hier : autant ».
+    func deltaText(_ delta: Double, dayLabel: String) -> String {
+        let amount = format.decimal(abs(delta))
+        guard amount != format.decimal(0) else { return "\(dayLabel) : autant" }
+        return "\(dayLabel) : \(amount)\u{00A0}kWh de \(delta > 0 ? "plus" : "moins")"
+    }
+
     /// Plage d'une demi-heure : « 19:30 à 20:00 ».
     func slot(_ start: Date) -> String {
         "\(format.clock(start)) à \(format.clock(start.addingTimeInterval(EnergyDayBuilder.slotSeconds)))"
