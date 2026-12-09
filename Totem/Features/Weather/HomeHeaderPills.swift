@@ -1,29 +1,28 @@
 import SwiftUI
 
-/// Pastilles de l'en-tête de l'accueil, dans l'ordre de `HomeHeaderRules` (quatre au plus) : ciel, température,
-/// maximum et minimum ; pluie avec son heure de début, seulement quand il va pleuvoir dans l'heure ; air et pollen
-/// réunis dans une pastille, seulement à partir d'un niveau gênant ; puis la pastille des cartes repliées, que
-/// fournit l'accueil. Un toucher sur une pastille météo ouvre la page Météo.
+/// Pastilles d'information de l'en-tête de l'accueil, dans l'ordre de `HomeHeaderRules` (quatre au plus) : ciel,
+/// température, maximum et minimum ; pluie avec son heure de début, seulement quand il va pleuvoir dans l'heure ;
+/// la pastille contextuelle ; puis celle des cartes repliées, que fournit l'accueil. Un toucher sur une pastille
+/// météo ouvre la page Météo.
 struct HomeHeaderPills<Folded: View>: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    var context: HomeContextPill?
     var foldedCount = 0
     @ViewBuilder var folded: (Int) -> Folded
 
     var body: some View {
-        TimelineView(.everyMinute) { context in
+        TimelineView(.everyMinute) { timeline in
             let weather = services.weather
             let time = services.environment.time
             let format = FrenchFormat(time: time)
-            let alert = HomeHeaderRules.airAlert(air: HomeAirBadges.air(weather.airQuality),
-                                                 pollen: HomeAirBadges.pollen(weather.airQuality))
-            let pills = HomeHeaderRules.pills(rain: RainOutlook.evaluate(weather.nowcast, now: context.date),
-                                              air: alert, foldedCount: foldedCount)
+            let pills = HomeHeaderRules.pills(rain: RainOutlook.evaluate(weather.nowcast, now: timeline.date),
+                                              context: context, foldedCount: foldedCount)
             HStack(spacing: theme.space.grid) {
                 ForEach(pills, id: \.self) { pill in
                     switch pill {
                     case .weather:
-                        weatherPill(weather, now: context.date, format: format, time: time)
+                        weatherPill(weather, now: timeline.date, format: format, time: time)
                     case .rain(let rain):
                         self.pill(label: rain.text(format: format)) {
                             switch rain {
@@ -35,10 +34,8 @@ struct HomeHeaderPills<Folded: View>: View {
                                          symbolTint: theme.colors.text)
                             }
                         }
-                    case .air(let alert):
-                        self.pill(label: spoken(alert)) {
-                            HomeAirPill(alert: alert)
-                        }
+                    case .context(let context):
+                        HomeContextPillView(pill: context, now: timeline.date)
                     case .folded(let count):
                         folded(count)
                     }
@@ -46,15 +43,6 @@ struct HomeHeaderPills<Folded: View>: View {
             }
             .fixedSize()
         }
-    }
-
-    private func spoken(_ alert: HomeAirAlert) -> String {
-        var parts: [String] = []
-        if let air = alert.air { parts.append("Qualité de l'air : \(air.label.lowercased())") }
-        if let pollen = alert.pollen {
-            parts.append("Pollen : \(pollen.kind.label.lowercased()), risque \(pollen.risk.label.lowercased())")
-        }
-        return parts.joined(separator: ". ")
     }
 
     @ViewBuilder
@@ -107,30 +95,82 @@ struct HomeHeaderPills<Folded: View>: View {
     }
 }
 
-/// Air et pollen dans une même pastille : un picto pour chacun, dans la couleur de son niveau ; le moins grave
-/// reste neutre (`HomeHeaderRules.airAlert`), et la couleur peut céder au budget de l'écran.
-private struct HomeAirPill: View {
+/// Pastille contextuelle : une phrase, un picto. Les bacs se marquent « sortis » d'un toucher ; un rendez-vous
+/// ouvre l'agenda (page Quotidien).
+private struct HomeContextPillView: View {
+    @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
-    @Environment(\.allowedTones) private var allowedTones
-    let alert: HomeAirAlert
+    let pill: HomeContextPill
+    let now: Date
 
     var body: some View {
-        HStack(spacing: theme.space.iconGap) {
-            if alert.air != nil {
-                Image(systemName: "aqi.medium")
-                    .foregroundStyle(theme.colors.color(alert.airTone, allowed: allowedTones,
-                                                        neutral: theme.colors.textMuted))
+        let format = FrenchFormat(time: services.environment.time)
+        let content = self.content(format: format)
+        Button(action: action) {
+            HStack(spacing: theme.space.iconGap) {
+                Image(systemName: content.symbol)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(content.tint)
+                Text(content.text)
+                    .font(TotemFont.bodyStrong)
+                    .foregroundStyle(theme.colors.text)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
-            if alert.pollen != nil {
-                Image(systemName: "allergens")
-                    .foregroundStyle(theme.colors.color(alert.pollenTone, allowed: allowedTones,
-                                                        neutral: theme.colors.textMuted))
-            }
+            .padding(.horizontal, theme.space.cardPaddingCompact)
+            .frame(minWidth: 64, maxWidth: 340, minHeight: 64, maxHeight: 64)
+            .glass(RoundedRectangle(cornerRadius: theme.shape.pillRadius, style: .continuous))
         }
-        .font(.system(size: 28, weight: .semibold))
-        .padding(.horizontal, theme.space.cardPaddingCompact)
-        .frame(minWidth: 64, minHeight: 64, maxHeight: 64)
-        .glass(RoundedRectangle(cornerRadius: theme.shape.pillRadius, style: .continuous))
-        .fixedSize()
+        .buttonStyle(GlassPressStyle(shape: RoundedRectangle(cornerRadius: theme.shape.pillRadius, style: .continuous)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(content.text)
+        .accessibilityHint(hint)
+    }
+
+    private struct Content {
+        var symbol: String
+        var tint: Color
+        var text: String
+    }
+
+    private func content(format: FrenchFormat) -> Content {
+        switch pill {
+        case .bins(let reminder):
+            let tint = reminder.rules.count == 1 ? Color(hexString: reminder.rules[0].colorHex) : nil
+            return Content(symbol: "trash.fill", tint: tint ?? theme.colors.text,
+                           text: "\(reminder.title) à sortir")
+        case .soon(let title, let start):
+            return Content(symbol: "calendar", tint: theme.colors.textMuted,
+                           text: "\(format.clock(start)) \(title)")
+        case .wake(let alarm):
+            return Content(symbol: "alarm.fill", tint: theme.colors.textMuted,
+                           text: "Réveil \(WakeAlarmRules.timeText(alarm))")
+        case .morning(let title, let start):
+            let day = services.environment.time.isSameDay(start, now) ? "" : "Demain "
+            return Content(symbol: "sunrise.fill", tint: theme.colors.textMuted,
+                           text: "\(day)\(format.clock(start)) \(title)")
+        }
+    }
+
+    private var hint: String {
+        switch pill {
+        case .bins: "Marque les bacs comme sortis"
+        case .wake: "Ouvre les réveils de demain"
+        case .soon, .morning: "Ouvre la page Quotidien"
+        }
+    }
+
+    private func action() {
+        let time = services.environment.time
+        switch pill {
+        case .bins(let reminder):
+            let bins = services.settings.value.bins
+            services.settings.value.bins.doneCollectionDays =
+                BinRules.markingDone(reminder.collectionDay, in: bins, now: now, time: time)
+        case .wake:
+            services.router.present(.wakeAlarms)
+        case .soon, .morning:
+            services.router.show(.life)
+        }
     }
 }

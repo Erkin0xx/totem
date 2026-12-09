@@ -191,7 +191,7 @@ struct HueBridgeSettingsView: View {
     }
 }
 
-/// Pièces et scènes de l'accueil, lampe de la cuisine, prise du chargeur, dimensions du plan.
+/// Pièces de l'accueil, lampe de la cuisine, prise du chargeur, dimensions du plan.
 struct RoomsScenesSettingsView: View {
     @Environment(AppServices.self) private var services
 
@@ -200,8 +200,6 @@ struct RoomsScenesSettingsView: View {
         let hue = services.hue
         let chosenRooms = settings.value.hue.homeRoomIds.compactMap { id in hue.rooms.first { $0.id == id } }
         let otherRooms = hue.rooms.filter { !settings.value.hue.homeRoomIds.contains($0.id) }
-        let chosenScenes = settings.value.hue.homeSceneIds.compactMap { id in hue.scenes.first { $0.id == id } }
-        let otherScenes = hue.scenes.filter { !settings.value.hue.homeSceneIds.contains($0.id) }
 
         Form {
             Section {
@@ -225,30 +223,6 @@ struct RoomsScenesSettingsView: View {
                             settings.value.hue.homeRoomIds.append(room.id)
                         } label: {
                             Label(room.name, systemImage: "plus.circle")
-                        }
-                    }
-                }
-            }
-
-            Section {
-                if chosenScenes.isEmpty {
-                    Text("Aucune scène choisie : l'accueil les montre toutes.").foregroundStyle(.secondary)
-                }
-                ForEach(chosenScenes) { scene in
-                    sceneRow(scene)
-                }
-                .onMove { settings.value.hue.homeSceneIds.move(fromOffsets: $0, toOffset: $1) }
-                .onDelete { settings.value.hue.homeSceneIds.remove(atOffsets: $0) }
-            } header: {
-                Text("Scènes sur l'accueil")
-            }
-            if !otherScenes.isEmpty {
-                Section("Autres scènes") {
-                    ForEach(otherScenes) { scene in
-                        Button {
-                            settings.value.hue.homeSceneIds.append(scene.id)
-                        } label: {
-                            Label { sceneRow(scene) } icon: { Image(systemName: "plus.circle") }
                         }
                     }
                 }
@@ -287,15 +261,6 @@ struct RoomsScenesSettingsView: View {
             }
         }
         .toolbar { EditButton() }
-    }
-
-    private func sceneRow(_ scene: HueScene) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(scene.name)
-            if let room = scene.roomName {
-                Text(room).font(.footnote).foregroundStyle(.secondary)
-            }
-        }
     }
 
     private func lightLabel(_ light: Light) -> String {

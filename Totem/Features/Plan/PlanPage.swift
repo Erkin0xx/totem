@@ -40,7 +40,11 @@ struct PlanPage: View {
         .onHomeReturnOrCover { panelLightId = nil }
         .task(id: hue.mode) {
             layoutStore.load(from: services.environment.store)
-            if hue.mode == .demo { layoutStore.seedIfEmpty(DemoHueService.planPositions) }
+            if hue.mode == .demo {
+                // Le foyer de démo d'Erki n'a que deux pièces : pas de position pour des lampes qu'il n'a pas.
+                let ids = Set(hue.lights.map(\.id))
+                layoutStore.seedIfEmpty(DemoHueService.planPositions.filter { ids.contains($0.hueId) })
+            }
         }
         .onChange(of: hue.lights) { _, lights in
             if !lights.isEmpty { layoutStore.refreshNames(from: lights) }

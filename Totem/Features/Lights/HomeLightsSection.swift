@@ -1,24 +1,26 @@
 import SwiftUI
+import UIKit
 
-/// Accueil, emplacement large : pièces à allumer ou éteindre d'un toucher, luminosité de la pièce choisie,
-/// scènes et « Tout éteindre » ou « Tout allumer ». L'état se lit à la couleur des tuiles, pas à un texte.
-/// Une commande qui échoue s'affiche à la place du curseur, quelques secondes (`HueService.lastError`).
+/// Carte des lampes de l'accueil, à la manière de l'app Maison (décision 029) : une ligne par pièce (icône, nom,
+/// curseur de luminosité, interrupteur), puis les deux modes. La carte prend la hauteur de son contenu.
+///
+/// Le toucher sur l'interrupteur allume ou éteint la pièce ; l'état affiché suit la réponse optimiste du service,
+/// sans attendre le pont. Le curseur règle la pièce de sa ligne. Au-delà de quatre pièces, un interrupteur général
+/// discret s'ajoute dans l'en-tête, où montent aussi les modes. Les autres scènes sont à un appui long sur la carte
+/// (ou sur la page Plan).
+/// Une commande qui échoue s'affiche à la place des modes quelques secondes (`HueService.lastError`).
 struct HomeLightsSection: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     @Environment(\.allowedTones) private var allowedTones
-    @State private var selectedRoomId: Room.ID?
-    @State private var showsAllScenes = false
+    @State private var showsScenes = false
     @State private var allSwitchGuard = HueAllSwitchGuard()
-    /// Doigt sur le curseur : une erreur attend qu'il se lève pour le remplacer.
+    @State private var mark: HomeModeMark?
+    /// Doigt sur un curseur : une erreur attend qu'il se lève pour remplacer les modes.
     @State private var isDraggingBrightness = false
 
-    /// Spécification, 5.6 : tuiles de 64 pt. Deux rangées, le curseur et les scènes tiennent dans une rangée de
-    /// 300 pt de l'accueil (16 + 138 + 12 + 44 + 12 + 60 + 16 = 298).
-    static let tileHeight: CGFloat = 64
-    /// Trois colonnes dans l'emplacement large de 556 pt (spécification : environ 140 pt par tuile).
-    static let tileMinWidth: CGFloat = 140
-    static let tileSpacing: CGFloat = 10
+    static let rowHeight: CGFloat = 60
+    static let rowSpacing: CGFloat = 4
     static let controlHeight: CGFloat = 60
 
     var body: some View {
@@ -26,10 +28,21 @@ struct HomeLightsSection: View {
         if hue.connection == .notConfigured {
             HueNotPairedCard()
         } else {
-            // Remplissage compact : deux rangées de tuiles de 64 pt tiennent entières dans la rangée de 300 pt.
             Card(padding: theme.space.cardPaddingCompact) {
                 content(hue)
             }
+            .contentShape(RoundedRectangle(cornerRadius: theme.shape.cardRadius, style: .continuous))
+            .onLongPressGesture(minimumDuration: 0.5) { showsScenes = true }
+            .accessibilityAction(named: "Autres scènes") { showsScenes = true }
+            .confirmationDialog("Scènes", isPresented: $showsScenes) {
+                ForEach(otherScenes(hue)) { scene in
+                    Button(sceneLabel(scene)) { activate(scene) }
+                }
+            }
+            .onHomeReturnOrCover { showsScenes = false }
+            #if DEBUG
+            .task { await debugLaunchMode() }
+            #endif
         }
     }
 
@@ -37,22 +50,85 @@ struct HomeLightsSection: View {
     private func content(_ hue: any HueService) -> some View {
         let settings = services.settings.value.hue
         let rooms = HueSelection.homeRooms(hue.rooms, chosen: settings.homeRoomIds)
-        let scenes = HueSelection.homeScenes(hue.scenes, chosen: settings.homeSceneIds)
-        let selected = HueSelection.pick(selectedRoomId, in: rooms) { hue.isRoomOn($0.id) }
+        let modes = HomeModeRules.modes(scenes: hue.scenes, chosen: settings.homeModeSceneIds, homeRooms: rooms)
+        let nameWidth = RoomRow.nameWidth(rooms.map(\.name))
 
-        VStack(alignment: .leading, spacing: theme.space.grid) {
-            roomGrid(hue, rooms: rooms, selected: selected)
-            if let problem = problem(hue), !isDraggingBrightness {
-                Label(problem, systemImage: "exclamationmark.triangle.fill")
-                    .font(TotemFont.body)
-                    .foregroundStyle(theme.colors.color(HomeTones.lights(hasProblem: true), allowed: allowedTones,
-                                                        neutral: theme.colors.text))
-                    .lineLimit(1)
-                    .frame(height: 44)
-            } else if let selected {
-                RoomBrightnessRow(room: selected, mode: hue.mode, isDragging: $isDraggingBrightness)
+        let isLarge = HomeLightsFit.showsGeneralSwitch(roomCount: rooms.count)
+        VStack(alignment: .leading, spacing: isLarge ? Self.rowSpacing : theme.space.grid) {
+            if isLarge {
+                // Au-delà de quatre pièces, les modes montent dans l'en-tête, à côté de l'interrupteur général :
+                // une ligne de pièce de plus tient dans la carte.
+                HStack(spacing: theme.space.grid) {
+                    bottomLine(hue, modes: modes, showsBadge: false)
+                    generalSwitch(hue)
+                }
+                .frame(height: Self.controlHeight)
             }
-            sceneRow(hue, scenes: scenes)
+            RoomRowsLayout(rowHeight: Self.rowHeight, spacing: Self.rowSpacing) {
+                if rooms.isEmpty {
+                    ForEach(0..<2, id: \.self) { _ in Skeleton(height: Self.rowHeight) }
+                }
+                ForEach(rooms) { room in
+                    RoomRow(room: room, nameWidth: nameWidth, isDragging: $isDraggingBrightness,
+                            toggle: { toggle(room, on: $0) })
+                }
+                MoreRoomsRow(height: Self.rowHeight) { services.router.show(.plan) }
+            }
+            if !isLarge {
+                HStack(spacing: theme.space.grid) {
+                    bottomLine(hue, modes: modes, showsBadge: true)
+                }
+                .frame(height: Self.controlHeight)
+            }
+        }
+    }
+
+    /// Les modes, ou à leur place le problème en cours (commande en échec, pont injoignable).
+    @ViewBuilder
+    private func bottomLine(_ hue: any HueService, modes: [HueScene], showsBadge: Bool) -> some View {
+        if let problem = problem(hue), !isDraggingBrightness {
+            Label(problem, systemImage: "exclamationmark.triangle.fill")
+                .font(TotemFont.body)
+                .foregroundStyle(theme.colors.color(HomeTones.lights(hasProblem: true), allowed: allowedTones,
+                                                    neutral: theme.colors.text))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else if !modes.isEmpty {
+            modeButtons(hue, modes: modes)
+            if showsBadge { DemoBadgeIfNeeded(mode: hue.mode) }
+        } else {
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Interrupteur général, au-delà de quatre pièces : discret, à droite des modes.
+    private func generalSwitch(_ hue: any HueService) -> some View {
+        let action = allSwitchGuard.shown(HueHomeRules.allSwitch(lights: hue.lights, rooms: hue.rooms,
+                                                                chargerId: hue.chargerPlugId))
+        return PowerSwitch(isOn: action == .allOff, tintHex: nil, label: "Toutes les lampes") { _ in
+            if let action { switchAll(action) }
+        }
+        .disabled(action == nil || allSwitchGuard.isBusy)
+        .accessibilityHint((action ?? .allOff).accessibilityHint)
+    }
+
+    /// Deux boutons de même largeur ; le mode en cours est en blanc plein.
+    private func modeButtons(_ hue: any HueService, modes: [HueScene]) -> some View {
+        HStack(spacing: theme.space.grid) {
+            ForEach(modes) { scene in
+                let isActive = HomeModeRules.isActive(mark, sceneId: scene.id, lights: hue.lights,
+                                                      chargerId: hue.chargerPlugId)
+                Button { activate(scene) } label: {
+                    Text(scene.name)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(ModeButtonStyle(isActive: isActive, height: Self.controlHeight))
+                .accessibilityLabel("Mode \(scene.name)")
+                .accessibilityAddTraits(isActive ? .isSelected : [])
+                .accessibilityHint(scene.roomName.map { "Lance la scène \(scene.name) dans la pièce \($0)" } ?? "")
+            }
         }
     }
 
@@ -62,84 +138,31 @@ struct HomeLightsSection: View {
         return nil
     }
 
-    /// Autant de rangées entières que la carte en laisse ; s'il reste des pièces, la dernière place devient une
-    /// tuile « +N » qui ouvre le plan, plutôt qu'un défilement que rien ne signale.
-    private func roomGrid(_ hue: any HueService, rooms: [Room], selected: Room?) -> some View {
-        GeometryReader { proxy in
-            let count = rooms.isEmpty ? 3 : rooms.count
-            let grid = HomeLightsFit.tileGrid(count: count, width: proxy.size.width, height: proxy.size.height,
-                                              minWidth: Self.tileMinWidth, tileHeight: Self.tileHeight,
-                                              spacing: Self.tileSpacing)
-            let tiles = HomeLightsFit.visibleTiles(count: rooms.count, grid: grid)
-            let columns = Array(repeating: GridItem(.flexible(), spacing: Self.tileSpacing), count: grid.columns)
-            LazyVGrid(columns: columns, spacing: Self.tileSpacing) {
-                if rooms.isEmpty {
-                    ForEach(0..<3, id: \.self) { _ in Skeleton(height: Self.tileHeight) }
-                }
-                ForEach(rooms.prefix(tiles.shown)) { room in
-                    let lights = HueHomeRules.shownLights(hue.lights(in: room.id), chargerId: hue.chargerPlugId)
-                    LampTile(
-                        name: room.name,
-                        state: hue.tileState(room.id),
-                        colorHex: lights.first(where: { $0.isOn && $0.colorHex != nil })?.colorHex,
-                        brightness: HueSelection.roomBrightness(lights.filter(\.isOn)),
-                        isSelected: room.id == selected?.id,
-                        height: Self.tileHeight,
-                        toggle: { toggle(room) },
-                        select: { selectedRoomId = room.id }
-                    )
-                }
-                if tiles.more > 0 {
-                    MoreRoomsTile(count: tiles.more, height: Self.tileHeight) { services.router.show(.plan) }
-                }
-            }
-            .frame(height: grid.height, alignment: .top)
-        }
-        .frame(minHeight: Self.tileHeight, maxHeight: .infinity)
+    /// Scènes de l'appui long : toutes, les pièces de l'accueil d'abord.
+    private func otherScenes(_ hue: any HueService) -> [HueScene] {
+        let rooms = HueSelection.homeRooms(hue.rooms, chosen: services.settings.value.hue.homeRoomIds)
+        let order = Dictionary(rooms.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return hue.scenes.enumerated().sorted { a, b in
+            let ra = a.element.roomId.flatMap { order[$0] } ?? Int.max
+            let rb = b.element.roomId.flatMap { order[$0] } ?? Int.max
+            return (ra, a.offset) < (rb, b.offset)
+        }.map(\.element)
     }
 
-
-    /// Les scènes qui tiennent entières, puis « … » qui les propose toutes si certaines manquent.
-    private func sceneRow(_ hue: any HueService, scenes: [HueScene]) -> some View {
-        let showRooms = Set(scenes.map(\.roomId)).count > 1
-        return HStack(spacing: theme.space.grid) {
-            SceneRowLayout(spacing: theme.space.grid) {
-                ForEach(scenes) { scene in
-                    Button(scene.name) { activate(scene) }
-                        .lineLimit(1)
-                        .fixedSize()
-                        .buttonStyle(SurfaceButtonStyle(minHeight: Self.controlHeight))
-                        .accessibilityLabel(sceneLabel(scene, showRooms: showRooms))
-                }
-                Button { showsAllScenes = true } label: {
-                    Image(systemName: "ellipsis")
-                }
-                .buttonStyle(SurfaceButtonStyle(minHeight: Self.controlHeight))
-                .accessibilityLabel("Toutes les scènes")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            let action = allSwitchGuard.shown(HueHomeRules.allSwitch(lights: hue.lights, rooms: hue.rooms,
-                                                                    chargerId: hue.chargerPlugId))
-            Button((action ?? .allOff).title) {
-                if let action { switchAll(action) }
-            }
-            .buttonStyle(PrimaryButtonStyle(minHeight: Self.controlHeight))
-            .disabled(action == nil || allSwitchGuard.isBusy)
-            .accessibilityHint((action ?? .allOff).accessibilityHint)
-        }
-        .frame(height: Self.controlHeight)
-        .confirmationDialog("Scènes", isPresented: $showsAllScenes) {
-            ForEach(scenes) { scene in
-                Button(sceneLabel(scene, showRooms: showRooms)) { activate(scene) }
-            }
-        }
-        .onHomeReturnOrCover { showsAllScenes = false }
+    private func sceneLabel(_ scene: HueScene) -> String {
+        scene.roomName.map { "\(scene.name), \($0)" } ?? scene.name
     }
 
     private func activate(_ scene: HueScene) {
         let hue = services.hue
-        if let roomId = scene.roomId { selectedRoomId = roomId }
-        hue.perform("Scène") { try await hue.activateScene(scene.id) }
+        let clock = services.environment.clock
+        mark = HomeModeMark(sceneId: scene.id, roomId: scene.roomId, states: nil)
+        hue.perform("Scène \(scene.name)") { try await hue.activateScene(scene.id) }
+        Task {
+            try? await clock.sleep(for: HomeModeRules.settleDelay)
+            guard let current = mark, current.sceneId == scene.id, current.states == nil else { return }
+            mark = HomeModeRules.settled(current, lights: hue.lights, chargerId: hue.chargerPlugId)
+        }
     }
 
     private func switchAll(_ action: HueAllSwitch) {
@@ -156,45 +179,230 @@ struct HomeLightsSection: View {
         }
     }
 
-    private func sceneLabel(_ scene: HueScene, showRooms: Bool) -> String {
-        "Scène \(scene.name)\(showRooms ? scene.roomName.map { ", \($0)" } ?? "" : "")"
+    /// L'interrupteur dit où il veut aller : un double toucher rapide ne rallume pas ce qu'on vient d'éteindre.
+    private func toggle(_ room: Room, on: Bool) {
+        let hue = services.hue
+        hue.perform("Pièce \(room.name)") { try await hue.setRoom(room.id, LightPatch(on: on)) }
     }
 
-    /// Le toucher bascule la pièce et la désigne pour le curseur : on règle d'habitude ce qu'on vient d'allumer.
-    private func toggle(_ room: Room) {
+    #if DEBUG
+    /// `-TotemLightsMode 1` : lance le premier mode au démarrage, pour capturer un mode marqué.
+    private func debugLaunchMode() async {
+        let index = UserDefaults.standard.integer(forKey: "TotemLightsMode")
+        guard index > 0 else { return }
+        try? await Task.sleep(for: .seconds(1))
         let hue = services.hue
-        selectedRoomId = room.id
-        let patch = HueHomeRules.togglePatch(roomLights: hue.lights(in: room.id), chargerId: hue.chargerPlugId)
-        hue.perform("Pièce \(room.name)") { try await hue.setRoom(room.id, patch) }
+        let rooms = HueSelection.homeRooms(hue.rooms, chosen: services.settings.value.hue.homeRoomIds)
+        let modes = HomeModeRules.modes(scenes: hue.scenes, chosen: services.settings.value.hue.homeModeSceneIds,
+                                        homeRooms: rooms)
+        if modes.indices.contains(index - 1) { activate(modes[index - 1]) }
+    }
+    #endif
+}
+
+/// Une pièce : rond de la couleur réelle de ses lampes, nom et état, curseur de luminosité, interrupteur.
+/// La prise du chargeur ne compte ni dans l'état ni dans les commandes (décision 004).
+private struct RoomRow: View {
+    @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
+    @Environment(\.allowedTones) private var allowedTones
+    let room: Room
+    let nameWidth: CGFloat
+    @Binding var isDragging: Bool
+    let toggle: (Bool) -> Void
+
+    /// Largeur commune des noms, pour que les curseurs s'alignent : celle du plus long, 104 pt au plus (le curseur
+    /// garde au moins 100 pt dans l'emplacement large).
+    static func nameWidth(_ names: [String]) -> CGFloat {
+        let font = UIFont.systemFont(ofSize: 17, weight: .semibold)
+        let widest = names.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return min(104, max(64, widest.rounded(.up) + 2))
+    }
+
+    var body: some View {
+        let hue = services.hue
+        let lights = HueHomeRules.shownLights(hue.lights(in: room.id), chargerId: hue.chargerPlugId)
+        let state = hue.tileState(room.id)
+        let litHex = lights.first(where: { $0.isOn && $0.colorHex != nil })?.colorHex
+        let hex = litHex ?? LampTileState.warmWhiteHex
+        let tint = Color(hexString: hex) ?? .white
+        let brightness = HueSelection.roomBrightness(lights)
+        let isOn = state.isLit
+        let reachable = state != .unreachable
+        HStack(spacing: theme.space.grid) {
+            IconCircle(systemImage: symbol(state), fill: isOn ? tint : theme.materials.control,
+                       foreground: iconColor(state, hex: hex), diameter: 40, glows: isOn)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(room.name)
+                    .font(TotemFont.bodyStrong)
+                    .foregroundStyle(isOn ? theme.colors.text : theme.colors.textMuted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(status(state, brightness: brightness))
+                    .font(TotemFont.caption.monospacedDigit())
+                    .foregroundStyle(theme.colors.textTertiary)
+                    .lineLimit(1)
+            }
+            .frame(width: nameWidth, alignment: .leading)
+            .accessibilityHidden(true)
+            ThrottledSlider(value: isOn ? (brightness ?? 100) : 1, range: 1...100,
+                            accessibilityLabel: "Luminosité de \(room.name)", isDragging: $isDragging) { value in
+                let id = room.id
+                hue.perform("Luminosité de \(room.name)") {
+                    try await hue.setRoom(id, LightPatch(on: true, brightness: value))
+                }
+            }
+            .disabled(!reachable || !lights.contains(where: \.supportsDimming))
+            PowerSwitch(isOn: isOn, tintHex: hex, label: room.name, action: toggle)
+                .disabled(!reachable)
+        }
+        .frame(height: HomeLightsSection.rowHeight)
+    }
+
+    private func symbol(_ state: LampTileState) -> String {
+        switch state {
+        case .on, .partial: "lightbulb.fill"
+        case .off: "lightbulb"
+        case .unreachable: "lightbulb.slash"
+        }
+    }
+
+    private func iconColor(_ state: LampTileState, hex: String) -> Color {
+        switch state {
+        case .on, .partial: theme.ink(for: hex)
+        case .off: theme.colors.textTertiary
+        case .unreachable: theme.colors.color(.alert, allowed: allowedTones, neutral: theme.colors.textMuted)
+        }
+    }
+
+    private func status(_ state: LampTileState, brightness: Int?) -> String {
+        switch state {
+        case .on: brightness.map { "\($0)\u{202F}%" } ?? "Allumée"
+        case .partial(let lit, let total): "\(lit) sur \(total)"
+        case .off: "Éteinte"
+        case .unreachable: "Injoignable"
+        }
     }
 }
 
-/// Dernière tuile quand des pièces ne tiennent pas : leur nombre, et le plan où les retrouver.
-private struct MoreRoomsTile: View {
+/// Interrupteur marche et arrêt à la manière d'iOS : rail de 54 x 32, de la couleur de la pièce quand elle est
+/// allumée (la couleur vient des données, pas d'une couleur d'état), zone de toucher de 60 pt. La bascule suit
+/// l'état affiché, que la réponse optimiste du service change aussitôt.
+struct PowerSwitch: View {
     @Environment(\.theme) private var theme
-    let count: Int
+    @Environment(\.isEnabled) private var isEnabled
+    let isOn: Bool
+    /// Couleur de la pièce allumée ; nil : blanc.
+    var tintHex: String?
+    let label: String
+    let action: (Bool) -> Void
+
+    var body: some View {
+        let track = isOn ? (Color(hexString: tintHex) ?? theme.colors.primary) : theme.colors.track
+        Button { action(!isOn) } label: {
+            ZStack(alignment: isOn ? .trailing : .leading) {
+                Capsule().fill(track)
+                Circle()
+                    .fill(theme.colors.knob)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(isOn ? 0.12 : 0), lineWidth: 1))
+                    .frame(width: 28, height: 28)
+                    .shadow(color: theme.knobShadow.color, radius: theme.knobShadow.radius, y: theme.knobShadow.y)
+                    .padding(2)
+            }
+            .frame(width: 54, height: 32)
+            .animation(.easeOut(duration: 0.15), value: isOn)
+            .frame(width: 60, height: 60)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(isEnabled ? 1 : 0.4)
+        .accessibilityLabel(label)
+        .accessibilityValue(isOn ? "Allumée" : "Éteinte")
+        .accessibilityAddTraits(.isToggle)
+    }
+}
+
+/// Bouton de mode : aplat de contrôle, blanc plein quand le mode est en cours.
+private struct ModeButtonStyle: ButtonStyle {
+    @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
+    let isActive: Bool
+    let height: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let fill: Color = isActive ? PrimaryButtonStyle.fill(theme: theme, isPressed: pressed, isEnabled: isEnabled)
+            : (pressed ? theme.materials.controlPressed : theme.materials.control)
+        configuration.label
+            .font(TotemFont.bodyStrong)
+            .foregroundStyle(isActive ? theme.colors.primaryText : theme.colors.text)
+            .padding(.horizontal, theme.space.grid)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background(fill, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(isActive ? 0 : 0.10), lineWidth: 1))
+            .contentShape(Capsule())
+    }
+}
+
+/// Dernière ligne quand des pièces ne tiennent pas : le plan, où toutes les retrouver.
+private struct MoreRoomsRow: View {
+    @Environment(\.theme) private var theme
     let height: CGFloat
     let open: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: theme.shape.controlRadius, style: .continuous)
         Button(action: open) {
-            HStack(spacing: theme.space.iconGap) {
+            HStack(spacing: theme.space.grid) {
                 Image(systemName: "map.fill")
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(theme.colors.textMuted)
-                Text("+\(count)")
-                    .font(TotemFont.body.monospacedDigit())
+                    .frame(width: 40)
+                Text("Autres pièces")
+                    .font(TotemFont.bodyStrong)
                     .foregroundStyle(theme.colors.text)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(theme.colors.textTertiary)
             }
-            .frame(maxWidth: .infinity)
             .frame(height: height)
-            .background(Color.white.opacity(0.04), in: shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+            .contentShape(Rectangle())
         }
-        .buttonStyle(GlassPressStyle(shape: shape))
-        .accessibilityLabel(count == 1 ? "Une autre pièce" : "\(count) autres pièces")
+        .buttonStyle(.plain)
+        .accessibilityLabel("Autres pièces")
         .accessibilityHint("Ouvre le plan des lampes")
+    }
+}
+
+/// Lignes de pièces : toutes à la mesure (la carte prend sa hauteur), puis celles qui tiennent dans la hauteur
+/// donnée ; s'il en manque, la dernière vue (« Autres pièces ») prend la dernière place. Rien n'est rogné : ce qui
+/// ne tient pas est posé hors de la carte.
+private struct RoomRowsLayout: Layout {
+    var rowHeight: CGFloat
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let count = max(1, subviews.count - 1)
+        let height = HomeLightsFit.rowsHeight(count: count, height: proposal.height, rowHeight: rowHeight,
+                                              spacing: spacing)
+        return CGSize(width: proposal.width ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let more = subviews.last else { return }
+        let rows = subviews.dropLast()
+        let capacity = HomeLightsFit.rowCapacity(height: bounds.height, rowHeight: rowHeight, spacing: spacing)
+        let visible = HomeLightsFit.visibleRooms(count: rows.count, capacity: capacity)
+        let hidden = CGPoint(x: bounds.maxX + 10_000, y: bounds.minY)
+        let row = ProposedViewSize(width: bounds.width, height: rowHeight)
+        for (offset, view) in rows.enumerated() {
+            let y = bounds.minY + CGFloat(offset) * (rowHeight + spacing)
+            view.place(at: offset < visible.shown ? CGPoint(x: bounds.minX, y: y) : hidden, anchor: .topLeading,
+                       proposal: row)
+        }
+        let moreY = bounds.minY + CGFloat(visible.shown) * (rowHeight + spacing)
+        more.place(at: visible.more > 0 ? CGPoint(x: bounds.minX, y: moreY) : hidden, anchor: .topLeading,
+                   proposal: row)
     }
 }
 
@@ -221,81 +429,5 @@ struct HueNotPairedCard: View {
                     .accessibilityHint("Ouvre les Réglages, Lumières, Pont Hue")
             }
         }
-    }
-}
-
-/// Luminosité de la pièce choisie, nommée à gauche du curseur. Monter le curseur allume la pièce.
-private struct RoomBrightnessRow: View {
-    @Environment(AppServices.self) private var services
-    @Environment(\.theme) private var theme
-    let room: Room
-    var mode: ServiceMode = .live
-    @Binding var isDragging: Bool
-
-    var body: some View {
-        let hue = services.hue
-        let lights = HueHomeRules.shownLights(hue.lights(in: room.id), chargerId: hue.chargerPlugId)
-        let brightness = HueSelection.roomBrightness(lights)
-        let isOn = lights.contains(where: \.isOn)
-        HStack(spacing: theme.space.grid) {
-            // Largeur du nom seulement : le curseur prend le reste, même dans l'emplacement étroit.
-            Text(room.name)
-                .font(TotemFont.body)
-                .foregroundStyle(theme.colors.text)
-                .lineLimit(1)
-                .fixedSize()
-                .accessibilityHidden(true)
-            ThrottledSlider(value: isOn ? (brightness ?? 100) : 1, range: 1...100, accessibilityLabel: "Luminosité de \(room.name)",
-                            isDragging: $isDragging) { value in
-                let id = room.id
-                hue.perform("Luminosité de \(room.name)") { try await hue.setRoom(id, LightPatch(on: true, brightness: value)) }
-            }
-            .disabled(brightness == nil)
-            // Largeur de « 100 % » exactement : ni vide entre le curseur et la valeur, ni saut quand elle change.
-            Text("100\u{202F}%")
-                .hidden()
-                .overlay(alignment: .trailing) {
-                    Text(isOn ? "\(brightness ?? 100)\u{202F}%" : "--")
-                }
-                .font(TotemFont.body.monospacedDigit())
-                .foregroundStyle(theme.colors.textMuted)
-                .lineLimit(1)
-                .fixedSize()
-                .accessibilityHidden(true)
-            DemoBadgeIfNeeded(mode: mode)
-        }
-        .frame(height: 44)
-    }
-}
-
-/// Rangée de scènes : celles qui tiennent entières, dans l'ordre ; la dernière vue (« … ») n'apparaît que s'il
-/// en manque. Les scènes qui ne tiennent pas sont posées hors de la carte, jamais coupées.
-private struct SceneRowLayout: Layout {
-    var spacing: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
-        return CGSize(width: proposal.width ?? 0, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let more = subviews.last else { return }
-        let scenes = subviews.dropLast()
-        let widths = scenes.map { $0.sizeThatFits(.unspecified).width }
-        let moreWidth = more.sizeThatFits(.unspecified).width
-        let shown = HomeLightsFit.visibleScenes(widths: widths, available: bounds.width, spacing: spacing,
-                                                moreWidth: moreWidth)
-        var x = bounds.minX
-        let hidden = CGPoint(x: bounds.maxX + 10_000, y: bounds.minY)
-        for (offset, scene) in scenes.enumerated() {
-            if offset < shown {
-                scene.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading, proposal: .unspecified)
-                x += widths[offset] + spacing
-            } else {
-                scene.place(at: hidden, anchor: .topLeading, proposal: .unspecified)
-            }
-        }
-        more.place(at: shown < widths.count ? CGPoint(x: x, y: bounds.minY) : hidden, anchor: .topLeading,
-                   proposal: .unspecified)
     }
 }

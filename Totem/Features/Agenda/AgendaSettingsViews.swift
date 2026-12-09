@@ -31,6 +31,19 @@ struct CalendarSettingsView: View {
                 Text("Un accès refusé se rétablit dans les Réglages de l'iPad, Totem.")
             }
 
+            Section {
+                Picker("Agenda sur l'accueil", selection: homeFormat) {
+                    ForEach(HomeAgendaFormat.allCases) { format in
+                        Text(format.label).tag(format)
+                    }
+                }
+                .pickerStyle(.segmented)
+            } header: {
+                Text("Agenda sur l'accueil")
+            } footer: {
+                Text("Journée : les rendez-vous du jour dans une carte. Semaine : les sept prochains jours sur toute la largeur. Si la place manque, l'accueil repasse seul à la journée.")
+            }
+
             if calendar.authorization == .fullAccess {
                 Section {
                     ForEach(calendar.calendars) { info in
@@ -84,6 +97,11 @@ struct CalendarSettingsView: View {
                 Text("Droits RTT et CP, quotas JTT et Limoges, sites surveillés.")
             }
         }
+    }
+
+    private var homeFormat: Binding<HomeAgendaFormat> {
+        let settings = services.settings
+        return Binding { settings.value.calendar.homeFormat } set: { settings.value.calendar.homeFormat = $0 }
     }
 
     private func label(_ authorization: CalendarAuthorization) -> String {

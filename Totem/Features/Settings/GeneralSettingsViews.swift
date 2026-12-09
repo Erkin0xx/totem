@@ -104,7 +104,11 @@ struct LightsSettingsView: View {
     @Environment(AppServices.self) private var services
 
     var body: some View {
+        @Bindable var settings = services.settings
         let hue = services.hue
+        let rooms = HueSelection.homeRooms(hue.rooms, chosen: settings.value.hue.homeRoomIds)
+        let modes = HomeModeRules.modes(scenes: hue.scenes, chosen: settings.value.hue.homeModeSceneIds,
+                                        homeRooms: rooms)
         Form {
             Section {
                 SettingsLink(subpage: .hueBridge, value: bridgeText(hue))
@@ -112,10 +116,42 @@ struct LightsSettingsView: View {
                 SettingsLink(subpage: .ambiance)
             }
             Section {
+                ForEach(0..<HomeModeRules.modeCount, id: \.self) { place in
+                    Picker(place == 0 ? "Premier mode" : "Second mode", selection: modeBinding(place)) {
+                        Text(modes.indices.contains(place) ? "Automatique (\(modes[place].name))" : "Automatique")
+                            .tag(String?.none)
+                        ForEach(hue.scenes) { scene in
+                            Text(scene.roomName.map { "\(scene.name), \($0)" } ?? scene.name)
+                                .tag(String?.some(scene.id))
+                        }
+                    }
+                    .disabled(hue.scenes.isEmpty)
+                }
+            } header: {
+                Text("Modes de l'Accueil")
+            } footer: {
+                Text("Les deux boutons sous les pièces de la carte des lampes. Automatique : une scène nommée « Chaleureux », puis « Jour » ou « Lumineux », sinon les premières scènes. Les autres scènes restent à un appui long sur la carte.")
+            }
+            Section {
                 SettingsLink(subpage: .homeKit)
             } footer: {
                 Text("En lecture seule : Totem ne commande que les lampes Hue.")
             }
+        }
+    }
+
+    private func modeBinding(_ place: Int) -> Binding<String?> {
+        let settings = services.settings
+        return Binding {
+            let ids = settings.value.hue.homeModeSceneIds
+            return ids.indices.contains(place) ? ids[place] : nil
+        } set: { id in
+            var ids = settings.value.hue.homeModeSceneIds
+            while ids.count < HomeModeRules.modeCount { ids.append(nil) }
+            ids[place] = id
+            // La même scène ne peut pas tenir les deux boutons : l'autre place repasse en automatique.
+            if let id { for other in ids.indices where other != place && ids[other] == id { ids[other] = nil } }
+            settings.value.hue.homeModeSceneIds = ids
         }
     }
 

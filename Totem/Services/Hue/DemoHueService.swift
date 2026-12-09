@@ -1,7 +1,17 @@
 import Foundation
 
-/// Appartement factice : salon (données de la référence), chambre, cuisine, entrée, bureau, prise du chargeur.
-/// Les commandes passent par les mêmes règles que le pont réel (`HueMapping`), conversion de couleur comprise.
+/// Foyer de démonstration.
+enum DemoHousehold: String, Sendable {
+    /// Celui d'Erki : salon et chambre, scènes « Chaleureux » et « Jour », prise du chargeur au salon. C'est la démo
+    /// de l'app (décision 029).
+    case erki
+    /// Cinq pièces (salon, chambre, cuisine, entrée, bureau) : gardé pour les tests et pour éprouver la mise en page
+    /// (`-TotemDemoRooms 5`).
+    case large
+}
+
+/// Appartement factice, selon `DemoHousehold`. Les commandes passent par les mêmes règles que le pont réel
+/// (`HueMapping`), conversion de couleur comprise.
 @MainActor
 @Observable
 final class DemoHueService: HueService {
@@ -26,8 +36,17 @@ final class DemoHueService: HueService {
         settings?.value.hue.chargerPlugId ?? Self.defaultChargerPlugId
     }
 
-    init(settings: SettingsStore? = nil) {
+    init(settings: SettingsStore? = nil, household: DemoHousehold = .large) {
         self.settings = settings
+        if household == .erki {
+            let erki = Self.erkiHome()
+            rooms = erki.rooms
+            lights = erki.lights
+            scenes = erki.scenes
+            scenePresets = erki.presets
+            zones = []
+            return
+        }
         let rooms = [
             Room(id: "demo-salon", name: "Salon", groupedLightId: "demo-salon-groupe"),
             Room(id: "demo-chambre", name: "Chambre", groupedLightId: "demo-chambre-groupe"),
@@ -189,6 +208,60 @@ final class DemoHueService: HueService {
 
     func pair(host: String) async throws {}
     func unpair() {}
+
+    /// Le foyer d'Erki : deux pièces, deux modes. Le salon est allumé dans sa scène « Chaleureux ».
+    private static func erkiHome() -> (rooms: [Room], lights: [Light], scenes: [HueScene],
+                                       presets: [HueScene.ID: [Light.ID: LightPatch]]) {
+        let salon = Room(id: "demo-salon", name: "Salon", groupedLightId: "demo-salon-groupe")
+        let chambre = Room(id: "demo-chambre", name: "Chambre", groupedLightId: "demo-chambre-groupe")
+        func lamp(_ id: String, _ name: String, room: Room, on: Bool, _ brightness: Int, _ hex: String?,
+                  mirek: Int? = nil, color: Bool = true, dimming: Bool = true, effects: [LightEffect] = []) -> Light {
+            Light(id: id, name: name, roomId: room.id, roomName: room.name, isOn: on, brightness: brightness,
+                  colorHex: hex, mirek: mirek, supportsColor: color, supportsTemperature: color,
+                  supportsDimming: dimming, isReachable: true, effects: effects)
+        }
+        let lights = [
+            lamp("demo-lampadaire", "Lampadaire", room: salon, on: true, 60, "#FFB45C", effects: [.candle, .fire, .sparkle]),
+            lamp("demo-buffet", "Buffet", room: salon, on: true, 45, "#FF9A5C"),
+            lamp("demo-table", "Table", room: salon, on: true, 50, "#F6CE7E", mirek: 370),
+            lamp("demo-prise-chargeur", "Prise chargeur", room: salon, on: true, 100, nil, color: false, dimming: false),
+            lamp("demo-chevet", "Chevet", room: chambre, on: false, 35, "#FFB45C", effects: [.sunrise, .sunset]),
+            lamp("demo-plafonnier", "Plafonnier", room: chambre, on: false, 80, "#FFF1DE", mirek: 250),
+        ]
+        let scenes = [
+            HueScene(id: "demo-chaleureux", name: "Chaleureux", roomId: salon.id, roomName: salon.name),
+            HueScene(id: "demo-jour", name: "Jour", roomId: salon.id, roomName: salon.name),
+            HueScene(id: "demo-cinema", name: "Cinéma", roomId: salon.id, roomName: salon.name),
+            HueScene(id: "demo-chambre-chaleureux", name: "Chaleureux", roomId: chambre.id, roomName: chambre.name),
+            HueScene(id: "demo-nuit", name: "Nuit", roomId: chambre.id, roomName: chambre.name),
+        ]
+        let presets: [HueScene.ID: [Light.ID: LightPatch]] = [
+            "demo-chaleureux": [
+                "demo-lampadaire": LightPatch(on: true, brightness: 60, colorHex: "#FFB45C"),
+                "demo-buffet": LightPatch(on: true, brightness: 45, colorHex: "#FF9A5C"),
+                "demo-table": LightPatch(on: true, brightness: 50, colorHex: "#F6CE7E", mirek: 370),
+            ],
+            "demo-jour": [
+                "demo-lampadaire": LightPatch(on: true, brightness: 100, colorHex: "#FFF1DE", mirek: 250),
+                "demo-buffet": LightPatch(on: true, brightness: 90, colorHex: "#FFF1DE", mirek: 250),
+                "demo-table": LightPatch(on: true, brightness: 100, colorHex: "#FFF6EC", mirek: 220),
+            ],
+            "demo-cinema": [
+                "demo-lampadaire": LightPatch(on: true, brightness: 15, colorHex: "#FF8A3D"),
+                "demo-buffet": LightPatch(on: true, brightness: 10, colorHex: "#7A5CFF"),
+                "demo-table": LightPatch(on: false, brightness: 50, colorHex: "#F6CE7E", mirek: 370),
+            ],
+            "demo-chambre-chaleureux": [
+                "demo-chevet": LightPatch(on: true, brightness: 45, colorHex: "#FFB45C"),
+                "demo-plafonnier": LightPatch(on: true, brightness: 40, colorHex: "#FFC98A"),
+            ],
+            "demo-nuit": [
+                "demo-chevet": LightPatch(on: true, brightness: 10, colorHex: "#FF8A3D"),
+                "demo-plafonnier": LightPatch(on: false),
+            ],
+        ]
+        return ([salon, chambre], lights, scenes, presets)
+    }
 
     /// Positions des lampes factices sur le plan par défaut (12 x 8 m), pour que la page Plan soit parlante en démo.
     static let planPositions: [LampPosition] = [

@@ -65,11 +65,6 @@ enum HueSelection {
         return chosen.isEmpty ? rooms : chosen
     }
 
-    static func homeScenes(_ scenes: [HueScene], chosen ids: [HueScene.ID]) -> [HueScene] {
-        let chosen = ids.compactMap { id in scenes.first { $0.id == id } }
-        return chosen.isEmpty ? scenes : chosen
-    }
-
     /// Luminosité affichée pour une pièce : moyenne des lampes allumées qui varient, sinon des lampes qui varient.
     static func roomBrightness(_ lights: [Light]) -> Int? {
         let dimmable = lights.filter(\.supportsDimming)

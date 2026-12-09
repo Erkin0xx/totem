@@ -118,7 +118,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable, Hashable, Sendable {
     var title: String {
         switch self {
         case .hueBridge: "Pont Hue"
-        case .roomsScenes: "Pièces et scènes"
+        case .roomsScenes: "Pièces et plan"
         case .ambiance: "Ambiances"
         case .homeKit: "Accessoires de l'app Maison"
         case .presence: "Présence"

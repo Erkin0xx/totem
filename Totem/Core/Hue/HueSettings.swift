@@ -9,8 +9,9 @@ struct HueSettings: Codable, Equatable, Sendable {
     var chargerPlugId: String?
     /// Pièces affichées sur l'accueil, dans l'ordre. Vide : toutes.
     var homeRoomIds: [String] = []
-    /// Scènes mises en avant sur l'accueil.
-    var homeSceneIds: [String] = []
+    /// Les deux modes de l'accueil (décision 029), dans l'ordre des boutons ; nil : choix automatique
+    /// (`HomeModeRules.modes`).
+    var homeModeSceneIds: [String?] = [nil, nil]
     /// Dimensions du rectangle de l'appartement sur la page Plan, en mètres.
     var planWidth: Double = HueSettings.defaultPlanWidth
     var planDepth: Double = HueSettings.defaultPlanDepth
@@ -28,7 +29,7 @@ struct HueSettings: Codable, Equatable, Sendable {
         kitchenLightId = c.value(.kitchenLightId, default: nil)
         chargerPlugId = c.value(.chargerPlugId, default: nil)
         homeRoomIds = c.value(.homeRoomIds, default: [])
-        homeSceneIds = c.value(.homeSceneIds, default: [])
+        homeModeSceneIds = c.value(.homeModeSceneIds, default: [nil, nil])
         planWidth = c.value(.planWidth, default: Self.defaultPlanWidth)
         planDepth = c.value(.planDepth, default: Self.defaultPlanDepth)
     }

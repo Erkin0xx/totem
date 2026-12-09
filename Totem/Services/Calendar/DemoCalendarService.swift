@@ -77,6 +77,8 @@ final class DemoCalendarService: LiveCalendarService {
             timed("demo-3", "Déjeuner en ville", at(2, 12, 30), minutes: 90, location: "Centre-ville"),
             allDay("demo-4", "Collecte des encombrants", 3),
             timed("demo-5", "Séance de sport", at(4, 18, 30), minutes: 60, location: "Salle de sport"),
+            allDay("demo-jtt", DayStatusKind.jtt.title, 2, calendar: calendars[2]),
+            timed("demo-10", "Kiné", at(3, 18, 0), minutes: 45, calendar: partner),
             allDay("demo-rtt", DayStatusKind.rtt.title, 5, calendar: calendars[2]),
             allDay("demo-limoges", DayStatusKind.limoges.title, 11, calendar: calendars[2]),
         ]

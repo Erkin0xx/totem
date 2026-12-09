@@ -100,19 +100,22 @@ struct HomeLayoutRulesTests {
         HomeLayoutRules.plan(for: HomeMoment(period: period, day: day ?? (off ? .rest : .office), isAbsent: absent))
     }
 
-    @Test func adaptationOffIsExactlyTheFirstVersion() {
+    @Test func adaptationOffIsTheFirstVersionWithoutTheCardsThatLeftHome() {
         let fixed = HomeLayoutRules.plan(for: nil as HomeMoment?)
         #expect(fixed.main == [.messages, .lights, .agenda])
-        #expect(fixed.side == [.music, .bins, .birthdays, .energy, .waze])
+        #expect(fixed.side == [.music, .birthdays, .energy, .waze])
     }
 
-    @Test func daytimeKeepsTheFirstVersionOrderWithTheSkyLast() {
-        let day = plan(.day)
-        #expect(day.main == [.messages, .lights, .agenda])
-        #expect(day.side == [.music, .bins, .sport, .birthdays, .importantDates, .outings, .energy, .waze, .trips, .sunsetSky])
-        #expect(!plan(.day, off: true).side.contains(.trips))
-        #expect(!plan(.evening).side.contains(.trips))
-        #expect(plan(.day, off: true).side.last == .sunsetSky)
+    @Test func homeKeepsOnlyTheAgreedCards() {
+        // Accueil v3 : trajets, poubelles, sport, santé, sorties et coucher du soleil restent sur leurs pages.
+        #expect(Set(HomeCardSlot.allCases) == [.messages, .lights, .agenda, .today, .music, .birthdays, .energy,
+                                               .waze, .importantDates])
+    }
+
+    @Test func daytimeOrder() {
+        #expect(plan(.day).main == [.messages, .lights, .agenda])
+        #expect(plan(.day).side == [.music, .birthdays, .importantDates, .energy, .waze])
+        #expect(plan(.day, off: true).side == [.music, .birthdays, .importantDates, .energy, .waze])
     }
 
     @Test func wazeStaysOnTheMorningOfADayAwayButNotWhenWorkingFromHome() {
@@ -121,28 +124,25 @@ struct HomeLayoutRulesTests {
         #expect(plan(.morning, day: .remote).main == plan(.morning).main)
     }
 
-    @Test func morningPutsWeatherAgendaAndDepartureFirst() {
+    @Test func morningPutsTheAgendaAndTheDepartureFirst() {
         let office = plan(.morning)
         #expect(office.main == [.messages, .agenda, .lights])
-        #expect(Array(office.side.prefix(3)) == [.waze, .today, .trips])
+        #expect(office.side == [.waze, .today, .music, .birthdays, .importantDates, .energy])
         let dayOff = plan(.morning, off: true)
         #expect(dayOff.main == [.messages, .lights, .agenda])
-        #expect(dayOff.side.first == .today)
-        #expect(!dayOff.side.contains(.waze))
+        #expect(dayOff.side == [.today, .music, .birthdays, .importantDates, .energy])
     }
 
-    @Test func eveningShowsLightsMusicAndTheSky() {
+    @Test func eveningShowsLightsAndMusic() {
         let evening = plan(.evening)
         #expect(evening.main == [.messages, .lights, .agenda])
-        #expect(Array(evening.side.prefix(2)) == [.music, .sunsetSky])
-        #expect(!evening.side.contains(.waze))
-        #expect(!evening.side.contains(.today))
+        #expect(evening.side == [.music, .birthdays, .importantDates, .energy])
     }
 
     @Test func nightIsBare() {
         let night = plan(.night)
         #expect(night.main == [.messages, .lights, .agenda])
-        #expect(night.side == [.bins])
+        #expect(night.side.isEmpty)
     }
 
     @Test func absenceKeepsMessagesLightsAndEnergy() {
@@ -151,20 +151,6 @@ struct HomeLayoutRulesTests {
             #expect(absent.main == [.messages, .lights])
             #expect(absent.side == [.energy])
         }
-    }
-
-    @Test func weekendOutingsShowDuringTheDayAndTheEveningOnly() {
-        #expect(HomeCardSlot.outings.column == .side)
-        #expect(plan(.day).side.contains(.outings))
-        #expect(plan(.day, off: true).side.contains(.outings))
-        #expect(plan(.evening).side.contains(.outings))
-        #expect(!plan(.morning).side.contains(.outings))
-        #expect(!plan(.morning, off: true).side.contains(.outings))
-        #expect(!plan(.night).side.contains(.outings))
-        for period in DayPeriod.allCases {
-            #expect(!plan(period, absent: true).side.contains(.outings))
-        }
-        #expect(!HomeLayoutPlan.firstVersion.side.contains(.outings))
     }
 
     @Test func everySlotStaysInItsColumn() {
@@ -283,37 +269,6 @@ struct HomeGridFitTests {
         #expect(HomeGridFit.widths(total: 968, fractions: [1, 1, 1], used: [false, false, false], spacing: 16) == [0, 0, 0])
     }
 
-    @Test func bothRowsUsedKeepTheSameHeight() {
-        // Toute la largeur, le dock par-dessus : 984 x 728, en-tête de 96, rangées de 300.
-        let rows = HomeGridFit.rows(rowHeight: 300, spacing: 16, firstRowUsed: true, secondRowUsed: true)
-        #expect(rows == HomeGridFit.Rows(firstRowHeight: 300, secondRowOffset: 316, mainHeight: 300,
-                                         flowHeights: [300, 300, 300]))
-    }
-
-    @Test func theFullWidthContentKeepsRowsOf300AndWidensTheColumns() {
-        // Sans barre verticale, l'accueil prend 984 pt sur 1024 : rangées inchangées, colonnes plus larges.
-        let size = HomeGridFit.referenceSize
-        #expect(HomeGridFit.rowHeight(height: size.height, headerHeight: 96, spacing: 16) == 300)
-        #expect(HomeGridFit.rowHeight(height: 100, headerHeight: 96, spacing: 16) == 0)
-        let first = HomeGridFit.widths(total: size.width, fractions: [1.35, 1], used: [true, true], spacing: 16)
-        let rounded: [CGFloat] = first.map { ($0 * 10).rounded() / 10 }
-        #expect(rounded == [556.1, 411.9])
-        let second = HomeGridFit.widths(total: size.width, fractions: [1, 1, 1], used: [true, true, true], spacing: 16)
-        #expect(second.allSatisfy { abs($0 - 317.3) < 0.1 })
-        // Trois tuiles de lampe d'au moins 140 pt dans l'emplacement large, remplissage de 20 compris.
-        #expect((first[0] - 40 - 2 * 12) / 3 >= 140)
-    }
-
-    @Test func anEmptyRowGivesItsHeightToTheOther() {
-        let firstOnly = HomeGridFit.rows(rowHeight: 300, spacing: 16, firstRowUsed: true, secondRowUsed: false)
-        #expect(firstOnly.firstRowHeight == 616)
-        #expect(firstOnly.flowHeights == [616, 0, 0])
-        let secondOnly = HomeGridFit.rows(rowHeight: 300, spacing: 16, firstRowUsed: false, secondRowUsed: true)
-        #expect(secondOnly.secondRowOffset == 0)
-        #expect(secondOnly.mainHeight == 616)
-        #expect(secondOnly.flowHeights == [0, 616, 616])
-    }
-
     @Test func cardsAreRemeasuredAtTheWidthTheyAreActuallyGiven() {
         // La nuit : seule la colonne principale de la rangée 2 est occupée et prend toute la largeur. Mesurées à
         // 284, les cartes y étaient posées à 884 : la seconde mesure se fait à 884 (géométrie de la barre verticale,
@@ -332,80 +287,156 @@ struct HomeGridFitTests {
         #expect(!HomeGridFit.isMeasuredAtActualWidths(measured: [368, 284, 284, 284], actual: [368, 434, 434, 0]))
     }
 
-    private func placement(hasWide: Bool, measure: ([CGFloat]) -> HomeGridFit.Ideals) -> HomeGridFit.Placement {
-        HomeGridFit.placement(total: HomeGridFit.referenceSize.width, rowHeight: 300, spacing: 16, firstRow: [1.35, 1], secondRow: [1, 1, 1],
-                              hasWide: hasWide, flowPriority: [], measure: measure)
+    // MARK: Gabarit complet
+
+    typealias Item = HomeGridFit.Item
+    static let size = HomeGridFit.referenceSize
+    /// Zone des rangées sous l'en-tête de 128 : 728 - 128 - 16.
+    static let rows: CGFloat = 584
+
+    private func layout(_ items: [Item], preferred: HomeAgendaFormat = .week,
+                        ideal: (Int, CGFloat) -> CGFloat?) -> HomeGridFit.Layout {
+        HomeGridFit.layout(items: items, width: Self.size.width, height: Self.rows, spacing: 16, preferred: preferred,
+                           ideal: ideal)
+    }
+
+    /// Soirée d'Erki : lampes (2 pièces), messages, agenda du jour, bande de la semaine, musique, anniversaires.
+    private let evening: [Item] = [
+        Item(role: .wide), Item(role: .main), Item(role: .week), Item(role: .main, isFlexible: true),
+        Item(role: .flow), Item(role: .flow),
+    ]
+
+    private func eveningIdeal(_ item: Int, _ width: CGFloat) -> CGFloat? {
+        switch item {
+        case 0: 232
+        case 1: 91
+        case 2: 300
+        case 3: nil
+        case 4: 150
+        case 5: 110
+        default: 0
+        }
+    }
+
+    @Test func theFirstRowTakesTheHeightOfItsContentAndTheWeekGetsTheRest() {
+        let result = layout(evening, ideal: eveningIdeal)
+        #expect(result.format == .week)
+        // Rangée 1 : lampes à 232 ; messages puis musique dans la première colonne (91 + 16 + 150 = 257).
+        #expect(result.firstRowHeight == 257)
+        #expect(result.secondRowHeight == Self.rows - 257 - 16)
+        #expect(result.frames[2] == CGRect(x: 0, y: 273, width: Self.size.width, height: Self.rows - 273))
+        #expect(result.frames[0]?.height == 257)
+        #expect(result.unused == [3])
+        #expect(result.frames[3] == nil)
+        // Les messages passent avant les autres cartes, dans la rangée 1 ; les anniversaires, seuls dans la
+        // dernière colonne, ne sont pas repliés.
+        #expect(result.frames[1]?.minY == 0)
+        #expect(result.frames[5]?.height == 257)
+        #expect(result.folded.isEmpty)
+    }
+
+    @Test func theDayFormatKeepsTheMainColumnAndHidesTheWeek() {
+        let result = layout(evening, preferred: .day, ideal: eveningIdeal)
+        #expect(result.format == .day)
+        #expect(result.unused == [2])
+        // Rangée 1 : lampes (232) à côté de la musique et des anniversaires empilés (150 + 16 + 110) ; messages et
+        // agenda dans la rangée 2, qui prend toute la largeur.
+        #expect(result.firstRowHeight == 276)
+        #expect(result.frames[1] == CGRect(x: 0, y: 292, width: Self.size.width, height: 91))
+        #expect(result.frames[3]?.height == Self.rows - 292 - 91 - 16)
+        #expect(result.folded.isEmpty)
+    }
+
+    @Test func theWeekFallsBackToTheDayWhenItWouldBeTooShort() {
+        // Écran plus bas (500 pt de rangées) : la bande n'aurait plus deux rendez-vous par jour, format Journée.
+        let result = HomeGridFit.layout(items: evening, width: Self.size.width, height: 500, spacing: 16,
+                                        preferred: .week, ideal: eveningIdeal)
+        #expect(result.format == .day)
+        #expect(result.unused == [2])
+        #expect(result.frames[2] == nil)
+    }
+
+    @Test func theWeekFallsBackWhenItWouldFoldACardDatedToday() {
+        // Deux cartes datées du jour trop hautes pour la rangée 1 aux côtés des messages : en Journée, elles
+        // trouvent place dans la rangée 2.
+        var items = evening
+        items[4].isPriority = true
+        items[5].isPriority = true
+        let result = layout(items) { item, width in
+            switch item {
+            case 4, 5: 200
+            default: eveningIdeal(item, width)
+            }
+        }
+        #expect(result.format == .day)
+        #expect(!result.folded.contains(4) && !result.folded.contains(5))
+    }
+
+    @Test func theFirstRowGivesTheLightsTheWidestColumn() {
+        let first = HomeGridFit.widths(total: Self.size.width, fractions: HomeGridFit.firstRowFractions,
+                                       used: [true, true, true], spacing: 16)
+        #expect(first[0] > first[1] && first[1] == first[2])
+        // Une ligne de pièce tient : picto, nom (104 au plus), curseur d'au moins 100 pt, interrupteur.
+        #expect(first[0] - 32 - 40 - 104 - 60 - 3 * 12 >= 100)
+    }
+
+    @Test func keepsWeekRule() {
+        #expect(HomeGridFit.keepsWeek(weekHeight: 300, foldsPriorityCard: false))
+        #expect(!HomeGridFit.keepsWeek(weekHeight: HomeGridFit.weekMinimumHeight - 1, foldsPriorityCard: false))
+        #expect(!HomeGridFit.keepsWeek(weekHeight: 400, foldsPriorityCard: true))
     }
 
     @Test func atNightTheMessageIsMeasuredAtTheFullWidthItIsGiven() {
-        // Lampes en rangée 1, rien qui coule ; colonne principale : message (deux lignes à 317 pt, une seule
-        // au-delà de 400) puis agenda souple. La colonne principale prend les 984 pt : le message doit y être
-        // mesuré, sinon il garde la hauteur de deux lignes et laisse un vide au-dessus de l'agenda.
-        var calls: [[CGFloat]] = []
-        let result = placement(hasWide: true) { widths in
-            calls.append(widths)
-            return HomeGridFit.Ideals(flow: [], main: [[widths[1] < 400 ? 110 : 70], [nil]])
+        // Format Journée, lampes en rangée 1, rien qui coule : messages et agenda prennent toute la rangée 2. Le
+        // message (deux lignes sous 400 pt, une seule au-delà) doit être mesuré à 984 pt.
+        var calls: [CGFloat] = []
+        let items = [Item(role: .wide), Item(role: .main), Item(role: .main, isFlexible: true)]
+        let result = layout(items, preferred: .day) { item, width in
+            switch item {
+            case 0:
+                return 232
+            case 1:
+                calls.append(width)
+                return width < 400 ? 110 : 70
+            default:
+                return nil
+            }
         }
-        #expect(calls.count == 2)
-        #expect(result.second == [984, 0, 0])
-        #expect(result.measured[1] == 984)
-        #expect(result.main.columns[0].first == HomeGridFit.Slot(item: 0, y: 0, height: 70))
-        #expect(result.main.columns[0].last == HomeGridFit.Slot(item: 1, y: 86, height: 214))
-    }
-
-    @Test func aFirstMeasureAtTheRightWidthsIsKept() {
-        // Toutes les colonnes occupées : une seule mesure.
-        var calls = 0
-        let result = placement(hasWide: true) { _ in
-            calls += 1
-            return HomeGridFit.Ideals(flow: [[200, 200, 200], [300, 300, 300], [300, 300, 300]], main: [[200]])
-        }
-        #expect(calls == 1)
-        #expect(result.measured == [result.first[1]] + result.second)
-        #expect(result.flow.columns.map(\.count) == [1, 1, 1])
-    }
-
-    @Test func aRemeasureThatChangesTheColumnsIsDropped() {
-        // Sans lampes : la carte qui coule tient dans la colonne étroite, qui prend alors toute la rangée 1.
-        // Mesurée à 984 pt, elle ne tiendrait plus que dans la colonne 2 de la rangée 2 : les largeurs changent
-        // encore, la seconde mesure ne vaut pas. On garde la première, plus étroite.
-        let result = placement(hasWide: false) { widths in
-            HomeGridFit.Ideals(flow: [[widths[0] > 800 ? 400 : 200, 400, 400]], main: [[100]])
-        }
-        #expect(result.measured[0] < 500)
-        let column: CGFloat = 952 / 3
-        #expect(Array(result.measured.dropFirst()) == [column, column, column])
-        #expect(result.flow.columns[0].map(\.item) == [0])
-        #expect(result.first == [0, 984])
+        #expect(calls.contains(984))
+        #expect(result.frames[1]?.width == 984)
+        #expect(result.frames[1]?.height == 70)
+        #expect(result.frames[2]?.minY == CGFloat(248 + 70 + 16))
     }
 
     @Test func noMoreThanSevenCardsEvenWhenAnEighthWouldFit() {
-        // Matin ou soir : lampes, message, agenda et cinq demi-cartes qui coulent ; six places, sept cartes au plus.
-        let half: [CGFloat?] = [130, 130, 130]
-        let result = placement(hasWide: true) { _ in
-            HomeGridFit.Ideals(flow: Array(repeating: half, count: 5), main: [[70], [nil]])
+        // Lampes, message, agenda et six demi-cartes qui coulent (format Journée) : sept cartes au plus.
+        let items = [Item(role: .wide), Item(role: .main), Item(role: .main, isFlexible: true)]
+            + Array(repeating: Item(role: .flow), count: 6)
+        let result = layout(items, preferred: .day) { item, _ in
+            switch item {
+            case 0: 260
+            case 1: 70
+            case 2: nil
+            default: 120
+            }
         }
-        let placed = 1 + result.main.columns.joined().count + result.flow.columns.joined().count
-        #expect(placed == HomeGridFit.maxCards)
-        #expect(result.flow.folded == [4])
-        // Sans lampes, une carte de plus pourrait couler, mais elle resterait seule dans sa colonne : repliée.
-        let withoutLights = placement(hasWide: false) { _ in
-            HomeGridFit.Ideals(flow: Array(repeating: half, count: 6), main: [[70], [nil]])
-        }
-        #expect(withoutLights.flow.columns.joined().count == 4)
-        #expect(withoutLights.flow.folded == [4, 5])
+        #expect(result.frames.count == HomeGridFit.maxCards)
+        #expect(!result.folded.isEmpty)
     }
 
-    @Test func aHalfCardLeftAloneInItsColumnIsFoldedAndTheColumnGivesItsWidth() {
-        // Matin : deux demi-cartes dans la colonne étroite, le Soleil (130) seul dans la colonne 2 de la rangée 2.
-        // Étiré à 300, il serait vide aux trois cinquièmes : il est replié, la colonne principale prend la rangée.
-        let result = placement(hasWide: true) { _ in
-            HomeGridFit.Ideals(flow: [[140, 140, 140], [140, 140, 140], [130, 130, 130]], main: [[70], [nil]])
+    @Test func withoutLightsTheSecondRowTakesEverything() {
+        let items = [Item(role: .wide), Item(role: .main), Item(role: .main, isFlexible: true)]
+        let result = layout(items, preferred: .day) { item, _ in
+            switch item {
+            case 0: 0
+            case 1: 70
+            default: nil
+            }
         }
-        #expect(result.flow.folded == [2])
-        #expect(result.flow.columns[0].map(\.item) == [0, 1])
-        #expect(result.second == [984, 0, 0])
-        #expect(result.measured[1] == 984)
+        #expect(result.firstRowHeight == 0)
+        #expect(result.secondRowHeight == Self.rows)
+        #expect(result.frames[1]?.minY == 0)
+        #expect(result.frames[0] == nil)
     }
 
     @Test func aLoneCardDatedTodayIsKeptAndAFullCardIsNotFolded() {

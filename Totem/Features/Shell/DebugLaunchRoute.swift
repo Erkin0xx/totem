@@ -7,6 +7,8 @@ extension View {
     /// `-TotemSettingsSection display` (entrée ou sous-page des Réglages), `-TotemPlanPlacing YES`. Sans effet en Release.
     /// Voir aussi `DebugLaunch`.
     /// L'heure murale se change avec `-TotemTimeZone` (voir `ServiceEnvironment.live()`).
+    /// Accueil : `-TotemAgendaFormat day` ou `week` (format de l'agenda), `-TotemDemoRooms 5` (démo à cinq pièces,
+    /// voir `ServiceEnvironment.live()`), `-TotemLightsMode 1` (premier mode lancé, voir `HomeLightsSection`).
     func debugLaunchRoute() -> some View {
         #if DEBUG
         modifier(DebugLaunchRoute())
@@ -151,6 +153,9 @@ private struct DebugLaunchRoute: ViewModifier {
             if let ssid = defaults.string(forKey: "TotemGuestWifiSSID"), !ssid.isEmpty,
                services.settings.value.screens.guestWifiSSID.isEmpty {
                 services.settings.value.screens.guestWifiSSID = ssid
+            }
+            if let format = defaults.string(forKey: "TotemAgendaFormat").flatMap(HomeAgendaFormat.init(rawValue:)) {
+                services.settings.value.calendar.homeFormat = format
             }
             if let page = defaults.string(forKey: "TotemPage").flatMap(Page.init(rawValue:)) {
                 services.router.page = page
