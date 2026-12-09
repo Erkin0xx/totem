@@ -225,7 +225,7 @@ private struct PlanRoomCard: View {
                              tintHex: snapshot.tintHex, roomName: room.name) { level in
             let hue = services.hue
             hue.perform("Luminosité de \(room.name)") {
-                try await hue.setRoom(room.id, PlanRules.roomPatch(level: level))
+                try await hue.setRoom(room.id, hue.roomBrightnessPatch(room.id, level: level))
             }
         }
         .disabled(snapshot.state == .unreachable || !snapshot.lamps.contains(where: \.supportsDimming))

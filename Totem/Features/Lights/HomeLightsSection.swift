@@ -241,7 +241,7 @@ private struct RoomRow: View {
                             accessibilityLabel: "Luminosité de \(room.name)", isDragging: $isDragging) { value in
                 let id = room.id
                 hue.perform("Luminosité de \(room.name)") {
-                    try await hue.setRoom(id, LightPatch(on: true, brightness: value))
+                    try await hue.setRoom(id, hue.roomBrightnessPatch(id, level: value))
                 }
             }
             .disabled(!reachable || !lights.contains(where: \.supportsDimming))

@@ -414,7 +414,10 @@ struct LiveHueServiceTests {
         #expect(service.lastError == nil)
     }
 
-    @Test func aSceneRequestedWhileAllOnWaitsWins() async throws {
+    /// « Soirée » ne règle que le Bureau, ici la prise du chargeur : l'allumage du Lampadaire qui attend son tour
+    /// n'est pas retiré (révision « Finitions Hue »), et la scène, qui allumerait la prise éteinte, part lampe par
+    /// lampe sans elle : il ne reste rien à envoyer.
+    @Test func aSceneRequestedWhileAllOnWaitsKeepsWhatItDoesNotCover() async throws {
         settings.value.hue.chargerPlugId = F.whiteLightId
         let service = try await startConnected()
         defer { service.stop() }
@@ -425,12 +428,11 @@ struct LiveHueServiceTests {
         let scene = Task { try await service.activateScene(F.sceneId) }
         await advance(1.2)
         try await allOn.value
-        _ = try await scene.value
-        #expect(!transport.puts.contains { $0.path == "/clip/v2/resource/light/\(F.colorLightId)" })
-        // La scène allume la prise du chargeur, éteinte : elle est rétablie juste après.
-        let plugPath = "/clip/v2/resource/light/\(F.whiteLightId)"
-        #expect(transport.puts.last { $0.path != plugPath }?.path == "/clip/v2/resource/scene/\(F.sceneId)")
-        #expect(service.light(F.colorLightId)?.isOn == false)
+        #expect(try await scene.value)
+        let lampadaire = "/clip/v2/resource/light/\(F.colorLightId)"
+        #expect(transport.puts.contains { $0.path == lampadaire && $0.body == ["on": ["on": true]] })
+        #expect(!transport.puts.contains { $0.path.contains("/scene/") || $0.path == "/clip/v2/resource/light/\(F.whiteLightId)" })
+        #expect(service.light(F.colorLightId)?.isOn == true)
         #expect(service.light(F.whiteLightId)?.isOn == false)
     }
 
@@ -453,8 +455,9 @@ struct LiveHueServiceTests {
 
     // MARK: Le dernier geste sur une pièce gagne
 
-    /// Salon allumé, éteint 0,2 s après (l'extinction attend sa seconde), puis scène « Soirée » : la scène remplace
-    /// l'extinction en attente et part la dernière.
+    /// Salon allumé, éteint 0,2 s après (l'extinction attend sa seconde), puis scène « Soirée », qui ne règle que le
+    /// Bureau : l'extinction n'est pas retirée (révision « Finitions Hue »), la scène part la dernière. Le
+    /// Lampadaire finit éteint, son dernier geste ; le Bureau dans la scène.
     @Test func aSceneAfterAPendingRoomCommandWins() async throws {
         let service = try await startConnected()
         defer { service.stop() }
@@ -463,13 +466,13 @@ struct LiveHueServiceTests {
         let off = Task { try await service.setRoom(F.roomId, LightPatch(on: false)) }
         await advance(0.2)
         let scene = Task { try await service.activateScene(F.sceneId) }
-        await advance(1.2)
+        await advance(2.5)
         try await off.value
-        _ = try await scene.value
+        #expect(try await scene.value)
         let group = "/clip/v2/resource/grouped_light/\(F.roomGroupId)"
-        #expect(transport.puts.map(\.path) == [group, "/clip/v2/resource/scene/\(F.sceneId)"])
+        #expect(transport.puts.map(\.path) == [group, group, "/clip/v2/resource/scene/\(F.sceneId)"])
         #expect(service.light(F.whiteLightId)?.isOn == true)
-        #expect(service.light(F.colorLightId)?.isOn == true)
+        #expect(service.light(F.colorLightId)?.isOn == false)
         #expect(service.lastError == nil)
     }
 
@@ -528,7 +531,7 @@ struct LiveHueServiceTests {
         let scene = Task { try await service.activateScene(F.sceneId) }
         await advance(1.5)
         try await plugOn.value
-        _ = try await scene.value
+        #expect(try await scene.value)
         #expect(transport.puts.contains { $0.path == plugPath && $0.body == ["on": ["on": true]] })
         #expect(service.light(F.whiteLightId)?.isOn == true)
 
@@ -544,8 +547,8 @@ struct LiveHueServiceTests {
         #expect(service.lastError == nil)
     }
 
-    /// Une scène qui bascule la prise du chargeur la laisse dans l'état voulu par la règle de charge : la prise
-    /// reçoit cet état juste après la scène.
+    /// Une scène qui basculerait la prise du chargeur n'est pas rappelée : elle part lampe par lampe sans la prise
+    /// (révision « Finitions Hue »). « Soirée » ne règle que la prise : rien ne part, la prise reste éteinte.
     @Test func aSceneLeavesTheChargerPlugAsTheChargeRuleWants() async throws {
         settings.value.hue.chargerPlugId = F.whiteLightId
         let service = try await startConnected()
@@ -553,10 +556,8 @@ struct LiveHueServiceTests {
         #expect(service.light(F.whiteLightId)?.isOn == false)
         let scene = Task { try await service.activateScene(F.sceneId) }
         await advance(0.5)
-        _ = try await scene.value
-        let plugPath = "/clip/v2/resource/light/\(F.whiteLightId)"
-        #expect(transport.puts.map(\.path) == ["/clip/v2/resource/scene/\(F.sceneId)", plugPath])
-        #expect(transport.puts.last?.body == ["on": ["on": false]])
+        #expect(try await scene.value)
+        #expect(transport.puts.isEmpty)
         #expect(service.light(F.whiteLightId)?.isOn == false)
         #expect(service.lastError == nil)
     }
@@ -572,7 +573,7 @@ struct LiveHueServiceTests {
         await advance(0.3)
         let dim = Task { try await service.setRoom(F.roomId, LightPatch(brightness: 40)) }
         await advance(2.5)
-        _ = try await again.value
+        #expect(try await again.value)
         try await dim.value
         let scene = "/clip/v2/resource/scene/\(F.sceneId)"
         #expect(transport.puts.map(\.path) == [scene, scene, "/clip/v2/resource/grouped_light/\(F.roomGroupId)"])
@@ -593,7 +594,7 @@ struct LiveHueServiceTests {
         await advance(0.3)
         let allOn = Task { try await service.allOn() }
         await advance(2.5)
-        _ = try await again.value
+        #expect(try await again.value)
         try await allOn.value
         let scene = "/clip/v2/resource/scene/\(F.sceneId)"
         let paths = transport.puts.map(\.path)

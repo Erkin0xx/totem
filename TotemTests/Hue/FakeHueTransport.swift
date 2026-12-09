@@ -17,6 +17,7 @@ final class FakeHueTransport: HueTransport, @unchecked Sendable {
     private var _offline = false
     private var _certificateRejected = false
     private var _failingPuts = false
+    private var _failingPaths: Set<String> = []
     private var _pairing: [String] = []
     private var _streams: [AsyncThrowingStream<Data, any Error>.Continuation] = []
     private var _activeStreams = 0
@@ -41,6 +42,10 @@ final class FakeHueTransport: HueTransport, @unchecked Sendable {
     func setOffline(_ value: Bool) { lock.withLock { _offline = value } }
     func setCertificateRejected(_ value: Bool) { lock.withLock { _certificateRejected = value } }
     func setFailingPuts(_ value: Bool) { lock.withLock { _failingPuts = value } }
+    /// Fait échouer les PUT de ce chemin seulement, les autres réussissent.
+    func setFailingPath(_ path: String, _ value: Bool = true) {
+        lock.withLock { if value { _failingPaths.insert(path) } else { _failingPaths.remove(path) } }
+    }
     func setResponse(_ path: String, status: Int, body: String) { lock.withLock { _responses[path] = (status, body) } }
     func queuePairing(_ bodies: [String]) { lock.withLock { _pairing += bodies } }
     /// Texte poussé dans chaque flux dès son ouverture, avant toute lecture.
@@ -77,7 +82,8 @@ final class FakeHueTransport: HueTransport, @unchecked Sendable {
             if _certificateRejected { return .failure(HueError.certificateMismatch) }
             if _offline { return .failure(HTTPError.offline) }
             if method == "PUT" {
-                return .success(_failingPuts ? (503, #"{"errors":[{"description":"bridge busy"}],"data":[]}"#) : (200, #"{"errors":[],"data":[]}"#))
+                let failing = _failingPuts || _failingPaths.contains(path)
+                return .success(failing ? (503, #"{"errors":[{"description":"bridge busy"}],"data":[]}"#) : (200, #"{"errors":[],"data":[]}"#))
             }
             return .success(_responses[path] ?? (404, #"{"errors":[{"description":"not found"}],"data":[]}"#))
         }

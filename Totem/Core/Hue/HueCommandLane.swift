@@ -58,24 +58,30 @@ final class HueCommandLane {
     }
 
     /// Ce qu'une commande touche. `key` : fusion ou remplacement ; `spacingKey` : seconde d'écart d'un même
-    /// groupe ; `scope` : ids des lampes concernées, pour l'ordre.
+    /// groupe ; `scope` : ids des lampes concernées, pour l'ordre ; `requests` : requêtes que la commande envoie sur
+    /// sa voie, à la cadence de celle-ci (scène appliquée lampe par lampe) : elle en occupe autant de créneaux.
     struct Slot {
         var key: String?
         var channel: Channel = .group
         var spacingKey: String?
         var scope: Set<String> = []
+        var requests = 1
     }
 
     private final class Entry {
         var slot: Slot
         var operation: @MainActor () async throws -> Void
         let payload: AnyObject?
+        /// Ce que la commande produit (id d'une scène) : une commande identique qui la remplace la rejoint.
+        var identity: String?
         var waiters: [CheckedContinuation<Void, any Error>] = []
         var startedAt: Date?
 
-        init(slot: Slot, payload: AnyObject?, operation: @escaping @MainActor () async throws -> Void) {
+        init(slot: Slot, payload: AnyObject?, identity: String? = nil,
+             operation: @escaping @MainActor () async throws -> Void) {
             self.slot = slot
             self.payload = payload
+            self.identity = identity
             self.operation = operation
         }
 
@@ -148,22 +154,30 @@ final class HueCommandLane {
     }
 
     /// Commande qui remplace celle de même clé encore en attente (scène d'une pièce) : l'ancienne se termine en
-    /// `HueCommandSuperseded`, la nouvelle garde sa place dans la file.
-    func run(replacingKey key: String, _ operation: @escaping @MainActor () async throws -> Void) async throws {
-        try await run(replacing: Slot(key: key, spacingKey: key), operation)
+    /// `HueCommandSuperseded`, la nouvelle garde sa place dans la file. Si les deux ont la même `identity` (la même
+    /// scène relancée d'ailleurs), l'ancienne n'est pas remplacée mais rejointe : ses appelants se terminent avec
+    /// la nouvelle, au départ de la commande, car ce qu'ils voulaient part bien.
+    func run(replacingKey key: String, identity: String? = nil,
+             _ operation: @escaping @MainActor () async throws -> Void) async throws {
+        try await run(replacing: Slot(key: key, spacingKey: key), identity: identity, operation)
     }
 
-    func run(replacing slot: Slot, _ operation: @escaping @MainActor () async throws -> Void) async throws {
+    func run(replacing slot: Slot, identity: String? = nil,
+             _ operation: @escaping @MainActor () async throws -> Void) async throws {
         if let key = slot.key, let entry = pendingEntry(key: key, scope: slot.scope), entry.payload == nil {
+            let joins = identity != nil && entry.identity == identity
             entry.operation = operation
-            entry.slot.scope.formUnion(slot.scope)
-            entry.finish(HueCommandSuperseded())
+            entry.identity = identity
+            let scope = entry.slot.scope.union(slot.scope)
+            entry.slot = slot
+            entry.slot.scope = scope
+            if !joins { entry.finish(HueCommandSuperseded()) }
             try await withCheckedThrowingContinuation { continuation in
                 entry.waiters.append(continuation)
             }
             return
         }
-        try await enqueue(Entry(slot: slot, payload: nil, operation: operation))
+        try await enqueue(Entry(slot: slot, payload: nil, identity: identity, operation: operation))
     }
 
     /// Retire de la file les commandes en attente de ces clés que `covered` juge entièrement couvertes par une
@@ -235,7 +249,9 @@ final class HueCommandLane {
         }
         if !scope.isEmpty {
             for flying in running where !flying.slot.scope.isDisjoint(with: scope) {
-                if let started = flying.startedAt { ready = max(ready, started.addingTimeInterval(answerWait)) }
+                guard let started = flying.startedAt else { continue }
+                let spread = Double(max(0, flying.slot.requests - 1)) * self.pace(flying.slot.channel).interval
+                ready = max(ready, started.addingTimeInterval(answerWait + spread))
             }
         }
         return ready
@@ -267,7 +283,9 @@ final class HueCommandLane {
     }
 
     private func start(_ entry: Entry, at now: Date) {
-        lastStart[entry.slot.channel] = now
+        // Une commande de plusieurs requêtes occupe autant de créneaux de sa voie : la suivante part après la dernière.
+        lastStart[entry.slot.channel] = now.addingTimeInterval(Double(max(1, entry.slot.requests) - 1)
+                                                               * pace(entry.slot.channel).interval)
         if let key = entry.slot.spacingKey {
             let longest = paces.values.map(\.sameKeyInterval).max() ?? 0
             lastStartByKey = lastStartByKey.filter { now.timeIntervalSince($0.value) < longest }
