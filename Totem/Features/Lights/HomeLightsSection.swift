@@ -15,9 +15,7 @@ struct HomeLightsSection: View {
     @Environment(\.allowedTones) private var allowedTones
     @State private var showsScenes = false
     @State private var allSwitchGuard = HueAllSwitchGuard()
-    @State private var mark: HomeModeMark?
-    /// Compte les lancements de mode : seul le dernier relève l'état ou efface la marque.
-    @State private var launches = 0
+    @State private var launcher = SceneLauncher(scope: .page)
     /// Doigt sur un curseur : une erreur attend qu'il se lève pour remplacer les modes.
     @State private var isDraggingBrightness = false
 
@@ -118,8 +116,7 @@ struct HomeLightsSection: View {
     private func modeButtons(_ hue: any HueService, modes: [HueScene]) -> some View {
         HStack(spacing: theme.space.grid) {
             ForEach(modes) { scene in
-                let isActive = HomeModeRules.isActive(mark, sceneId: scene.id, lights: hue.lights,
-                                                      chargerId: hue.chargerPlugId)
+                let isActive = launcher.isActive(scene, lights: hue.lights, chargerId: hue.chargerPlugId)
                 Button { activate(scene) } label: {
                     Text(scene.name)
                         .lineLimit(1)
@@ -155,37 +152,9 @@ struct HomeLightsSection: View {
         scene.roomName.map { "\(scene.name), \($0)" } ?? scene.name
     }
 
-    /// Marque le mode tout de suite, puis attend que la file des commandes ait passé la scène (elle peut attendre
-    /// plus de 2 s derrière d'autres gestes) : en cas d'échec la marque s'efface, sinon l'état des lampes est relevé
-    /// une fois la scène installée.
+    /// Mode lancé et marqué par le lanceur commun à l'accueil et au Plan (`SceneLauncher`).
     private func activate(_ scene: HueScene) {
-        let hue = services.hue
-        let clock = services.environment.clock
-        launches += 1
-        let launch = launches
-        mark = HomeModeMark(sceneId: scene.id, roomId: scene.roomId, states: nil)
-        let outcome = SceneOutcome()
-        let task = hue.perform("Scène \(scene.name)") {
-            do {
-                try await hue.activateScene(scene.id)
-            } catch {
-                outcome.failed = !(error is CancellationError)
-                throw error
-            }
-        }
-        Task {
-            await task.value
-            guard launch == launches else { return }
-            if outcome.failed {
-                mark = nil
-                return
-            }
-            try? await clock.sleep(for: HomeModeRules.settleDelay)
-            guard launch == launches, let current = mark, current.states == nil else { return }
-            let settled = HomeModeRules.settled(current, lights: hue.lights, chargerId: hue.chargerPlugId)
-            // Scène remplacée dans la file par un geste plus récent qui a tout éteint : pas de mode à marquer.
-            mark = settled.states?.values.contains(where: \.isOn) == true ? settled : nil
-        }
+        launcher.activate(scene, hue: services.hue, clock: services.environment.clock)
     }
 
     private func switchAll(_ action: HueAllSwitch) {
@@ -483,10 +452,4 @@ struct HueNotPairedCard: View {
             }
         }
     }
-}
-
-/// Issue d'un lancement de scène, lue une fois la commande passée par la file.
-@MainActor
-private final class SceneOutcome {
-    var failed = false
 }

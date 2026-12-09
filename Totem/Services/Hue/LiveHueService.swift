@@ -441,7 +441,8 @@ final class LiveHueService: HueService {
     /// ses lampes et la commande de sa pièce encore en attente sont retirées, une scène réglant tout ; scène et
     /// pièce partagent la seconde d'écart du `grouped_light`. Le rappel bascule aussi la prise du chargeur si elle
     /// est dans la pièce : elle reçoit ensuite l'état qu'elle avait avant la scène, celui de la règle de charge.
-    func activateScene(_ id: HueScene.ID) async throws {
+    @discardableResult
+    func activateScene(_ id: HueScene.ID) async throws -> Bool {
         try ensureConfigured()
         guard let scene = scenes.first(where: { $0.id == id }) else { throw HueError.sceneNotFound }
         let lightIds = sceneLightIds(scene)
@@ -464,6 +465,7 @@ final class LiveHueService: HueService {
                 if let charger, let wanted, self.baseLights.first(where: { $0.id == charger })?.isOn != wanted { plugRestore.isOn = wanted }
             }
         } catch is HueCommandSuperseded {
+            return false
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -473,7 +475,7 @@ final class LiveHueService: HueService {
         }
         // Une commande de la règle de charge arrivée depuis attend déjà son tour derrière la scène : elle décide.
         guard let charger, let wanted = plugRestore.isOn, overlay.patch(for: charger) == nil,
-              let plug = baseLights.first(where: { $0.id == charger }) else { return }
+              let plug = baseLights.first(where: { $0.id == charger }) else { return true }
         do {
             try await sendSingle(plug, LightPatch(on: wanted))
         } catch is CancellationError {
@@ -482,6 +484,7 @@ final class LiveHueService: HueService {
             Log.hue.error("Prise du chargeur non rétablie après la scène : \(error.localizedDescription, privacy: .public)")
             report(.lightDidNotRespond(plug.name))
         }
+        return true
     }
 
     /// État de la prise du chargeur à rétablir après une scène, noté par l'opération de rappel.

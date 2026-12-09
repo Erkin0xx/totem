@@ -98,20 +98,27 @@ struct LampControlPanel: View {
         let hue = services.hue
         VStack(alignment: .leading, spacing: 18) {
             if let light = hue.light(lightId) {
+                // La prise du chargeur n'a ici que son état : seule la règle de charge la commande (décision 004).
+                let isCharger = light.id == hue.chargerPlugId
                 header(light)
                 if !light.isReachable {
                     Text("La lampe ne répond pas au pont. Vérifie qu'elle est alimentée.")
                         .font(TotemFont.body)
                         .foregroundStyle(theme.colors.warning)
                 }
-                if light.supportsDimming {
+                if isCharger {
+                    Text("Prise du chargeur de l'iPad : seule la règle de charge l'allume ou l'éteint.")
+                        .font(TotemFont.body)
+                        .foregroundStyle(theme.colors.textMuted)
+                }
+                if light.supportsDimming && !isCharger {
                     section("Luminosité", trailing: "\(light.brightness) %") {
                         ThrottledSlider(value: light.brightness, range: 1...100, accessibilityLabel: "Luminosité de \(light.name)") { value in
                             send(LightPatch(on: true, brightness: value))
                         }
                     }
                 }
-                if light.supportsColor {
+                if light.supportsColor && !isCharger {
                     section("Couleur") {
                         HStack(spacing: 6) {
                             ForEach(HueColor.presets) { preset in
@@ -123,7 +130,7 @@ struct LampControlPanel: View {
                         }
                     }
                 }
-                if light.supportsTemperature {
+                if light.supportsTemperature && !isCharger {
                     let mirek = light.mirek ?? 370
                     section("Blanc", trailing: light.mirek.map { "\(FrenchNumber.grouped(HueColor.kelvin(mirek: $0))) K" } ?? "") {
                         ThrottledSlider(value: mirek, range: HueLimits.mirekMin...HueLimits.mirekMax, reversed: true,
@@ -132,7 +139,7 @@ struct LampControlPanel: View {
                         }
                     }
                 }
-                if !light.effects.isEmpty {
+                if !light.effects.isEmpty && !isCharger {
                     section("Effets") {
                         effects(light)
                     }
@@ -153,8 +160,15 @@ struct LampControlPanel: View {
         .background(theme.colors.elevated)
     }
 
+    /// Rond et interrupteur de la couleur réelle de la lampe (couleur de données), comme les pièces de l'accueil :
+    /// pas de vert d'état pour un simple allumage.
     private func header(_ light: Light) -> some View {
-        HStack(spacing: 12) {
+        let hex = light.colorHex ?? LampTileState.warmWhiteHex
+        let isLit = light.isOn && light.isReachable
+        return HStack(spacing: 12) {
+            IconCircle(systemImage: light.symbolName,
+                       fill: isLit ? (Color(hexString: hex) ?? theme.colors.primary) : theme.materials.control,
+                       foreground: isLit ? theme.ink(for: hex) : theme.colors.textTertiary, diameter: 44, glows: isLit)
             VStack(alignment: .leading, spacing: 2) {
                 Text(light.name)
                     .font(TotemFont.sectionTitle)
@@ -166,12 +180,10 @@ struct LampControlPanel: View {
                 }
             }
             Spacer(minLength: 8)
-            Toggle(isOn: Binding(get: { light.isOn }, set: { on in send(LightPatch(on: on)) })) {
-                EmptyView()
+            PowerSwitch(isOn: light.isOn, tintHex: hex, label: light.name, value: light.statusText) { on in
+                send(LightPatch(on: on))
             }
-            .toggleStyle(TotemSwitchStyle())
-            .disabled(!light.isReachable)
-            .accessibilityLabel(light.isOn ? "Éteindre \(light.name)" : "Allumer \(light.name)")
+            .disabled(!light.isReachable || light.id == services.hue.chargerPlugId)
         }
     }
 
@@ -180,17 +192,21 @@ struct LampControlPanel: View {
         return LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
             ForEach(light.effects, id: \.self) { effect in
                 let active = light.activeEffect == effect
-                Button(effect.label) {
+                Button {
                     let hue = services.hue
                     hue.perform("Effet \(effect.rawValue)") { try await hue.playEffect(effect, on: light.id) }
+                } label: {
+                    Text(effect.label).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(SurfaceButtonStyle(fill: active ? theme.colors.surface3 : theme.colors.surface2, minHeight: 60))
                 .accessibilityAddTraits(active ? .isSelected : [])
             }
             if light.activeEffect != nil {
-                Button("Arrêter") {
+                Button {
                     let hue = services.hue
                     hue.perform("Arrêt de l'effet") { try await hue.stopEffect(on: light.id) }
+                } label: {
+                    Text("Arrêter").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: 60))
             }

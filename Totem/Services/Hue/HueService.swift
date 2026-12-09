@@ -20,7 +20,10 @@ protocol HueService: TotemService {
     func allOff() async throws
     /// Rallume chaque pièce qui a une lampe éteinte, sans la prise du chargeur.
     func allOn() async throws
-    func activateScene(_ id: HueScene.ID) async throws
+    /// Faux si la scène a été remplacée dans la file avant de partir (scène redemandée, pièce éteinte entre-temps) :
+    /// rien n'est parti, mais ce n'est pas un échec à signaler.
+    @discardableResult
+    func activateScene(_ id: HueScene.ID) async throws -> Bool
     func playEffect(_ effect: LightEffect, on lightId: Light.ID) async throws
     /// Arrête l'effet en cours sur la lampe.
     func stopEffect(on lightId: Light.ID) async throws

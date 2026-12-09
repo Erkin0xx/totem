@@ -178,6 +178,7 @@ Plan et suivi des lots V2-1 à V2-10 : `docs/V2.md`. Viennent ensuite les décis
 | Agenda 5 jours + Musique | fusionné (1528 tests ; cinq jours glissants sur quatorze, retour sur aujourd'hui après une minute, musique à droite de la bande ; révision de la décision 029) | `lot2/agenda-musique` |
 | Volume façon Apple et glissement du dock | fusionné (1541 tests ; curseur de volume à la manière d'Apple sans boutons, suivi relatif ; dock révélé par un glissement depuis le bas, gestes système du bord bas différés ; révisions des décisions 003 et 028) | `lot2/volume-dock` |
 | Météo v2 | fusionné (1555 tests, corrections de revue appliquées ; page sans défilement à la manière de l'app Météo : maintenant avec ressenti, pluie toujours présente, 24 heures en bande qui défile sans changer de page, 10 jours à barres de plage neutres, vent, UV, lever et coucher ; air et pollen retirés de l'app ; décision 030) | `lot2/meteo-v2` |
+| Plan v2 | en revue, corrections de revue faites (1591 tests après fusion de la Météo v2 ; vue Pièces : une grande carte par pièce avec interrupteur, curseur vertical, scènes et lampes en tuiles, liste et détail au-delà de trois pièces ; plan dessiné en seconde vue ; « Tout éteindre » dans l'en-tête ; axe du curseur décidé une fois par geste, lanceur de scènes commun avec l'accueil ; décision 031) | `lot2/plan` |
 
 Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par Erki le 8 décembre). Aucun push sur `main`, aucun projet Supabase créé par les lots.
 
@@ -241,6 +242,7 @@ Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par 
 - « Tout allumer » et « Tout éteindre » : interrupteurs ou curseurs de pièce qui répondent aussitôt, lampes qui suivent sans commande perdue (une seconde par pièce, 150 ms entre deux pièces, lampe par lampe quand c'est plus court, lot Finition A) ; une pièce éteinte à son interrupteur ou curseur de pièce pendant « Tout allumer » reste éteinte.
 - Le dernier geste gagne (lot File Hue) : interrupteur puis mode, mode puis interrupteur, pièce puis lampe du Plan en moins d'une seconde ; l'état final est celui du dernier geste, sans délai gênant.
 - Effets, glisser des lampes sur le Plan sans tourner la page.
+- Plan v2 (décision 031) : curseur vertical d'une pièce au doigt sans tourner la page, appui long sur une tuile sans basculer la lampe, VoiceOver sur les cartes.
 
 ### Son
 
