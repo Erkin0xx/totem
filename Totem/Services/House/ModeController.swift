@@ -53,8 +53,11 @@ final class ModeController {
     func deactivate(_ mode: HouseMode) async throws {
         guard let handler = handlers[mode] else { throw HouseActionError.modeUnavailable(mode) }
         guard activeModes.contains(mode) else { return }
+        // Une sortie qui échoue en partie termine quand même le mode : sinon on resterait bloqué dedans.
+        defer {
+            activeModes.remove(mode)
+            Log.app.info("Mode désactivé : \(mode.rawValue, privacy: .public)")
+        }
         try await handler.deactivate()
-        activeModes.remove(mode)
-        Log.app.info("Mode désactivé : \(mode.rawValue, privacy: .public)")
     }
 }

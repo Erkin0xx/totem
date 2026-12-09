@@ -26,12 +26,17 @@ final class CinemaModeHandler: HouseModeHandler {
         Log.music.info("Mode cinéma : scène \(scene.name, privacy: .public)")
     }
 
-    /// Une lampe qui ne répond pas (débranchée) ne doit pas bloquer la fin du film : l'instantané est oublié
-    /// et l'erreur remonte une fois, puis « Fin du film » termine le mode.
+    /// Une lampe qui ne répond pas (débranchée) ne doit pas bloquer la fin du film : le mode se termine quand
+    /// même, et l'erreur dit que certaines lampes n'ont pas suivi (`ModeController.deactivate`).
     func deactivate() async throws {
         guard let snapshot else { return }
         self.snapshot = nil
-        try await services.hue.restore(snapshot)
+        do {
+            try await services.hue.restore(snapshot)
+        } catch {
+            Log.music.error("Fin du film incomplète : \(error.localizedDescription, privacy: .public)")
+            throw CinemaModeError.partialRestore
+        }
         Log.music.info("Fin du film : \(snapshot.states.count, privacy: .public) lampes restaurées")
     }
 

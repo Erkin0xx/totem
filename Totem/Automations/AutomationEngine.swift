@@ -436,6 +436,8 @@ final class AutomationEngine {
         if settings.departurePausesMusic {
             do {
                 try await host.house.music(.pause)
+            } catch MusicError.notAuthorized {
+                // Musique jamais autorisée : rien ne joue, rien à mettre en pause ni à signaler à chaque départ.
             } catch {
                 log(.departure, "Musique non mise en pause : \(error.localizedDescription)", failure: true)
             }

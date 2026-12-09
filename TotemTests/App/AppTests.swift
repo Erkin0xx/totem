@@ -126,14 +126,11 @@ struct HouseControllerTests {
         try await services.house.deactivateMode(.goodNight)
     }
 
-    @Test func aFailedRestoreStillLetsTheFilmEnd() async throws {
+    @Test func aFailedRestoreStillEndsTheFilm() async throws {
         let modes = ModeController()
-        let handler = FailingRestoreHandler()
-        modes.register(handler)
+        modes.register(FailingRestoreHandler())
         try await modes.activate(.cinema)
-        await #expect(throws: HueError.lightsDidNotRespond) { try await modes.deactivate(.cinema) }
-        #expect(modes.isActive(.cinema))
-        try await modes.deactivate(.cinema)
+        await #expect(throws: CinemaModeError.partialRestore) { try await modes.deactivate(.cinema) }
         #expect(!modes.isActive(.cinema))
     }
 
@@ -166,7 +163,7 @@ private final class FailingRestoreHandler: HouseModeHandler {
     func deactivate() async throws {
         guard pending else { return }
         pending = false
-        throw HueError.lightsDidNotRespond
+        throw CinemaModeError.partialRestore
     }
 }
 
