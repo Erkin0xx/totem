@@ -1,14 +1,21 @@
 import SwiftUI
 
-/// Plan de l'appartement : chaque lampe à sa place. Toucher : allumer ou éteindre ; appui long : régler.
-/// Mode « Placer les lampes » : on déplace les lampes au doigt, la réserve propose celles qui manquent.
+/// Lumières de la maison (décision 031). Vue principale « Pièces » : une grande carte par pièce, avec son
+/// interrupteur, son curseur de luminosité, ses scènes et ses lampes en tuiles. Vue « Plan » : le plan dessiné de
+/// l'appartement, chaque lampe à sa place (toucher : allumer ou éteindre ; appui long : régler), et son mode
+/// « Placer les lampes ». « Tout éteindre » reste dans l'en-tête, dans les deux vues.
 struct PlanPage: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
+    @Environment(\.allowedTones) private var allowedTones
     @State private var layoutStore = LampLayoutStore()
+    @State private var view = PlanPage.initialView
     @State private var isPlacing = PlanPage.startsPlacing
     @State private var placingSelection: Light.ID?
     @State private var panelLightId: Light.ID?
+    @State private var selectedEntryId: PlanRoomEntry.ID?
+    @State private var launcher = PlanSceneLauncher()
+    @State private var allSwitchGuard = HueAllSwitchGuard()
 
     var body: some View {
         let hue = services.hue
@@ -19,25 +26,40 @@ struct PlanPage: View {
                 placement(hue: hue, layout: layout, settings: settings)
             } else {
                 PageScaffold(title: "Plan", mode: hue.mode) {
-                    HStack(spacing: theme.space.section) {
-                        status(hue: hue, layout: layout)
-                        placingButton
+                    HStack(spacing: theme.space.grid) {
+                        problem(hue)
+                        PlanViewPicker(selection: $view)
+                        if view == .plan { placingButton }
+                        allSwitchButton(hue)
                     }
                 } content: {
                     VStack(alignment: .leading, spacing: theme.space.grid) {
                         if hue.connection == .notConfigured {
                             HueNotPairedCard()
                         }
-                        // Le bas reste libre pour la poignée du dock : aucune lampe touchable dessous.
-                        canvas(hue: hue, layout: layout, settings: settings)
-                            .padding(.bottom, DockMetrics.handleClearance)
+                        switch view {
+                        case .rooms:
+                            PlanRoomsView(launcher: launcher, panelLightId: $panelLightId,
+                                          selectedEntryId: $selectedEntryId)
+                        case .plan:
+                            canvas(hue: hue, layout: layout, settings: settings)
+                                .padding(.bottom, theme.space.section)
+                        }
                     }
+                    // Le bas reste libre pour la poignée du dock : rien de touchable dessous.
+                    .padding(.bottom, DockMetrics.handleClearance)
                 }
             }
         }
         // Le mode placement ne s'arrête qu'au retour à l'accueil, pas sous un écran ouvert par-dessus (décision 021).
-        .onHomeReturn { setPlacing(false) }
+        // Au retour à l'accueil, la page revient aussi à sa vue de repos : les pièces.
+        .onHomeReturn {
+            setPlacing(false)
+            view = .rooms
+            selectedEntryId = nil
+        }
         .onHomeReturnOrCover { panelLightId = nil }
+        .onChange(of: view) { panelLightId = nil }
         .task(id: hue.mode) {
             layoutStore.load(from: services.environment.store)
             if hue.mode == .demo {
@@ -49,6 +71,9 @@ struct PlanPage: View {
         .onChange(of: hue.lights) { _, lights in
             if !lights.isEmpty { layoutStore.refreshNames(from: lights) }
         }
+        #if DEBUG
+        .task { await debugOpenLamp() }
+        #endif
     }
 
     private func canvas(hue: any HueService, layout: LampLayout, settings: HueSettings) -> some View {
@@ -58,6 +83,7 @@ struct PlanPage: View {
             lights: hue.lights,
             layout: layout,
             isPlacing: isPlacing,
+            hint: isPlacing ? nil : PlanHint.text(unplaced: layout.unplaced(hue.lights).count),
             selectedId: placingSelection,
             panelLightId: $panelLightId,
             onTap: tap,
@@ -147,23 +173,56 @@ struct PlanPage: View {
         } label: {
             Label("Placer les lampes", systemImage: "hand.draw")
         }
-        .buttonStyle(SurfaceButtonStyle(minHeight: 60))
+        .buttonStyle(SurfaceButtonStyle(minHeight: theme.space.minTouch))
+        .fixedSize()
     }
 
-    /// Consigne du plan, dans l'en-tête à côté du bouton qu'elle cite ; une commande en échec la remplace le temps
-    /// de son message.
+    /// Commande en échec ou pont injoignable, dans l'en-tête le temps du message.
     @ViewBuilder
-    private func status(hue: any HueService, layout: LampLayout) -> some View {
-        if let error = hue.lastError {
-            Label(error, systemImage: "exclamationmark.triangle.fill")
+    private func problem(_ hue: any HueService) -> some View {
+        if let message = hue.lastError ?? unreachableMessage(hue.connection) {
+            Label(message, systemImage: "exclamationmark.triangle.fill")
                 .font(TotemFont.body)
-                .foregroundStyle(theme.colors.warning)
+                .foregroundStyle(theme.colors.color(.alert, allowed: allowedTones, neutral: theme.colors.text))
                 .lineLimit(1)
-        } else {
-            Label(PlanHint.text(unplaced: layout.unplaced(hue.lights).count), systemImage: "hand.tap")
-                .font(TotemFont.body)
-                .foregroundStyle(theme.colors.textMuted)
+                .layoutPriority(-1)
+        }
+    }
+
+    private func unreachableMessage(_ connection: HueConnection) -> String? {
+        if case .unreachable = connection { return "Pont injoignable" }
+        return nil
+    }
+
+    /// « Tout éteindre », ou « Tout allumer » quand rien n'est allumé ; grisé quand il n'y a rien à commander.
+    /// Le verrou garde le libellé pendant la commande : un double toucher ne rallume pas toute la maison.
+    private func allSwitchButton(_ hue: any HueService) -> some View {
+        let action = allSwitchGuard.shown(HueHomeRules.allSwitch(lights: hue.lights, rooms: hue.rooms,
+                                                                chargerId: hue.chargerPlugId))
+        let shown = action ?? .allOff
+        return Button {
+            if let action { switchAll(action) }
+        } label: {
+            Label(shown.title, systemImage: "power")
                 .lineLimit(1)
+        }
+        .buttonStyle(SurfaceButtonStyle(minHeight: theme.space.minTouch))
+        .disabled(action == nil || allSwitchGuard.isBusy)
+        .fixedSize()
+        .accessibilityHint(shown.accessibilityHint)
+    }
+
+    private func switchAll(_ action: HueAllSwitch) {
+        let hue = services.hue
+        let guarded = allSwitchGuard
+        let clock = services.environment.clock
+        Task {
+            await guarded.run(action, clock: clock) {
+                switch action {
+                case .allOff: await hue.perform("Tout éteindre") { try await hue.allOff() }.value
+                case .allOn: await hue.perform("Tout allumer") { try await hue.allOn() }.value
+                }
+            }
         }
     }
 
@@ -175,6 +234,38 @@ struct PlanPage: View {
         false
         #endif
     }
+
+    /// Vue au lancement : les pièces. En Debug, `-TotemPlanView plan` ouvre le plan dessiné (et `-TotemPlanPlacing
+    /// YES` aussi, puisque le mode placement en part).
+    private static var initialView: PlanPageView {
+        #if DEBUG
+        if startsPlacing { return .plan }
+        return UserDefaults.standard.string(forKey: "TotemPlanView").flatMap(PlanPageView.init(rawValue:)) ?? .rooms
+        #else
+        .rooms
+        #endif
+    }
+
+    #if DEBUG
+    /// `-TotemPlanLamp demo-lampadaire` ouvre le réglage de cette lampe au lancement, `-TotemPlanRoom demo-chambre`
+    /// choisit la pièce de la grande carte quand les pièces sont en liste, `-TotemPlanScene demo-jour` lance cette
+    /// scène : pour les captures.
+    private func debugOpenLamp() async {
+        let defaults = UserDefaults.standard
+        if let room = defaults.string(forKey: "TotemPlanRoom") {
+            selectedEntryId = PlanRoomEntry.room(Room(id: room, name: "")).id
+        }
+        if let id = defaults.string(forKey: "TotemPlanScene") {
+            try? await Task.sleep(for: .seconds(1))
+            if let scene = services.hue.scenes.first(where: { $0.id == id }) {
+                launcher.activate(scene, hue: services.hue, clock: services.environment.clock)
+            }
+        }
+        guard let id = defaults.string(forKey: "TotemPlanLamp") else { return }
+        try? await Task.sleep(for: .seconds(1.5))
+        panelLightId = id
+    }
+    #endif
 
     private func setPlacing(_ value: Bool) {
         isPlacing = value
@@ -204,6 +295,8 @@ private struct PlanCanvas: View {
     let lights: [Light]
     let layout: LampLayout
     let isPlacing: Bool
+    /// Consigne sous le plan, à gauche de ses dimensions ; nil en mode placement.
+    let hint: String?
     let selectedId: Light.ID?
     @Binding var panelLightId: Light.ID?
     let onTap: (Light) -> Void
@@ -219,7 +312,7 @@ private struct PlanCanvas: View {
             let size = CGSize(width: width * scale, height: depth * scale)
             let origin = CGPoint(x: (proxy.size.width - size.width) / 2, y: (proxy.size.height - size.height) / 2)
             ZStack(alignment: .topLeading) {
-                PlanBackground(width: width, depth: depth, scale: scale)
+                PlanBackground(width: width, depth: depth, scale: scale, hint: hint)
                     .frame(width: size.width, height: size.height)
                     .offset(x: origin.x, y: origin.y)
                 ForEach(layout.roomLabels(present: Set(lights.map(\.id)))) { label in
@@ -275,6 +368,7 @@ private struct PlanBackground: View {
     let width: Double
     let depth: Double
     let scale: CGFloat
+    let hint: String?
 
     var body: some View {
         Canvas { context, size in
@@ -305,7 +399,17 @@ private struct PlanBackground: View {
                 .fixedSize()
                 .offset(y: 24)
         }
+        .overlay(alignment: .bottomLeading) {
+            if let hint {
+                Label(hint, systemImage: "hand.tap")
+                    .font(TotemFont.caption)
+                    .foregroundStyle(theme.colors.textMuted)
+                    .fixedSize()
+                    .offset(y: 24)
+            }
+        }
         .accessibilityElement()
+        .accessibilityHint(hint ?? "")
         .accessibilityLabel("Plan de l'appartement, \(FrenchNumber.meters(width)) sur \(FrenchNumber.meters(depth))")
     }
 }

@@ -41,7 +41,7 @@ final class DemoHueService: HueService {
         if household == .erki {
             let erki = Self.erkiHome()
             rooms = erki.rooms
-            lights = erki.lights
+            lights = Self.debugUnreachable(erki.lights)
             scenes = erki.scenes
             scenePresets = erki.presets
             zones = []
@@ -111,8 +111,22 @@ final class DemoHueService: HueService {
             ],
         ]
         self.rooms = rooms
-        self.lights = lights
+        self.lights = Self.debugUnreachable(lights)
         self.scenes = scenes
+    }
+
+    /// En Debug, `-TotemDemoUnreachable demo-plafonnier` rend cette lampe injoignable, pour les captures.
+    private static func debugUnreachable(_ lights: [Light]) -> [Light] {
+        #if DEBUG
+        guard let id = UserDefaults.standard.string(forKey: "TotemDemoUnreachable") else { return lights }
+        return lights.map { light in
+            var light = light
+            if light.id == id { light.isReachable = false }
+            return light
+        }
+        #else
+        lights
+        #endif
     }
 
     func start() async {}
