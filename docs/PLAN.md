@@ -173,6 +173,7 @@ Plan et suivi des lots V2-1 à V2-10 : `docs/V2.md`. Viennent ensuite les décis
 | N1 Dock en bas et transitions de page | fait, revu, corrigé, en attente de fusion (1454 tests après fusion de v2 avec P1 et R1 ; décision 028) | `lot2/dock` |
 | Finition B, pages (Météo, Trajets, Sport, Recettes, Quotidien, Énergie) | fusionné (1460 tests ; textes sans jargon, échelle typographique, rien de touchable sous la poignée du dock, actions des Courses en haut, deux couleurs d'état par page ; nouveau style partagé `TileButtonStyle`) | `lot2/finition-b` |
 | Finition A (Accueil, Plan, Musique, Bonne nuit, Invité, Cheminée, Réveils de demain) | fusionné (1470 tests) | `lot2/finition-a` |
+| Accueil v3 | fait, en revue (décision 029) | `lot2/accueil-v3` |
 
 Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par Erki le 8 décembre). Aucun push sur `main`, aucun projet Supabase créé par les lots.
 

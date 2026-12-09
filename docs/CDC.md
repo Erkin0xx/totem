@@ -60,7 +60,7 @@ Huit pages côte à côte sur toute la largeur, l'accueil en premier. On passe d
 
 | Page | Contenu | Version |
 | --- | --- | --- |
-| 1. Accueil | Heure, volume général, météo et pluie dans l'heure, pièces à allumer ou éteindre, musique en cours, agenda du jour (le sien et celui de sa copine), anniversaires proches, bac à sortir, consommation de la veille. En V2 : cartes choisies selon le moment de la journée (décision 012), ciel du soir, match en direct, métro, pas et calories, dates importantes, sorties du week-end | V1, enrichie en V2 |
+| 1. Accueil | Heure et date, actions rapides (réveil de demain, sortie AirPlay, QR du Wi-Fi invités), météo et pluie dans l'heure, une pastille de contexte (bacs à sortir, prochain rendez-vous, demain matin), lampes par pièce avec deux modes, agenda en journée ou en semaine (le sien et celui de sa copine), musique en cours, messages, anniversaires dans la semaine, consommation. En V2 : cartes choisies selon le moment de la journée (décision 012), dates importantes, Waze ; mise en page de l'Accueil v3 (décision 029) | V1, enrichie en V2 |
 | 2. Plan | Plan de l'appartement avec chaque lampe à sa place. Toucher : allume ou éteint. Appui long : réglage (luminosité, couleur). Mode édition « Placer les lampes » (positions en mètres) | V1 |
 | 3. Musique | Volume, bouton AirPlay, pastille « Geneva prête », titre et pochette en cours, lecture, pause, piste suivante et précédente, playlists en affiches, mode cinéma | V1 |
 | 4. Recettes | Recettes envoyées par Claude, liste de courses ; une recette ouvre le mode cuisine. En V2 : calories, favorites, idées repas | V1, enrichie en V2 |
@@ -108,12 +108,12 @@ Chaque bloc donne le comportement attendu et les critères d'acceptation. Les co
 - Coordonnées de l'appartement saisies dans les Réglages (quartier Hippodrome, Toulouse, par défaut).
 - Pluie dans l'heure : icône de pluie et heure de début sur l'accueil, seulement quand `minutely_15` annonce de la pluie dans l'heure. Pas de phrase.
 - Lever et coucher du soleil : depuis `daily` d'Open-Meteo, affichés en petit schéma (arc du soleil, voir section 8), aussi utilisés par les automatisations.
-- Bac à sortir : règle fixe réglable, par défaut mardi bac vert, jeudi bac jaune ; rappel affiché la veille à partir de 18 h, bouton « fait ».
+- Bac à sortir : règle fixe réglable, par défaut mardi bac vert, jeudi bac jaune ; rappel affiché la veille à partir de 18 h dans la pastille de contexte de l'en-tête, qu'un toucher marque « fait » ; jours de ramassage en points de couleur dans l'agenda de la semaine (décision 029).
 
 ### 5.4 Agenda, contacts et statut du jour
 
 - EventKit, accès complet au calendrier (`NSCalendarsFullAccessUsageDescription`, iOS 17). L'iPad doit être connecté au compte iCloud.
-- Accueil : événements du jour et du lendemain matin. Le calendrier partagé de sa copine s'affiche dans une couleur à part (calendrier choisi dans les Réglages).
+- Accueil, au choix dans les Réglages (décision 029) : « Journée », événements du jour et du lendemain matin, statut et anniversaire du jour ; « Semaine » (par défaut), bande des sept prochains jours avec météo, statut (télétravail, RTT, congé, férié, pont), rendez-vous, anniversaires et bacs. L'accueil repasse seul à la journée quand la semaine ne tient pas. Le calendrier partagé de sa copine s'affiche dans une couleur à part (calendrier choisi dans les Réglages).
 - Statut du jour : bouton qui pose un statut RTT, CP, JTT ou Limoges pour un jour ou une période, aujourd'hui ou à l'avance. Totem crée un événement « toute la journée » dans un calendrier dédié « Totem » (créé s'il n'existe pas), titre exact `RTT`, `CP`, `JTT` ou `Limoges`. Retirer un statut supprime l'événement créé par Totem et lui seul.
 - Jours fériés : `https://calendrier.api.gouv.fr/jours-feries/metropole.json`, mis en cache pour l'année.
 - Anniversaires : framework Contacts (`NSContactsUsageDescription`), les 3 prochains sur l'accueil, rappel la veille et le jour même.
