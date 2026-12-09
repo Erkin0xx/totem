@@ -177,7 +177,7 @@ Plan et suivi des lots V2-1 à V2-10 : `docs/V2.md`. Viennent ensuite les décis
 | Accueil v3 | fusionné (décision 029) | `lot2/accueil-v3` |
 | Agenda 5 jours + Musique | fusionné (1528 tests ; cinq jours glissants sur quatorze, retour sur aujourd'hui après une minute, musique à droite de la bande ; révision de la décision 029) | `lot2/agenda-musique` |
 | Volume façon Apple et glissement du dock | fusionné (1541 tests ; curseur de volume à la manière d'Apple sans boutons, suivi relatif ; dock révélé par un glissement depuis le bas, gestes système du bord bas différés ; révisions des décisions 003 et 028) | `lot2/volume-dock` |
-| Météo v2 | fait, en revue (1555 tests, corrections de revue appliquées ; page sans défilement à la manière de l'app Météo : maintenant avec ressenti, pluie toujours présente, 24 heures en bande qui défile sans changer de page, 10 jours à barres de plage neutres, vent, UV, lever et coucher ; air et pollen retirés de l'app ; décision 030) | `lot2/meteo-v2` |
+| Météo v2 | fusionné (1555 tests, corrections de revue appliquées ; page sans défilement à la manière de l'app Météo : maintenant avec ressenti, pluie toujours présente, 24 heures en bande qui défile sans changer de page, 10 jours à barres de plage neutres, vent, UV, lever et coucher ; air et pollen retirés de l'app ; décision 030) | `lot2/meteo-v2` |
 
 Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par Erki le 8 décembre). Aucun push sur `main`, aucun projet Supabase créé par les lots.
 
