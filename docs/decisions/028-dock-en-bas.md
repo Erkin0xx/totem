@@ -22,6 +22,6 @@ Erki : « la barre à gauche peut-être la faire comme le dock Apple, mais qui s
 ## Conséquences
 
 - Les cartes de l'accueil sont mesurées plus larges : une carte qui ne tenait pas dans 284 pt peut revenir dans la rangée 2. Vérifié aux quatre moments en démo : rien ne déborde ni ne laisse de vide.
-- Le délai se règle dans Réglages (`ScreensSettings.dockHideAfterSeconds`, choix `DockRules.hideChoices`).
+- Le délai se règle dans Réglages, Écran et style, section « Dock » (`ScreensSettings.dockHideAfterSeconds`, choix `DockRules.hideChoices`).
 - La légende des Réveils dans les Réglages parle encore de « la barre de navigation » : à renommer « le dock » avec les Réglages.
 - À mesurer sur l'iPad 6 : fluidité du balayage (Instruments, Core Animation), passage de l'aplat au flou des cartes à l'arrêt, poignée à l'œil à 2 m.

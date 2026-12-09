@@ -51,6 +51,18 @@ struct DisplaySettingsView: View {
             }
 
             Section {
+                Picker("Se cache après", selection: $settings.value.screens.dockHideAfterSeconds) {
+                    ForEach(DockRules.hideChoices, id: \.self) { seconds in
+                        Text(DockRules.hideChoiceLabel(seconds)).tag(seconds)
+                    }
+                }
+            } header: {
+                Text("Dock")
+            } footer: {
+                Text("Le dock du bas se montre d'un toucher sur la poignée et se cache seul après ce délai sans toucher.")
+            }
+
+            Section {
                 Toggle("Écran noir quand la maison est vide", isOn: automations.absenceBlackoutEnabled)
                 if settings.value.automations.absenceBlackoutEnabled {
                     Stepper(value: automations.blackoutRelockMinutes, in: 1...30) {
