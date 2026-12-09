@@ -143,3 +143,88 @@ struct DockControllerTests {
         #expect(!dock.isRevealed)
     }
 }
+
+struct DockSwipeRulesTests {
+    let screen = CGSize(width: 1024, height: 768)
+
+    @Test func theSwipeStartsInTheBottomMarginAcrossTheWholeWidth() {
+        #expect(DockSwipeRules.startsInZone(CGPoint(x: 4, y: 767), in: screen))
+        #expect(DockSwipeRules.startsInZone(CGPoint(x: 1020, y: 750), in: screen))
+        #expect(DockSwipeRules.startsInZone(CGPoint(x: 512, y: 748), in: screen))
+        // La bande est la marge des pages : aucune carte n'y descend.
+        #expect(DockSwipeRules.edgeBand <= 20)
+    }
+
+    @Test func theSwipeAlsoStartsOnTheHandleButNotOnACardAboveTheEdge() {
+        // Zone tactile de la poignée : 200 x 60, centrée en bas.
+        #expect(DockSwipeRules.startsInZone(CGPoint(x: 512, y: 712), in: screen))
+        #expect(DockSwipeRules.startsInZone(CGPoint(x: 600, y: 730), in: screen))
+        // Au-dessus de la bande, hors de la poignée : une carte, le glissement ne commence pas.
+        #expect(!DockSwipeRules.startsInZone(CGPoint(x: 200, y: 740), in: screen))
+        #expect(!DockSwipeRules.startsInZone(CGPoint(x: 900, y: 700), in: screen))
+        #expect(!DockSwipeRules.startsInZone(CGPoint(x: 512, y: 700), in: screen))
+        #expect(!DockSwipeRules.startsInZone(CGPoint(x: 512, y: 300), in: screen))
+        #expect(!DockSwipeRules.startsInZone(CGPoint(x: 512, y: 767), in: .zero))
+    }
+
+    @Test func onlyAnUpwardMostlyVerticalMoveBegins() {
+        #expect(DockSwipeRules.begins(translation: CGSize(width: 0, height: -12)))
+        #expect(DockSwipeRules.begins(translation: CGSize(width: 6, height: -10)))
+        // Balayage de page, même un peu montant : il reste aux pages.
+        #expect(!DockSwipeRules.begins(translation: CGSize(width: -14, height: -6)))
+        #expect(!DockSwipeRules.begins(translation: CGSize(width: 10, height: -10)))
+        #expect(!DockSwipeRules.begins(translation: CGSize(width: 0, height: 12)))
+    }
+
+    @Test func theDockFollowsTheFingerOverItsTravel() {
+        let travel = DockSwipeRules.travel
+        #expect(travel == DockMetrics.hiddenOffset)
+        #expect(DockSwipeRules.progress(translationY: 0) == 0)
+        #expect(DockSwipeRules.progress(translationY: -travel / 2) == 0.5)
+        #expect(DockSwipeRules.progress(translationY: -travel * 3) == 1)
+        #expect(DockSwipeRules.progress(translationY: 30) == 0)
+        #expect(DockSwipeRules.progress(translationY: .nan) == 0)
+    }
+
+    @Test func theDockOpensWhenRaisedFarEnoughOrFlicked() {
+        let threshold = DockSwipeRules.travel * DockSwipeRules.openProgress
+        #expect(DockSwipeRules.shouldOpen(translationY: -threshold - 0.5, velocityY: 0))
+        #expect(!DockSwipeRules.shouldOpen(translationY: -threshold + 2, velocityY: 0))
+        // Coup de pouce vers le haut : il ouvre même sur une courte course.
+        #expect(DockSwipeRules.shouldOpen(translationY: -12, velocityY: -800))
+        // Relancé vers le bas : il redescend, même monté haut.
+        #expect(!DockSwipeRules.shouldOpen(translationY: -90, velocityY: 700))
+        #expect(!DockSwipeRules.shouldOpen(translationY: 10, velocityY: -800))
+    }
+}
+
+@MainActor
+struct DockSwipeControllerTests {
+    @Test func aSwipeFollowsThenOpensOrFallsBack() {
+        let dock = DockController()
+        dock.swipeMoved(progress: 0.3)
+        #expect(dock.swipeProgress == 0.3)
+        dock.swipeEnded(opens: false)
+        #expect(dock.swipeProgress == nil)
+        #expect(!dock.isRevealed)
+        dock.swipeMoved(progress: 0.6)
+        dock.swipeEnded(opens: true)
+        #expect(dock.swipeProgress == nil)
+        #expect(dock.isRevealed)
+        // Déjà montré : un nouveau glissement ne le fait pas suivre.
+        #expect(!dock.acceptsSwipe)
+        dock.swipeMoved(progress: 0.5)
+        #expect(dock.swipeProgress == nil)
+    }
+
+    @Test func guestAndGoodNightRefuseTheSwipe() {
+        let dock = DockController()
+        dock.swipeMoved(progress: 0.4)
+        dock.isAllowed = false
+        #expect(dock.swipeProgress == nil)
+        #expect(!dock.acceptsSwipe)
+        dock.swipeMoved(progress: 0.8)
+        dock.swipeEnded(opens: true)
+        #expect(!dock.isRevealed)
+    }
+}

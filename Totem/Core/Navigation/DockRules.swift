@@ -3,8 +3,9 @@ import Foundation
 
 /// Règles du dock en bas de l'écran (décision 028) : quand il se cache.
 ///
-/// Comme le Dock d'iPadOS dans une app, il ne se montre que d'un toucher sur sa poignée, jamais seul au changement
-/// de page : il ne vole pas les touchers posés sur le bas des cartes. Il se cache après
+/// Comme le Dock d'iPadOS dans une app, il ne se montre que si on le demande : un toucher sur sa poignée ou un
+/// glissement vers le haut depuis le bord bas (`DockSwipeRules`), jamais seul au changement de page : il ne vole pas
+/// les touchers posés sur le bas des cartes. Il se cache après
 /// `ScreensSettings.dockHideAfterSeconds` sans toucher, jamais sous le doigt. En mode Invité ou Bonne nuit, ni lui
 /// ni sa poignée n'existent.
 enum DockRules {

@@ -32,7 +32,13 @@ struct PagerView: View {
             DockOverlay(dock: dock, current: router.page ?? .home, select: { router.page = $0 },
                         showWifi: { showsWifi = true })
         }
+        .background {
+            DockSwipeGesture(dock: dock, isEnabled: !showsWifi && !router.isBlackout)
+        }
         .ignoresSafeArea()
+        // Le premier glissement depuis le bas revient à Totem (son dock) ; le Dock d'iPadOS demande un second
+        // glissement. Seulement quand le dock existe : en Invité et en Bonne nuit, le geste système reste direct.
+        .defersSystemGestures(on: isDockAllowed ? .bottom : [])
         .overlay {
             if showsWifi {
                 WifiQRPopup { showsWifi = false }
