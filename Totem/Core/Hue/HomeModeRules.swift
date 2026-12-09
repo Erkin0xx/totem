@@ -19,8 +19,8 @@ struct HomeModeMark: Hashable, Sendable {
 /// dans Réglages, Lumières, Modes de l'Accueil.
 enum HomeModeRules {
     static let modeCount = 2
-    /// Après le lancement, le temps que la scène s'installe avant de relever l'état des lampes.
-    static let settleDelay: Duration = .seconds(2)
+    /// Une fois la scène acceptée par le pont, le temps que ses lampes s'installent avant d'en relever l'état.
+    static let settleDelay: Duration = .milliseconds(800)
     /// Écart de luminosité toléré : le pont arrondit les valeurs d'une scène.
     static let brightnessTolerance = 5
 
@@ -58,6 +58,21 @@ enum HomeModeRules {
             taken.insert(pick.id)
         }
         return result
+    }
+
+    /// Scène que proposerait « Automatique » pour `place` : le choix de cette place retiré, celui de l'autre gardé.
+    static func automatic(place: Int, scenes: [HueScene], chosen: [HueScene.ID?], homeRooms: [Room]) -> HueScene? {
+        var withoutPlace = chosen
+        if withoutPlace.indices.contains(place) { withoutPlace[place] = nil }
+        let picks = modes(scenes: scenes, chosen: withoutPlace, homeRooms: homeRooms)
+        return picks.indices.contains(place) ? picks[place] : nil
+    }
+
+    /// Choix enregistré pour `place`, s'il désigne encore une scène du pont ; sinon nil (automatique), pour que le
+    /// sélecteur des Réglages ne reste jamais vide après la suppression d'une scène.
+    static func choice(place: Int, chosen: [HueScene.ID?], scenes: [HueScene]) -> HueScene.ID? {
+        guard chosen.indices.contains(place), let id = chosen[place] else { return nil }
+        return scenes.contains { $0.id == id } ? id : nil
     }
 
     static func matches(_ name: String, place: Int) -> Bool {

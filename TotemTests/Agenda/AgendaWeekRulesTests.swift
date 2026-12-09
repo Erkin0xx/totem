@@ -72,15 +72,84 @@ struct AgendaWeekRulesTests {
         #expect(week[0].bins.isEmpty)
     }
 
-    @Test func linesThatFitThenNMore() {
-        // Trois lignes de 42 espacées de 6 : 138 pt.
-        #expect(AgendaWeekRules.lineCapacity(height: 138, lineHeight: 42, spacing: 6) == 3)
-        #expect(AgendaWeekRules.lineCapacity(height: 137, lineHeight: 42, spacing: 6) == 2)
-        #expect(AgendaWeekRules.lineCapacity(height: 300, lineHeight: 42, spacing: 6) == AgendaWeekRules.maxEventLines)
+    @Test func linesFillTheHeightWithoutCap() {
+        // Lignes de 62 espacées de 6 : cinq tiennent dans 334 pt, rien ne plafonne à trois.
+        #expect(AgendaWeekRules.lineCapacity(height: 334, lineHeight: 62, spacing: 6) == 5)
+        #expect(AgendaWeekRules.lineCapacity(height: 333, lineHeight: 62, spacing: 6) == 4)
         #expect(AgendaWeekRules.lineCapacity(height: 20, lineHeight: 42, spacing: 6) == 0)
-        #expect(AgendaWeekRules.visibleEvents(count: 3, capacity: 3) == (3, 0))
-        // Quatre rendez-vous pour trois lignes : deux, puis « 2 de plus ».
-        #expect(AgendaWeekRules.visibleEvents(count: 4, capacity: 3) == (2, 2))
-        #expect(AgendaWeekRules.visibleEvents(count: 2, capacity: 0) == (0, 2))
+        #expect(AgendaWeekRules.lineCapacity(height: .infinity, lineHeight: 62, spacing: 6) == .max)
+        let tall = AgendaWeekRules.eventLines(count: 5, height: 334)
+        #expect(tall == .init(twoLineTitles: true, shown: 5, more: 0))
+    }
+
+    @Test func titlesOnOneLineOnlyWhenTheBandIsLow() {
+        // Deux rendez-vous sur deux lignes : 130 pt. En dessous, titres sur une ligne.
+        #expect(AgendaWeekRules.eventLines(count: 2, height: 130).twoLineTitles)
+        let low = AgendaWeekRules.eventLines(count: 2, height: 129)
+        #expect(!low.twoLineTitles)
+        #expect(low.shown == 2)
+        #expect(low.lineHeight == AgendaWeekRules.oneLineHeight)
+    }
+
+    @Test func nMoreTakesTheLastPlaceNeverAboveEmptySpace() {
+        // 200 pt, cinq rendez-vous : deux sur deux lignes puis « 3 de plus », trois sur une ligne puis « 2 de plus ».
+        let tight = AgendaWeekRules.eventLines(count: 5, height: 200)
+        #expect(tight == .init(twoLineTitles: false, shown: 3, more: 2))
+        // 180 pt, trois rendez-vous : une ligne par titre les montre tous plutôt que « 1 de plus ».
+        #expect(AgendaWeekRules.eventLines(count: 3, height: 180) == .init(twoLineTitles: false, shown: 3, more: 0))
+        // 165 pt et quatre rendez-vous : sur deux lignes, un seul puis « 3 de plus » ; une ligne par titre en
+        // montre deux, puis « 2 de plus ».
+        let crowded = AgendaWeekRules.eventLines(count: 4, height: 165)
+        #expect(crowded == .init(twoLineTitles: false, shown: 2, more: 2))
+        // 400 pt et huit rendez-vous : cinq sur deux lignes, tous les huit sur une.
+        #expect(AgendaWeekRules.eventLines(count: 8, height: 400) == .init(twoLineTitles: false, shown: 8, more: 0))
+        // Cinq rendez-vous dans 400 pt : tous tiennent sur deux lignes, qui restent préférées.
+        #expect(AgendaWeekRules.eventLines(count: 5, height: 400) == .init(twoLineTitles: true, shown: 5, more: 0))
+        // Sous chaque configuration, ce qui reste vide est plus court qu'un rendez-vous.
+        for height in stride(from: CGFloat(48), through: 400, by: 7) {
+            for count in 1...8 {
+                let fit = AgendaWeekRules.eventLines(count: count, height: height)
+                let rows = CGFloat(fit.shown) * (fit.lineHeight + AgendaWeekRules.lineSpacing)
+                let used = rows + (fit.more > 0 ? AgendaWeekRules.oneLineHeight : -AgendaWeekRules.lineSpacing)
+                #expect(used <= height + 0.5, "hauteur \(height), \(count) rendez-vous")
+                if fit.more > 0 {
+                    #expect(height - used < fit.lineHeight + AgendaWeekRules.lineSpacing,
+                            "place vide au-dessus de « N de plus » : hauteur \(height), \(count) rendez-vous")
+                }
+                #expect(fit.shown + fit.more == count)
+            }
+        }
+    }
+
+    @Test func multiDayEventShowsOnEachOfItsDays() {
+        // Du jeudi 9 h au samedi 17 h.
+        let trip = timedEvent("Séminaire", "2026-12-10T09:00:00+01:00", hours: 56)
+        let holidays = allDayEvent("Vacances", "2026-12-14", "2026-12-15")
+        let week = days(events: [trip, holidays])
+        #expect(week[1].events.map(\.title) == ["Séminaire"])
+        #expect(week[2].events.map(\.title) == ["Séminaire"])
+        #expect(week[3].events.map(\.title) == ["Séminaire"])
+        #expect(week[4].events.isEmpty)
+        #expect(week[5].events.map(\.title) == ["Vacances"])
+        #expect(week[6].events.map(\.title) == ["Vacances"])
+        #expect(AgendaWeekRules.eventTime(trip, on: week[1].date, time: time) == .start(trip.start))
+        #expect(AgendaWeekRules.eventTime(trip, on: week[2].date, time: time) == .allDay)
+        #expect(AgendaWeekRules.eventTime(trip, on: week[3].date, time: time) == .until(trip.end))
+        #expect(AgendaWeekRules.eventTime(holidays, on: week[6].date, time: time) == .allDay)
+    }
+
+    @Test func daylightSavingChangeKeepsSevenCalendarDays() {
+        // Passage à l'heure d'été le dimanche 28 mars 2027 : la journée dure 23 h.
+        let saturday = iso("2027-03-26T10:00:00+01:00")
+        let week = AgendaWeekRules.days(now: saturday, events: [], statuses: [], holidays: [], birthdays: [],
+                                        bins: BinSettings(), forecasts: [], time: time)
+        #expect(week.count == 7)
+        #expect(week.map(\.dayNumber) == [26, 27, 28, 29, 30, 31, 1])
+        #expect(week[3].date == parisDay("2027-03-29"))
+        let evening = timedEvent("Dîner", "2027-03-29T20:00:00+02:00", hours: 2)
+        let withEvent = AgendaWeekRules.days(now: saturday, events: [evening], statuses: [], holidays: [],
+                                             birthdays: [], bins: BinSettings(), forecasts: [], time: time)
+        #expect(withEvent[3].events.map(\.title) == ["Dîner"])
+        #expect(withEvent[2].events.isEmpty)
     }
 }

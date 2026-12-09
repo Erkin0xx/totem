@@ -61,14 +61,27 @@ enum HomeHeaderRules {
         if let next = timed.first(where: { $0.start > now && $0.start.timeIntervalSince(now) < soonWindow }) {
             return .soon(title: next.title, start: next.start)
         }
-        guard isEvening, !morningIsOff else { return nil }
-        if let wake, !wakeShownElsewhere { return .wake(wake) }
+        guard isEvening else { return nil }
+        // Jour sans réveil (RTT, congé, férié) : seule l'heure du réveil se tait, le premier rendez-vous du matin
+        // reste utile (le dentiste un jour de RTT).
+        if let wake, !wakeShownElsewhere, !morningIsOff { return .wake(wake) }
         let day = WakeAlarmRules.targetDay(now: now, time: time)
         let noon = time.date(on: day, at: morningEnd)
         guard let first = timed.first(where: { $0.start >= day && $0.start < noon && $0.start > now }) else {
             return nil
         }
         return .morning(title: first.title, start: first.start)
+    }
+
+    /// Texte de l'action rapide Réveil : « Demain 7:15 » quand le réveil visé est celui de demain, l'heure seule
+    /// avant 4 h (c'est le réveil de ce matin). Les autres réveils du même matin sont lus par VoiceOver et dans
+    /// l'écran Réveils, pas comptés ici.
+    static func wakeText(first: WallClock?, isLoaded: Bool, now: Date, time: TimeContext) -> String {
+        guard isLoaded else { return "Réveil" }
+        guard let first else { return "Aucun réveil" }
+        let clock = WakeAlarmRules.timeText(first)
+        let target = WakeAlarmRules.targetDay(now: now, time: time)
+        return time.isSameDay(target, now) ? clock : "Demain \(clock)"
     }
 
     /// Le soir au sens de la pastille : soirée et nuit du moment affiché ; sans moment (adaptation coupée), à

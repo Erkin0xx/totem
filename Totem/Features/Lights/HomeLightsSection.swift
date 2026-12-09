@@ -16,6 +16,8 @@ struct HomeLightsSection: View {
     @State private var showsScenes = false
     @State private var allSwitchGuard = HueAllSwitchGuard()
     @State private var mark: HomeModeMark?
+    /// Compte les lancements de mode : seul le dernier relève l'état ou efface la marque.
+    @State private var launches = 0
     /// Doigt sur un curseur : une erreur attend qu'il se lève pour remplacer les modes.
     @State private var isDraggingBrightness = false
 
@@ -153,15 +155,36 @@ struct HomeLightsSection: View {
         scene.roomName.map { "\(scene.name), \($0)" } ?? scene.name
     }
 
+    /// Marque le mode tout de suite, puis attend que la file des commandes ait passé la scène (elle peut attendre
+    /// plus de 2 s derrière d'autres gestes) : en cas d'échec la marque s'efface, sinon l'état des lampes est relevé
+    /// une fois la scène installée.
     private func activate(_ scene: HueScene) {
         let hue = services.hue
         let clock = services.environment.clock
+        launches += 1
+        let launch = launches
         mark = HomeModeMark(sceneId: scene.id, roomId: scene.roomId, states: nil)
-        hue.perform("Scène \(scene.name)") { try await hue.activateScene(scene.id) }
+        let outcome = SceneOutcome()
+        let task = hue.perform("Scène \(scene.name)") {
+            do {
+                try await hue.activateScene(scene.id)
+            } catch {
+                outcome.failed = !(error is CancellationError)
+                throw error
+            }
+        }
         Task {
+            await task.value
+            guard launch == launches else { return }
+            if outcome.failed {
+                mark = nil
+                return
+            }
             try? await clock.sleep(for: HomeModeRules.settleDelay)
-            guard let current = mark, current.sceneId == scene.id, current.states == nil else { return }
-            mark = HomeModeRules.settled(current, lights: hue.lights, chargerId: hue.chargerPlugId)
+            guard launch == launches, let current = mark, current.states == nil else { return }
+            let settled = HomeModeRules.settled(current, lights: hue.lights, chargerId: hue.chargerPlugId)
+            // Scène remplacée dans la file par un geste plus récent qui a tout éteint : pas de mode à marquer.
+            mark = settled.states?.values.contains(where: \.isOn) == true ? settled : nil
         }
     }
 
@@ -253,7 +276,8 @@ private struct RoomRow: View {
                 }
             }
             .disabled(!reachable || !lights.contains(where: \.supportsDimming))
-            PowerSwitch(isOn: isOn, tintHex: hex, label: room.name, action: toggle)
+            PowerSwitch(isOn: isOn, tintHex: hex, label: room.name, value: status(state, brightness: brightness),
+                        action: toggle)
                 .disabled(!reachable)
         }
         .frame(height: HomeLightsSection.rowHeight)
@@ -285,40 +309,69 @@ private struct RoomRow: View {
     }
 }
 
-/// Interrupteur marche et arrêt à la manière d'iOS : rail de 54 x 32, de la couleur de la pièce quand elle est
-/// allumée (la couleur vient des données, pas d'une couleur d'état), zone de toucher de 60 pt. La bascule suit
-/// l'état affiché, que la réponse optimiste du service change aussitôt.
+/// Interrupteur marche et arrêt : un vrai `Toggle` (VoiceOver le lit comme un interrupteur) dessiné par
+/// `RoomSwitchStyle`. La bascule suit l'état affiché, que la réponse optimiste du service change aussitôt ;
+/// l'action reçoit l'état voulu, jamais un « inverse ».
 struct PowerSwitch: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.isEnabled) private var isEnabled
     let isOn: Bool
     /// Couleur de la pièce allumée ; nil : blanc.
     var tintHex: String?
     let label: String
+    /// Ce que VoiceOver lit après le nom : « 52 % », « 3 sur 4 », « Injoignable ». Nil : allumée ou éteinte.
+    var value: String?
     let action: (Bool) -> Void
 
     var body: some View {
-        let track = isOn ? (Color(hexString: tintHex) ?? theme.colors.primary) : theme.colors.track
-        Button { action(!isOn) } label: {
-            ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule().fill(track)
-                Circle()
-                    .fill(theme.colors.knob)
-                    .overlay(Circle().strokeBorder(Color.black.opacity(isOn ? 0.12 : 0), lineWidth: 1))
-                    .frame(width: 28, height: 28)
-                    .shadow(color: theme.knobShadow.color, radius: theme.knobShadow.radius, y: theme.knobShadow.y)
-                    .padding(2)
-            }
-            .frame(width: 54, height: 32)
-            .animation(.easeOut(duration: 0.15), value: isOn)
-            .frame(width: 60, height: 60)
-            .contentShape(Rectangle())
+        Toggle(isOn: Binding(get: { isOn }, set: { action($0) })) {
+            Text(label)
         }
-        .buttonStyle(.plain)
-        .opacity(isEnabled ? 1 : 0.4)
-        .accessibilityLabel(label)
-        .accessibilityValue(isOn ? "Allumée" : "Éteinte")
-        .accessibilityAddTraits(.isToggle)
+        .toggleStyle(RoomSwitchStyle(tintHex: tintHex, spokenLabel: label))
+        .accessibilityValue(value ?? (isOn ? "Allumée" : "Éteinte"))
+    }
+}
+
+/// Rail de 54 x 32 à la manière d'iOS, de la couleur de la pièce quand elle est allumée (couleur de données, pas
+/// d'état), dans une zone de toucher de 60 pt. Le libellé n'est pas dessiné : `spokenLabel` sert à VoiceOver
+/// (`accessibilityLabel` ne prend une vue qu'à partir d'iOS 18).
+struct RoomSwitchStyle: ToggleStyle {
+    var tintHex: String?
+    let spokenLabel: String
+
+    func makeBody(configuration: Configuration) -> some View {
+        RoomSwitch(configuration: configuration, tintHex: tintHex, spokenLabel: spokenLabel)
+    }
+
+    private struct RoomSwitch: View {
+        @Environment(\.theme) private var theme
+        @Environment(\.isEnabled) private var isEnabled
+        let configuration: Configuration
+        let tintHex: String?
+        let spokenLabel: String
+
+        var body: some View {
+            let isOn = configuration.isOn
+            let track = isOn ? (Color(hexString: tintHex) ?? theme.colors.primary) : theme.colors.track
+            Button { configuration.isOn.toggle() } label: {
+                ZStack(alignment: isOn ? .trailing : .leading) {
+                    Capsule().fill(track)
+                    Circle()
+                        .fill(theme.colors.knob)
+                        .overlay(Circle().strokeBorder(Color.black.opacity(isOn ? 0.12 : 0), lineWidth: 1))
+                        .frame(width: 28, height: 28)
+                        .shadow(color: theme.knobShadow.color, radius: theme.knobShadow.radius, y: theme.knobShadow.y)
+                        .padding(2)
+                }
+                .frame(width: 54, height: 32)
+                .animation(.easeOut(duration: 0.15), value: isOn)
+                .frame(width: 60, height: 60)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .opacity(isEnabled ? 1 : 0.4)
+            .accessibilityLabel(spokenLabel)
+            .accessibilityRemoveTraits(.isButton)
+            .accessibilityAddTraits(.isToggle)
+        }
     }
 }
 
@@ -430,4 +483,10 @@ struct HueNotPairedCard: View {
             }
         }
     }
+}
+
+/// Issue d'un lancement de scène, lue une fois la commande passée par la file.
+@MainActor
+private final class SceneOutcome {
+    var failed = false
 }

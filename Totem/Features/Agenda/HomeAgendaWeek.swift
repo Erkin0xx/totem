@@ -11,10 +11,7 @@ struct HomeAgendaWeek: View {
     @State private var focus: AgendaDay?
     @State private var revision = 0
     /// Hauteur de la zone des rendez-vous, la même pour les sept colonnes.
-    @State private var eventsHeight: CGFloat = 0
 
-    static let lineHeight: CGFloat = 42
-    static let lineSpacing: CGFloat = 6
     static let columnSpacing: CGFloat = 8
 
     var body: some View {
@@ -26,15 +23,13 @@ struct HomeAgendaWeek: View {
                 birthdays: services.contacts.upcomingBirthdays, bins: services.settings.value.bins,
                 forecasts: services.weather.snapshot?.daily ?? [], time: time
             )
-            let capacity = AgendaWeekRules.lineCapacity(height: eventsHeight, lineHeight: Self.lineHeight,
-                                                         spacing: Self.lineSpacing)
             Card(padding: theme.space.cardPaddingCompact) {
                 switch calendar.authorization {
                 case .fullAccess:
                     HStack(alignment: .top, spacing: Self.columnSpacing) {
                         ForEach(days) { day in
                             Button { focus = day } label: {
-                                DayColumn(day: day, capacity: capacity, now: timeline.date, eventsHeight: $eventsHeight)
+                                DayColumn(day: day, now: timeline.date)
                             }
                             .buttonStyle(DayColumnStyle(isToday: day.isToday))
                         }
@@ -55,8 +50,9 @@ struct HomeAgendaWeek: View {
                     .padding(theme.space.cardPaddingCompact + 8)
                     .allowsHitTesting(false)
             }
-            .task(id: WeekKey(day: time.startOfDay(timeline.date), count: calendar.events.count,
-                              authorized: calendar.authorization == .fullAccess, revision: revision)) {
+            .task(id: WeekKey(day: time.startOfDay(timeline.date), calendarRevision: calendar.revision,
+                              events: calendar.events, authorized: calendar.authorization == .fullAccess,
+                              revision: revision)) {
                 data = await WeekData.load(from: services, now: timeline.date)
             }
         }
@@ -67,9 +63,12 @@ struct HomeAgendaWeek: View {
     }
 }
 
+/// Relecture des sept jours : nouveau jour, relecture du magasin (tout changement d'un calendrier), événements
+/// d'aujourd'hui et de demain modifiés, statut posé depuis la feuille.
 private struct WeekKey: Hashable {
     var day: Date
-    var count: Int
+    var calendarRevision: Int
+    var events: [CalendarEvent]
     var authorized: Bool
     var revision: Int
 }
@@ -130,33 +129,31 @@ private struct DayColumn: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     let day: AgendaDay
-    let capacity: Int
     let now: Date
-    @Binding var eventsHeight: CGFloat
+    /// Hauteur laissée aux rendez-vous, propre à chaque colonne : un statut ou un férié en prend une part.
+    @State private var eventsHeight: CGFloat = 0
 
     var body: some View {
         let format = FrenchFormat(time: services.environment.time)
-        let visible = AgendaWeekRules.visibleEvents(count: day.events.count, capacity: capacity)
+        let lines = AgendaWeekRules.eventLines(count: day.events.count, height: eventsHeight)
         VStack(alignment: .leading, spacing: 8) {
             header
             weather(format: format)
             tag
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                    if day.isToday { eventsHeight = height }
-                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { eventsHeight = $0 }
                 .overlay(alignment: .topLeading) {
-                    VStack(alignment: .leading, spacing: HomeAgendaWeek.lineSpacing) {
-                        ForEach(day.events.prefix(visible.shown)) { event in
-                            WeekEventLine(event: event, format: format)
-                                .frame(height: HomeAgendaWeek.lineHeight)
+                    VStack(alignment: .leading, spacing: AgendaWeekRules.lineSpacing) {
+                        ForEach(day.events.prefix(lines.shown)) { event in
+                            WeekEventLine(event: event, format: format, day: day.date, titleLines: lines.twoLineTitles ? 2 : 1)
+                                .frame(height: lines.lineHeight, alignment: .top)
                         }
-                        if visible.more > 0 {
-                            Text(HomeHeaderRules.foldedText(visible.more))
+                        if lines.more > 0 {
+                            Text(HomeHeaderRules.foldedText(lines.more))
                                 .font(TotemFont.caption.monospacedDigit())
                                 .foregroundStyle(theme.colors.textMuted)
-                                .frame(height: HomeAgendaWeek.lineHeight, alignment: .leading)
+                                .frame(height: AgendaWeekRules.oneLineHeight, alignment: .topLeading)
                         }
                     }
                 }
@@ -221,7 +218,8 @@ private struct DayColumn: View {
         .frame(height: 24, alignment: .leading)
     }
 
-    /// Un point par bac (sa couleur), un cadeau par anniversaire : discrets, en bas de la colonne.
+    /// Un cadeau par anniversaire, une poubelle les jours de ramassage : discrets et neutres, en bas de la colonne
+    /// (le vert du bac ne doit pas se confondre avec le vert des états).
     private var dots: some View {
         HStack(spacing: 6) {
             ForEach(day.birthdays) { _ in
@@ -229,10 +227,10 @@ private struct DayColumn: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(theme.colors.textMuted)
             }
-            ForEach(day.bins) { bin in
-                Circle()
-                    .fill(Color(hexString: bin.colorHex) ?? theme.colors.textMuted)
-                    .frame(width: 8, height: 8)
+            if !day.bins.isEmpty {
+                Image(systemName: "trash.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(theme.colors.textMuted)
             }
         }
         .frame(height: 14, alignment: .leading)
@@ -258,27 +256,44 @@ private struct DayColumn: View {
     }
 }
 
-/// Un rendez-vous dans une colonne : heure en petit, titre dessous, barre de la couleur du calendrier.
+/// Un rendez-vous dans une colonne : rail neutre, point de la couleur du calendrier devant l'heure, titre dessous.
 private struct WeekEventLine: View {
     @Environment(\.theme) private var theme
     let event: CalendarEvent
     let format: FrenchFormat
+    let day: Date
+    let titleLines: Int
+
+    private var timeText: String {
+        switch AgendaWeekRules.eventTime(event, on: day, time: format.time) {
+        case .allDay: "Journée"
+        case .start(let start): format.clock(start)
+        case .until(let end): "Jusqu'à \(format.clock(end))"
+        }
+    }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .top, spacing: 6) {
             Capsule()
-                .fill(Color(hexString: event.colorHex) ?? theme.colors.textMuted)
+                .fill(theme.colors.textTertiary)
                 .frame(width: 3)
                 .padding(.vertical, 3)
             VStack(alignment: .leading, spacing: 0) {
-                Text(event.isAllDay ? "Journée" : format.clock(event.start))
-                    .font(TotemFont.caption.monospacedDigit())
-                    .foregroundStyle(theme.colors.textMuted)
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(Color(hexString: event.colorHex) ?? theme.colors.textMuted)
+                        .frame(width: 6, height: 6)
+                    Text(timeText)
+                        .font(TotemFont.caption.monospacedDigit())
+                        .foregroundStyle(theme.colors.textMuted)
+                        .lineLimit(1)
+                }
                 Text(event.title)
                     .font(TotemFont.body)
                     .foregroundStyle(theme.colors.text)
+                    .lineLimit(titleLines)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .lineLimit(1)
         }
     }
 }

@@ -103,7 +103,7 @@ struct HomePage: View {
     private func slotView(_ slot: HomeCardSlot) -> some View {
         switch slot {
         case .messages: HomeMessagesBanner()
-        case .today: HomeSunCard(variant: .morning)
+        case .today: HomeSunCard()
         case .lights: HomeLightsSection()
         case .agenda: HomeAgendaCard()
         case .music: HomeMusicCard()
@@ -115,7 +115,7 @@ struct HomePage: View {
     }
 }
 
-/// Feuille des cartes repliées : seule entrée de l'énergie et de la santé quand l'accueil est plein.
+/// Feuille des cartes repliées : celles que le gabarit n'a pas pu placer, ouvertes par la pastille « N de plus ».
 private struct HomeFoldedSheet<CardView: View>: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
@@ -162,17 +162,21 @@ private struct HomeSlotCard<Content: View>: View {
     @State var place = HomeGridLayout.Placement.shown
 
     var body: some View {
-        content
-            .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-            .transformEnvironment(\.flattensGlass) { if place != .shown { $0 = true } }
-            .accessibilityHidden(place != .shown)
-            .onGeometryChange(for: HomeGridLayout.Placement.self) { proxy in
-                HomeGridLayout.placement(ofMinX: proxy.frame(in: .named(HomeGridLayout.space)).minX)
-            } action: { place in
-                self.place = place
-                guard tracksFolding else { return }
-                if place == .folded { folded.insert(slot) } else { folded.remove(slot) }
-            }
+        // La variante d'agenda écartée (carte du jour en format Semaine, ou l'inverse) n'est pas dessinée : souple
+        // et jamais mesurée par le gabarit, elle peut rester vide sans changer la mise en page.
+        Group {
+            if place == .unused { Color.clear } else { content }
+        }
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        .transformEnvironment(\.flattensGlass) { if place != .shown { $0 = true } }
+        .accessibilityHidden(place != .shown)
+        .onGeometryChange(for: HomeGridLayout.Placement.self) { proxy in
+            HomeGridLayout.placement(ofMinX: proxy.frame(in: .named(HomeGridLayout.space)).minX)
+        } action: { place in
+            self.place = place
+            guard tracksFolding else { return }
+            if place == .folded { folded.insert(slot) } else { folded.remove(slot) }
+        }
     }
 }
 

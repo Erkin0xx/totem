@@ -231,7 +231,7 @@ private struct DayFocusSummary: View {
                      trailing: event.isAllDay ? "Journée" : "\(format.clock(event.start)) à \(format.clock(event.end))")
             }
             ForEach(day.bins) { bin in
-                line(color: Color(hexString: bin.colorHex), symbol: "trash.fill", title: "\(bin.label) ramassé", trailing: "")
+                line(color: nil, symbol: "trash.fill", title: "\(bin.label) ramassé", trailing: "")
             }
         }
         .padding(16)

@@ -11,6 +11,7 @@ class LiveCalendarService: CalendarService {
     private(set) var authorization: CalendarAuthorization
     private(set) var events: [CalendarEvent] = []
     private(set) var calendars: [CalendarInfo] = []
+    private(set) var revision = 0
 
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var changesTask: Task<Void, Never>?
@@ -82,6 +83,7 @@ class LiveCalendarService: CalendarService {
     func willRead(now: Date) {}
 
     func refresh() async {
+        defer { revision += 1 }
         authorization = store.authorization
         guard authorization == .fullAccess else {
             events = []

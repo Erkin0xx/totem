@@ -136,8 +136,8 @@ private struct HomeContextPillView: View {
     private func content(format: FrenchFormat) -> Content {
         switch pill {
         case .bins(let reminder):
-            let tint = reminder.rules.count == 1 ? Color(hexString: reminder.rules[0].colorHex) : nil
-            return Content(symbol: "trash.fill", tint: tint ?? theme.colors.text,
+            // Picto neutre : le vert du bac se confondrait avec le vert des états.
+            return Content(symbol: "trash.fill", tint: theme.colors.textMuted,
                            text: "\(reminder.title) à sortir")
         case .soon(let title, let start):
             return Content(symbol: "calendar", tint: theme.colors.textMuted,

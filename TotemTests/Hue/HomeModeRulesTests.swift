@@ -50,6 +50,40 @@ struct HomeModeRulesTests {
         #expect(HomeModeRules.modes(scenes: [], chosen: [nil, nil], homeRooms: []).isEmpty)
     }
 
+    @Test func settingsLabelAndFallbackForADeletedScene() {
+        let scenes = [scene("chal", "Chaleureux"), scene("jour", "Jour"), scene("cine", "Cinéma")]
+        // « Automatique (X) » se calcule sans le choix de la place : Chaleureux même si Cinéma y est choisi.
+        #expect(HomeModeRules.automatic(place: 0, scenes: scenes, chosen: ["cine", nil], homeRooms: [])?.id == "chal")
+        // Le choix de l'autre place est respecté.
+        #expect(HomeModeRules.automatic(place: 1, scenes: scenes, chosen: [nil, "chal"], homeRooms: [])?.id == "jour")
+        // « Jour » pris par le premier bouton : le second ne prend pas Chaleureux, nommé pour l'autre place.
+        #expect(HomeModeRules.automatic(place: 1, scenes: scenes, chosen: ["jour", nil], homeRooms: [])?.id == "cine")
+        // Scène supprimée du pont : le sélecteur repasse sur Automatique.
+        #expect(HomeModeRules.choice(place: 0, chosen: ["gone", "jour"], scenes: scenes) == nil)
+        #expect(HomeModeRules.choice(place: 1, chosen: ["gone", "jour"], scenes: scenes) == "jour")
+        #expect(HomeModeRules.choice(place: 1, chosen: [nil], scenes: scenes) == nil)
+    }
+
+    @Test func legacyHomeScenesBecomeTheModes() throws {
+        // Réglages d'avant les modes : les deux premières scènes de l'ancienne rangée deviennent les modes.
+        let legacy = Data(#"{"homeRoomIds":["salon"],"homeSceneIds":["cine","nuit","jour"]}"#.utf8)
+        let migrated = try JSONDecoder().decode(HueSettings.self, from: legacy)
+        #expect(migrated.homeModeSceneIds == ["cine", "nuit"])
+        #expect(migrated.homeRoomIds == ["salon"])
+        let one = try JSONDecoder().decode(HueSettings.self, from: Data(#"{"homeSceneIds":["cine"]}"#.utf8))
+        #expect(one.homeModeSceneIds == ["cine", nil])
+        // Un mode déjà réglé gagne ; aucun mode réglé : l'ancienne rangée sert encore.
+        let both = Data(#"{"homeSceneIds":["cine"],"homeModeSceneIds":[null,"jour"]}"#.utf8)
+        #expect(try JSONDecoder().decode(HueSettings.self, from: both).homeModeSceneIds == [nil, "jour"])
+        let unset = Data(#"{"homeSceneIds":["cine","nuit"],"homeModeSceneIds":[null,null]}"#.utf8)
+        #expect(try JSONDecoder().decode(HueSettings.self, from: unset).homeModeSceneIds == ["cine", "nuit"])
+        let fresh = try JSONDecoder().decode(HueSettings.self, from: Data("{}".utf8))
+        #expect(fresh.homeModeSceneIds == [nil, nil])
+        // L'ancienne clé n'est plus écrite.
+        let encoded = try String(decoding: JSONEncoder().encode(migrated), as: UTF8.self)
+        #expect(!encoded.contains("homeSceneIds"))
+    }
+
     @Test func theModeStaysMarkedUntilTheRoomChanges() {
         let lights = [lamp("a", room: salon, 60), lamp("b", room: salon, 40), lamp("c", room: chambre, on: false)]
         let launched = HomeModeMark(sceneId: "chal", roomId: salon.id, states: nil)

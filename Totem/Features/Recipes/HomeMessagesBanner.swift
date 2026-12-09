@@ -62,7 +62,7 @@ struct HomeMessagesBanner: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if count > 1 {
-                    Text("+\(count - 1)")
+                    Text(HomeHeaderRules.foldedText(count - 1))
                         .font(TotemFont.caption.monospacedDigit())
                         .foregroundStyle(theme.colors.text)
                         .padding(.horizontal, 10)

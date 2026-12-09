@@ -107,8 +107,7 @@ struct LightsSettingsView: View {
         @Bindable var settings = services.settings
         let hue = services.hue
         let rooms = HueSelection.homeRooms(hue.rooms, chosen: settings.value.hue.homeRoomIds)
-        let modes = HomeModeRules.modes(scenes: hue.scenes, chosen: settings.value.hue.homeModeSceneIds,
-                                        homeRooms: rooms)
+        let chosen = settings.value.hue.homeModeSceneIds
         Form {
             Section {
                 SettingsLink(subpage: .hueBridge, value: bridgeText(hue))
@@ -118,7 +117,9 @@ struct LightsSettingsView: View {
             Section {
                 ForEach(0..<HomeModeRules.modeCount, id: \.self) { place in
                     Picker(place == 0 ? "Premier mode" : "Second mode", selection: modeBinding(place)) {
-                        Text(modes.indices.contains(place) ? "Automatique (\(modes[place].name))" : "Automatique")
+                        let automatic = HomeModeRules.automatic(place: place, scenes: hue.scenes, chosen: chosen,
+                                                                homeRooms: rooms)
+                        Text(automatic.map { "Automatique (\($0.name))" } ?? "Automatique")
                             .tag(String?.none)
                         ForEach(hue.scenes) { scene in
                             Text(scene.roomName.map { "\(scene.name), \($0)" } ?? scene.name)
@@ -142,9 +143,9 @@ struct LightsSettingsView: View {
 
     private func modeBinding(_ place: Int) -> Binding<String?> {
         let settings = services.settings
+        let hue = services.hue
         return Binding {
-            let ids = settings.value.hue.homeModeSceneIds
-            return ids.indices.contains(place) ? ids[place] : nil
+            HomeModeRules.choice(place: place, chosen: settings.value.hue.homeModeSceneIds, scenes: hue.scenes)
         } set: { id in
             var ids = settings.value.hue.homeModeSceneIds
             while ids.count < HomeModeRules.modeCount { ids.append(nil) }

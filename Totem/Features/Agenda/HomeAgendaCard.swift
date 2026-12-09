@@ -69,7 +69,7 @@ struct HomeAgendaCard: View {
         .onHomeReturnOrCover { showsStatuses = false }
     }
 
-    /// Les statuts posés en journée entière (« JTT ») sont dans la pastille de l'en-tête, pas dans la liste.
+    /// Les statuts posés en journée entière (« JTT ») sont dans la pastille de statut de la carte, pas dans la liste.
     private func withoutStatuses(_ events: [CalendarEvent]) -> [CalendarEvent] {
         events.filter { !($0.isAllDay && DayStatusRules.kind(ofTitle: $0.title) != nil) }
     }
@@ -189,7 +189,7 @@ private struct AgendaList: View {
     }
 }
 
-/// Barre de la couleur du calendrier, titre, heure de début ; en cours : point blanc et heure de fin.
+/// Rail neutre, point de la couleur du calendrier, titre, heure de début ; en cours : point blanc et heure de fin.
 private struct EventRow: View {
     @Environment(\.theme) private var theme
     let event: CalendarEvent
@@ -200,8 +200,11 @@ private struct EventRow: View {
         let isOngoing = !event.isAllDay && event.start <= now && now < event.end
         HStack(spacing: theme.space.grid) {
             Capsule()
-                .fill(Color(hexString: event.colorHex) ?? theme.colors.textMuted)
+                .fill(theme.colors.textTertiary)
                 .frame(width: 4, height: 24)
+            Circle()
+                .fill(Color(hexString: event.colorHex) ?? theme.colors.textMuted)
+                .frame(width: 8, height: 8)
             Text(event.title)
                 .font(TotemFont.body)
                 .foregroundStyle(theme.colors.text)
@@ -244,8 +247,11 @@ private struct BirthdayRow: View {
     var body: some View {
         HStack(spacing: theme.space.grid) {
             Capsule()
-                .fill(theme.colors.textMuted)
+                .fill(theme.colors.textTertiary)
                 .frame(width: 4, height: 24)
+            Circle()
+                .fill(theme.colors.textMuted)
+                .frame(width: 8, height: 8)
             Text("Anniversaire de \(birthday.name)")
                 .font(TotemFont.body)
                 .foregroundStyle(theme.colors.text)

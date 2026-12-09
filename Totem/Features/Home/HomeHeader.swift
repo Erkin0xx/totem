@@ -41,7 +41,7 @@ struct HomeHeader: View {
                         .foregroundStyle(theme.colors.textMuted)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                     Spacer(minLength: theme.space.gutter)
-                    HomeQuickActions(wake: wake)
+                    HomeQuickActions(wake: wake, now: timeline.date)
                 }
                 .frame(height: Self.actionsHeight)
                 HStack(alignment: .bottom, spacing: theme.space.gutter) {
@@ -117,6 +117,7 @@ private struct HomeQuickActions: View {
     @Environment(\.theme) private var theme
     @Environment(\.showGuestWifi) private var showGuestWifi
     let wake: WakeAlarmsSnapshot?
+    let now: Date
 
     var body: some View {
         HStack(spacing: theme.space.iconGap) {
@@ -140,10 +141,7 @@ private struct HomeQuickActions: View {
     private var times: [WallClock] { wake?.choice.enabledSorted ?? [] }
 
     private var wakeText: String {
-        guard wake != nil else { return "Réveil" }
-        guard let first = times.first else { return "Aucun réveil" }
-        let more = times.count > 1 ? " +\(times.count - 1)" : ""
-        return WakeAlarmRules.timeText(first) + more
+        HomeHeaderRules.wakeText(first: times.first, isLoaded: wake != nil, now: now, time: services.environment.time)
     }
 
     private var wakeSpoken: String {
@@ -194,15 +192,15 @@ private struct QuickActionStyle: ButtonStyle {
 }
 
 /// AirPlay : la pastille ouvre directement le sélecteur de sortie d'iOS. `AVRoutePickerView` n'a pas d'API pour
-/// s'ouvrir par le code : sa vue, transparente, couvre toute la pastille et reçoit le toucher elle-même.
+/// s'ouvrir par le code : sa vue, transparente, couvre toute la zone de toucher de 60 pt et reçoit le toucher elle-même.
 private struct AirPlayQuickAction: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
         QuickActionLabel(systemImage: "airplayaudio", text: "AirPlay")
             .glass(Capsule())
-            .overlay { InvisibleRoutePicker() }
             .frame(minWidth: theme.space.minTouch, minHeight: theme.space.minTouch)
+            .overlay { InvisibleRoutePicker() }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("AirPlay, choisir la sortie audio")
             .accessibilityAddTraits(.isButton)

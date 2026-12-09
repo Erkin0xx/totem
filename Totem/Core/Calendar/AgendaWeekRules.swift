@@ -57,8 +57,23 @@ struct AgendaDay: Identifiable, Hashable, Sendable {
 /// Bande des sept jours de l'accueil (format Semaine, décision 029). Pure : horloge et fuseau injectés.
 enum AgendaWeekRules {
     static let dayCount = 7
-    /// Lignes de rendez-vous par jour, au plus ; au-delà, la dernière ligne devient « N de plus ».
-    static let maxEventLines = 3
+    /// Rendez-vous sur trois lignes : heure, puis titre sur deux lignes.
+    static let twoLineHeight: CGFloat = 62
+    /// Rendez-vous sur deux lignes : heure, puis titre sur une ligne, quand la bande est basse.
+    static let oneLineHeight: CGFloat = 42
+    static let lineSpacing: CGFloat = 6
+
+    /// Mise en page des rendez-vous d'une colonne.
+    struct EventLines: Equatable, Sendable {
+        /// Titre sur deux lignes (sinon une).
+        var twoLineTitles: Bool
+        /// Rendez-vous affichés.
+        var shown: Int
+        /// Rendez-vous comptés dans la dernière ligne, « N de plus » ; 0 : pas de ligne.
+        var more: Int
+
+        var lineHeight: CGFloat { twoLineTitles ? AgendaWeekRules.twoLineHeight : AgendaWeekRules.oneLineHeight }
+    }
 
     static func days(now: Date, events: [CalendarEvent], statuses: [DayStatus], holidays: [Holiday],
                      birthdays: [Birthday], bins: BinSettings, forecasts: [DayForecast],
@@ -88,6 +103,21 @@ enum AgendaWeekRules {
         }
     }
 
+    /// Heure montrée devant un rendez-vous dans la colonne de `day` : un rendez-vous de plusieurs jours garde son
+    /// heure de début le premier jour, puis « jusqu'à » son heure de fin le dernier, et « Journée » entre les deux.
+    enum EventTime: Equatable, Sendable {
+        case allDay
+        case start(Date)
+        case until(Date)
+    }
+
+    static func eventTime(_ event: CalendarEvent, on day: Date, time: TimeContext) -> EventTime {
+        if event.isAllDay { return .allDay }
+        let interval = time.dayInterval(containing: day)
+        if event.start >= interval.start { return .start(event.start) }
+        return event.end <= interval.end ? .until(event.end) : .allDay
+    }
+
     /// Statut posé, sinon férié, sinon pont.
     static func tag(on day: Date, statuses: [DayStatus], holidays: [Holiday], time: TimeContext) -> AgendaDayTag? {
         if let status = DayStatusRules.status(on: day, in: statuses, time: time) { return .status(status.kind) }
@@ -106,17 +136,32 @@ enum AgendaWeekRules {
         return (isHoliday(before) && isOff(after)) || (isHoliday(after) && isOff(before))
     }
 
-    /// Lignes de rendez-vous qui tiennent dans `height`, `maxEventLines` au plus.
+    /// Lignes entières de `lineHeight` qui tiennent dans `height`, autant que la hauteur le permet.
     static func lineCapacity(height: CGFloat, lineHeight: CGFloat, spacing: CGFloat) -> Int {
-        guard height.isFinite else { return maxEventLines }
+        guard height.isFinite else { return .max }
         guard height >= lineHeight else { return 0 }
-        return min(maxEventLines, Int((height + spacing) / (lineHeight + spacing)))
+        return Int((height + spacing + 0.5) / (lineHeight + spacing))
     }
 
-    /// Rendez-vous affichés et restants : tous s'ils tiennent, sinon la dernière ligne dit « N de plus ».
-    static func visibleEvents(count: Int, capacity: Int) -> (shown: Int, more: Int) {
-        guard count > capacity else { return (count, 0) }
-        let shown = max(0, capacity - 1)
+    /// Titres sur deux lignes tant que la bande montre au moins deux rendez-vous ainsi ; sur une ligne quand elle
+    /// est basse, ou quand des rendez-vous ne tiennent pas et qu'une ligne par titre en montre davantage. Autant de
+    /// rendez-vous que la hauteur en laisse ; s'ils ne tiennent pas tous, la ligne « N de plus » (une ligne courte)
+    /// prend la dernière place, après autant de rendez-vous qu'il en tient au-dessus : jamais de « N de plus »
+    /// au-dessus d'une place où un rendez-vous tiendrait.
+    static func eventLines(count: Int, height: CGFloat) -> EventLines {
+        let twoLines = fit(count: count, height: height, lineHeight: twoLineHeight)
+        let oneLine = fit(count: count, height: height, lineHeight: oneLineHeight)
+        let isTwoLine = lineCapacity(height: height, lineHeight: twoLineHeight, spacing: lineSpacing) >= 2
+            && twoLines.shown >= oneLine.shown
+        let chosen = isTwoLine ? twoLines : oneLine
+        return EventLines(twoLineTitles: isTwoLine, shown: chosen.shown, more: chosen.more)
+    }
+
+    private static func fit(count: Int, height: CGFloat, lineHeight: CGFloat) -> (shown: Int, more: Int) {
+        guard count > lineCapacity(height: height, lineHeight: lineHeight, spacing: lineSpacing) else { return (count, 0) }
+        let above = lineCapacity(height: height - oneLineHeight - lineSpacing, lineHeight: lineHeight,
+                                 spacing: lineSpacing)
+        let shown = min(count - 1, above)
         return (shown, count - shown)
     }
 }

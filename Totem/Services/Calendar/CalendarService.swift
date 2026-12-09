@@ -6,6 +6,9 @@ protocol CalendarService: TotemService {
     /// Événements du jour et du lendemain matin, triés, déjà marqués `isPartner`.
     var events: [CalendarEvent] { get }
     var calendars: [CalendarInfo] { get }
+    /// Compte les relectures du magasin (changement dans un calendrier, passage périodique) : la bande de la
+    /// semaine de l'accueil relit ses sept jours quand il change.
+    var revision: Int { get }
 
     func start() async
     func stop()
@@ -19,6 +22,10 @@ protocol CalendarService: TotemService {
     func setStatus(_ kind: DayStatusKind, days: DateInterval) async throws
     /// Supprime l'événement, seulement s'il a été créé par Totem.
     func removeStatus(_ status: DayStatus) async throws
+}
+
+extension CalendarService {
+    var revision: Int { 0 }
 }
 
 enum CalendarError: LocalizedError {

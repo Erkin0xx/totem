@@ -1,30 +1,21 @@
 import SwiftUI
 
-/// Carte Soleil de l'accueil (demi-carte) : l'arc du jour, et un seul complément.
-/// Le matin, le parapluie et l'heure de début s'il va pleuvoir ; le soir, de trois heures avant le coucher à une
-/// demi-heure après, une étincelle si le ciel promet un beau coucher. Le reste est sur la page Météo.
+/// Carte Soleil de l'accueil (demi-carte) : l'arc du jour, et un seul complément, le parapluie et l'heure de
+/// début s'il va pleuvoir, ou l'heure du prochain lever la nuit. Le reste est sur la page Météo.
 struct HomeSunCard: View {
-    enum Variant {
-        case morning, evening
-    }
-
-    static let eveningLeadTime: TimeInterval = 3 * 3600
-
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
-    let variant: Variant
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             let time = services.environment.time
             let snapshot = services.weather.snapshot
             if let snapshot, let today = snapshot.daily.first(where: { time.isSameDay($0.date, context.date) }),
-               let sunrise = today.sunrise, let sunset = today.sunset, isVisible(snapshot, now: context.date) {
+               let sunrise = today.sunrise, let sunset = today.sunset {
                 let format = FrenchFormat(time: time)
                 Button { services.router.show(.weather) } label: {
                     Card(padding: theme.space.cardPaddingCompact, alignment: .leading) {
-                        SunArcLayout(sunrise: sunrise, sunset: sunset, now: context.date, format: format,
-                                     emphasizesSunset: variant == .evening) {
+                        SunArcLayout(sunrise: sunrise, sunset: sunset, now: context.date, format: format) {
                             complement(snapshot, now: context.date, format: format)
                         }
                     }
@@ -37,20 +28,9 @@ struct HomeSunCard: View {
         }
     }
 
-    private func isVisible(_ snapshot: WeatherSnapshot, now: Date) -> Bool {
-        switch variant {
-        case .morning:
-            return true
-        case .evening:
-            guard let sky = snapshot.sunsetSky else { return false }
-            return now >= sky.sunset.addingTimeInterval(-Self.eveningLeadTime)
-                && now < sky.sunset.addingTimeInterval(SunsetSkyRules.afterglow)
-        }
-    }
-
     /// Pluie de la journée ; rien si la pastille de l'en-tête annonce déjà la pluie dans l'heure.
     private func rainStart(_ snapshot: WeatherSnapshot, now: Date) -> Date? {
-        guard variant == .morning, RainOutlook.evaluate(services.weather.nowcast, now: now) == nil else { return nil }
+        guard RainOutlook.evaluate(services.weather.nowcast, now: now) == nil else { return nil }
         return ArrivalDepartureRules.rainNote(now: now, threshold: services.settings.value.automations.rainThresholdPercent,
                                               weather: snapshot, nowcast: services.weather.nowcast,
                                               time: services.environment.time)
@@ -88,10 +68,6 @@ struct HomeSunCard: View {
                     .lineLimit(1)
             }
             .foregroundStyle(theme.colors.text)
-        } else if variant == .evening, let sky = snapshot.sunsetSky, sky.quality >= .nice {
-            Image(systemName: "sparkles")
-                .font(.system(size: 28, weight: .semibold))
-                .foregroundStyle(theme.colors.text)
         }
     }
 
@@ -102,9 +78,6 @@ struct HomeSunCard: View {
         }
         if let next = nightSunrise(snapshot, now: now), next != sunrise {
             parts.append("prochain lever à \(format.spokenClock(next))")
-        }
-        if variant == .evening, let sky = snapshot.sunsetSky {
-            parts.append(sky.quality.headline.lowercased())
         }
         return parts.joined(separator: ", ")
     }
@@ -120,7 +93,6 @@ struct SunArcLayout<Complement: View>: View {
     let sunset: Date
     let now: Date
     let format: FrenchFormat
-    var emphasizesSunset = false
     @ViewBuilder var complement: Complement
 
     var body: some View {
@@ -139,8 +111,7 @@ struct SunArcLayout<Complement: View>: View {
     }
 
     private func arc(_ size: CGSize) -> some View {
-        SunArcView(sunrise: sunrise, sunset: sunset, now: now, format: format, emphasizesSunset: emphasizesSunset,
-                   size: size)
+        SunArcView(sunrise: sunrise, sunset: sunset, now: now, format: format, size: size)
     }
 }
 

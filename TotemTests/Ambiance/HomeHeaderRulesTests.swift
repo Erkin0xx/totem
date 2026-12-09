@@ -70,8 +70,10 @@ struct HomeHeaderRulesTests {
                         wakeElsewhere: true) == .morning(title: "Dentiste", start: dentist.start))
         // Après midi : pas un rendez-vous du matin.
         #expect(context(at: now, events: [lunch], evening: true) == nil)
-        // Jour de repos (RTT, congé, férié) : rien.
+        // Jour de repos (RTT, congé, férié) : l'heure du réveil se tait, le dentiste du matin reste.
         #expect(context(at: now, events: [dentist], evening: true, wake: WallClock(hour: 7, minute: 15), off: true)
+                == .morning(title: "Dentiste", start: dentist.start))
+        #expect(context(at: now, events: [lunch], evening: true, wake: WallClock(hour: 7, minute: 15), off: true)
                 == nil)
         // Pas le soir : rien.
         #expect(context(at: "2026-12-09T15:00:00+01:00", events: [dentist]) == nil)
@@ -81,6 +83,21 @@ struct HomeHeaderRulesTests {
         let dentist = timedEvent("Dentiste", "2026-12-10T08:45:00+01:00", hours: 1)
         #expect(context(at: "2026-12-10T00:30:00+01:00", events: [dentist], evening: true)
                 == .morning(title: "Dentiste", start: dentist.start))
+    }
+
+    @Test func theWakeActionSaysWhichMorning() {
+        let wake = WallClock(hour: 7, minute: 15)
+        #expect(HomeHeaderRules.wakeText(first: wake, isLoaded: true, now: iso("2026-12-09T21:00:00+01:00"),
+                                         time: time) == "Demain 7:15")
+        #expect(HomeHeaderRules.wakeText(first: wake, isLoaded: true, now: iso("2026-12-09T11:00:00+01:00"),
+                                         time: time) == "Demain 7:15")
+        // Avant 4 h, le réveil visé est celui de ce matin.
+        #expect(HomeHeaderRules.wakeText(first: wake, isLoaded: true, now: iso("2026-12-10T01:30:00+01:00"),
+                                         time: time) == "7:15")
+        #expect(HomeHeaderRules.wakeText(first: nil, isLoaded: true, now: iso("2026-12-09T21:00:00+01:00"),
+                                         time: time) == "Aucun réveil")
+        #expect(HomeHeaderRules.wakeText(first: wake, isLoaded: false, now: iso("2026-12-09T21:00:00+01:00"),
+                                         time: time) == "Réveil")
     }
 
     @Test func eveningFollowsTheDisplayedMomentOrTheClock() {

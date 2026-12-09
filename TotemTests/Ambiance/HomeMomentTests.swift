@@ -380,6 +380,18 @@ struct HomeGridFitTests {
         #expect(first[0] - 32 - 40 - 104 - 60 - 3 * 12 >= 100)
     }
 
+    @Test func theWeekIsKeptAtExactlyItsMinimumHeight() {
+        // Rangée 1 à 257 pt : 545 pt de rangées laissent 545 - 257 - 16 = 272 pt à la bande, juste assez.
+        let exact = HomeGridFit.layout(items: evening, width: Self.size.width, height: 545, spacing: 16,
+                                       preferred: .week, ideal: eveningIdeal)
+        #expect(exact.format == .week)
+        #expect(exact.secondRowHeight == HomeGridFit.weekMinimumHeight)
+        #expect(exact.frames[2]?.height == HomeGridFit.weekMinimumHeight)
+        let below = HomeGridFit.layout(items: evening, width: Self.size.width, height: 544, spacing: 16,
+                                       preferred: .week, ideal: eveningIdeal)
+        #expect(below.format == .day)
+    }
+
     @Test func keepsWeekRule() {
         #expect(HomeGridFit.keepsWeek(weekHeight: 300, foldsPriorityCard: false))
         #expect(!HomeGridFit.keepsWeek(weekHeight: HomeGridFit.weekMinimumHeight - 1, foldsPriorityCard: false))
