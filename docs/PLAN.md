@@ -169,7 +169,7 @@ Plan et suivi des lots V2-1 à V2-10 : `docs/V2.md`. Viennent ensuite les décis
 | F1 Finition des croisements | fusionné | `lot2/finition` |
 | F2 Finition de l'accueil | fusionné (1379 tests) | `lot2/accueil` |
 | F3 Docs à jour | fusionné | `lot2/docs-final` |
-| N1 Dock en bas et transitions de page | fait, en attente de revue (1401 tests ; décision 028) | `lot2/dock` |
+| N1 Dock en bas et transitions de page | fait, revu, corrigé, en attente de fusion (1433 tests après fusion de v2 ; décision 028) | `lot2/dock` |
 
 Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par Erki le 8 décembre). Aucun push sur `main`, aucun projet Supabase créé par les lots.
 
