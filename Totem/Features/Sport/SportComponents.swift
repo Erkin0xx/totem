@@ -6,11 +6,12 @@ struct SportListCard<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        Card(padding: 18) {
+        Card {
             VStack(alignment: .leading, spacing: 4) {
                 CardLabel(title)
                     .lineLimit(1)
                     .padding(.bottom, 4)
+                    .accessibilityAddTraits(.isHeader)
                 content
             }
         }
@@ -28,7 +29,7 @@ struct RankRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(position)
-                .font(.system(size: 17).monospacedDigit())
+                .font(TotemFont.body.monospacedDigit())
                 .foregroundStyle(theme.colors.textMuted)
                 .frame(width: 26, alignment: .trailing)
             Text(name)
@@ -43,11 +44,12 @@ struct RankRow: View {
             }
             Spacer(minLength: 8)
             Text(value)
-                .font(.system(size: 17).monospacedDigit())
+                .font(TotemFont.body.monospacedDigit())
                 .foregroundStyle(theme.colors.text)
                 .lineLimit(1)
+                .fixedSize()
         }
-        .frame(minHeight: 30)
+        .frame(minHeight: 32)
         .accessibilityElement(children: .combine)
     }
 }
