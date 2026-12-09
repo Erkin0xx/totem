@@ -76,8 +76,8 @@ enum DebugLaunch {
         #endif
     }
 
-    /// Dock au lancement : `-TotemDock visible` le montre et l'empêche de se cacher, `-TotemDock hidden` le laisse
-    /// caché, même au changement de page ; seule la poignée le montre alors.
+    /// Dock au lancement : `-TotemDock visible` le montre et l'empêche de se cacher. `-TotemDock hidden` est
+    /// l'état normal (caché jusqu'au toucher de la poignée), gardé pour les scripts de capture.
     enum DockLaunch: String {
         case visible, hidden
     }

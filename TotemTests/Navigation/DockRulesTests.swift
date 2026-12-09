@@ -38,17 +38,10 @@ struct DockRulesTests {
         #expect(DockRules.isAllowed(isGuestActive: false, isGoodNightActive: false))
         #expect(!DockRules.isAllowed(isGuestActive: true, isGoodNightActive: false))
         #expect(!DockRules.isAllowed(isGuestActive: false, isGoodNightActive: true))
-        #expect(!DockRules.revealsOnPageChange(isAutomatic: false, isAllowed: false))
     }
 
-    @Test func aPageChangeShowsTheDockExceptTheAutomaticReturnHome() {
-        // Un changement de page fait par quelqu'un (doigt, dock, mode) note une activité à l'instant même ; le
-        // retour automatique à l'accueil arrive des minutes après la dernière.
-        #expect(!DockRules.isAutomaticPageChange(lastActivity: shownAt, now: shownAt))
-        #expect(!DockRules.isAutomaticPageChange(lastActivity: shownAt, now: shownAt.addingTimeInterval(0.2)))
-        #expect(DockRules.isAutomaticPageChange(lastActivity: shownAt, now: shownAt.addingTimeInterval(300)))
-        #expect(DockRules.revealsOnPageChange(isAutomatic: false, isAllowed: true))
-        #expect(!DockRules.revealsOnPageChange(isAutomatic: true, isAllowed: true))
+    @Test func hideChoicesReadInSeconds() {
+        #expect(DockRules.hideChoices.map(DockRules.hideChoiceLabel) == ["3 s", "5 s", "10 s", "20 s"])
     }
 
     @Test func screensSettingsDecodeTheDockDelayTolerantly() throws {
@@ -62,29 +55,43 @@ struct DockRulesTests {
 }
 
 struct PageMotionTests {
-    @Test func aNeighbourSlidesInAboutAThirdOfASecond() {
-        #expect(PageMotion.style(from: .home, to: .plan, reduceMotion: false) == .slide(duration: 0.35))
-        #expect(PageMotion.duration(distance: 1) == PageMotion.baseDuration)
+    @Test func aNeighbourSlidesWithoutAJump() {
+        #expect(PageMotion.plan(from: .home, to: .plan, reduceMotion: false) == .init(jump: nil, slides: true))
+        #expect(PageMotion.plan(from: .weather, to: .recipes, reduceMotion: false) == .init(jump: nil, slides: true))
+        #expect(PageMotion.duration == 0.35)
     }
 
-    @Test func aFarPageTakesALittleLongerWithinACap() {
-        let far = PageMotion.duration(distance: PageMotion.distance(from: .home, to: .life))
-        #expect(far > PageMotion.baseDuration)
-        #expect(far <= PageMotion.maximumDuration)
-        #expect(PageMotion.duration(distance: 100) == PageMotion.maximumDuration)
-        #expect(PageMotion.distance(from: .life, to: .home) == Page.allCases.count - 1)
+    @Test func aFarPageJumpsToItsNeighbourOnTheStartSideThenSlidesOnePage() {
+        // Accueil vers Météo : Recettes est posée sans animation, puis Météo arrive en glissant de la droite.
+        #expect(PageMotion.plan(from: .home, to: .weather, reduceMotion: false) == .init(jump: .recipes, slides: true))
+        // Quotidien vers Accueil : Plan est posée, puis l'accueil arrive de la gauche.
+        #expect(PageMotion.plan(from: .life, to: .home, reduceMotion: false) == .init(jump: .plan, slides: true))
+        #expect(PageMotion.plan(from: .home, to: .music, reduceMotion: false) == .init(jump: .plan, slides: true))
     }
 
     @Test func reduceMotionChangesThePageWithoutMovement() {
-        #expect(PageMotion.style(from: .home, to: .life, reduceMotion: true) == .immediate)
+        #expect(PageMotion.plan(from: .home, to: .life, reduceMotion: true) == .init(jump: .life, slides: false))
+        #expect(PageMotion.plan(from: .home, to: .plan, reduceMotion: true) == .init(jump: .plan, slides: false))
     }
 
-    @Test func onlyThePagesInBetweenAreSkipped() {
-        let skipped = Page.allCases.filter { PageMotion.isSkipped($0, from: .home, to: .weather) }
-        #expect(skipped == [.plan, .music, .recipes])
-        let backwards = Page.allCases.filter { PageMotion.isSkipped($0, from: .trips, to: .music) }
-        #expect(backwards == [.recipes, .weather, .sport])
-        #expect(Page.allCases.filter { PageMotion.isSkipped($0, from: .home, to: .plan) }.isEmpty)
+    @Test func theSamePageDoesNothing() {
+        #expect(PageMotion.plan(from: .sport, to: .sport, reduceMotion: false) == .init(jump: nil, slides: false))
+    }
+
+    @Test func theScrollEndsOnTheRequestedPage() {
+        // Défaut corrigé : la page visée doit rester la page du routeur. Le plan finit toujours sur elle, soit
+        // par le glissement, soit par le saut.
+        for from in Page.allCases {
+            for to in Page.allCases where to != from {
+                for reduce in [false, true] {
+                    let plan = PageMotion.plan(from: from, to: to, reduceMotion: reduce)
+                    #expect(plan.slides || plan.jump == to)
+                    if let jump = plan.jump, plan.slides {
+                        #expect(PageMotion.distance(from: jump, to: to) == 1)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -100,7 +107,39 @@ struct DockMetricsTests {
 
     @Test func theHandleStaysInTheBottomMarginAndTheHiddenDockOffScreen() {
         #expect(DockMetrics.handleBottom + DockMetrics.handleSize.height <= 20)
-        #expect(DockMetrics.handleTouchSize.height >= 44)
+        #expect(DockMetrics.handleTouchSize.height >= 60)
+        #expect(DockMetrics.handleClearance == 40)
         #expect(DockMetrics.hiddenOffset > DockMetrics.height + DockMetrics.bottomGap)
+    }
+}
+
+@MainActor
+struct DockControllerTests {
+    @Test func onlyAllowedRevealsAndVoiceOverBringsItBackAfterGoodNight() {
+        let dock = DockController()
+        #expect(!dock.isRevealed)
+        dock.isAllowed = false
+        dock.reveal()
+        #expect(!dock.isRevealed)
+        dock.isPinned = true
+        #expect(!dock.isRevealed)
+        dock.isAllowed = true
+        #expect(dock.isRevealed)
+        // Épinglé, un toucher sur la page ne le cache pas ; interdit, il se cache quand même.
+        dock.hide()
+        #expect(dock.isRevealed)
+        dock.isAllowed = false
+        #expect(!dock.isRevealed)
+    }
+
+    @Test func aTapOnThePageHidesAnUnpinnedDock() {
+        let dock = DockController()
+        dock.revealFromHandle()
+        #expect(dock.isRevealed)
+        dock.setTouching(true)
+        dock.setTouching(false)
+        #expect(dock.isRevealed)
+        dock.hide()
+        #expect(!dock.isRevealed)
     }
 }

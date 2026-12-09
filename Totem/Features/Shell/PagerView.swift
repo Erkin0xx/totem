@@ -2,9 +2,10 @@ import SwiftUI
 
 /// Pages balayées à l'horizontale sur toute la largeur, dock en bas par-dessus (décision 028).
 ///
-/// Au doigt, la page suit puis se cale (défilement par pages). Un toucher dans le dock fait défiler jusqu'à la
-/// page en ressort doux ; les pages traversées ne sont pas dessinées. Pendant tout mouvement, le verre des cartes
-/// passe en aplat et revient à l'arrêt : sur l'A10, un flou recalculé à chaque image coûterait trop.
+/// Au doigt, la page suit puis se cale (défilement par pages). Une page demandée par le code (dock, mode, retour à
+/// l'accueil) arrive en glissant d'une seule page en ressort doux : pour une page lointaine, sa voisine du côté du
+/// départ est posée d'abord sans animation (`PageMotion.plan`). Pendant tout mouvement, le verre des cartes passe
+/// en aplat et revient à l'arrêt : sur l'A10, un flou recalculé à chaque image coûterait trop.
 struct PagerView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -12,11 +13,11 @@ struct PagerView: View {
     @State private var showsWifi = false
     @State private var dock = DockController()
     @State private var motion = PagerMotion()
-    /// Page sous le défilement, suivie par `scrollPosition` ; `router.page` la suit au doigt.
+    /// Page sous le défilement, liée à `scrollPosition` : c'est elle qu'on change pour défiler.
     @State private var scrolledPage: Page? = .home
-    /// Défilement lancé par le code (dock, mode, retour à l'accueil).
-    @State private var transit: PageTransit?
-    @State private var transitEnd: Task<Void, Never>?
+    /// Page visée par un défilement lancé par le code, le temps qu'il arrive.
+    @State private var target: Page?
+    @State private var arrival: Task<Void, Never>?
 
     var body: some View {
         let router = services.router
@@ -26,8 +27,8 @@ struct PagerView: View {
             pages(router: router)
                 // Un toucher sur la page referme le dock, comme dans iPadOS ; le toucher agit quand même.
                 .simultaneousGesture(TapGesture().onEnded { dock.hide() })
-            DockOverlay(dock: dock, current: router.page ?? .home, pagesAreMoving: motion.isMoving || transit != nil,
-                        select: { router.page = $0 }, showWifi: { showsWifi = true })
+            DockOverlay(dock: dock, current: router.page ?? .home, select: { router.page = $0 },
+                        showWifi: { showsWifi = true })
         }
         .ignoresSafeArea()
         .overlay {
@@ -38,8 +39,7 @@ struct PagerView: View {
         .onHomeReturnOrCover { showsWifi = false }
         .onAppear {
             if DebugLaunch.opensWifiQR { showsWifi = true }
-            dock.revealsOnlyFromHandle = DebugLaunch.dock == .hidden
-            dock.reveal()
+            dock.clock = services.environment.clock
         }
         .onChange(of: isDockAllowed, initial: true) { _, allowed in dock.isAllowed = allowed }
         .onChange(of: voiceOver, initial: true) { _, voiceOver in
@@ -56,15 +56,9 @@ struct PagerView: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(Page.allCases) { page in
-                        Group {
-                            if let transit, PageMotion.isSkipped(page, from: transit.from, to: transit.to) {
-                                Color.clear
-                            } else {
-                                ThemedPage(page: page)
-                            }
-                        }
-                        .containerRelativeFrame([.horizontal, .vertical])
-                        .id(page)
+                        ThemedPage(page: page)
+                            .containerRelativeFrame([.horizontal, .vertical])
+                            .id(page)
                     }
                 }
                 .scrollTargetLayout()
@@ -77,61 +71,52 @@ struct PagerView: View {
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $scrolledPage)
             .scrollIndicators(.hidden)
-            .environment(\.flattensGlass, motion.isMoving || transit != nil)
-            // `scrollPosition` seul n'applique pas toujours une page posée par le code (au lancement,
-            // ou par un mode déclenché à distance) : on force le défilement.
+            .environment(\.flattensGlass, motion.isMoving || target != nil)
+            // Au lancement, la liaison seule ne pose pas toujours la page de départ : on force le défilement.
             .onAppear {
                 let page = router.page ?? .home
                 proxy.scrollTo(page)
                 scrolledPage = page
             }
             .onChange(of: router.page) { _, page in
-                guard let page else { return }
-                revealDockAfterPageChange(router: router)
-                guard page != scrolledPage else { return }
-                scroll(to: page, proxy: proxy, router: router)
+                guard let page, page != scrolledPage, page != target else { return }
+                scroll(to: page, router: router)
             }
             .onChange(of: scrolledPage) { _, page in
-                // Au doigt seulement : un défilement lancé par le code passe par les pages traversées.
-                guard transit == nil, let page, page != router.page else { return }
+                // Au doigt seulement : un défilement lancé par le code se règle à son arrivée.
+                guard target == nil, let page, page != router.page else { return }
                 router.page = page
             }
         }
     }
 
-    private func scroll(to page: Page, proxy: ScrollViewProxy, router: AppRouter) {
-        let from = transit?.from ?? scrolledPage ?? .home
-        switch PageMotion.style(from: from, to: page, reduceMotion: reduceMotion) {
-        case .immediate:
+    /// Défile par la liaison de `scrollPosition`, seule à garder `scrolledPage` juste.
+    private func scroll(to page: Page, router: AppRouter) {
+        let plan = PageMotion.plan(from: scrolledPage ?? .home, to: page, reduceMotion: reduceMotion)
+        arrival?.cancel()
+        if let jump = plan.jump {
             var transaction = Transaction()
             transaction.disablesAnimations = true
-            withTransaction(transaction) { proxy.scrollTo(page) }
-        case .slide(let duration):
-            transit = PageTransit(from: from, to: page)
-            withAnimation(.smooth(duration: duration)) { proxy.scrollTo(page) }
-            transitEnd?.cancel()
-            transitEnd = Task {
-                guard (try? await Task.sleep(for: .seconds(duration + 0.1))) != nil else { return }
-                transit = nil
-                // Défilement repris au doigt en route : la page est celle où il s'est arrêté.
-                if let scrolledPage, scrolledPage != router.page { router.page = scrolledPage }
+            withTransaction(transaction) { scrolledPage = jump }
+        }
+        guard plan.slides else {
+            target = nil
+            return
+        }
+        target = page
+        arrival = Task {
+            // La voisine posée sans animation doit être affichée avant de glisser, sinon les deux changements
+            // se fondent en un seul défilement à travers toutes les pages.
+            if plan.jump != nil {
+                guard (try? await Task.sleep(for: .milliseconds(30))) != nil else { return }
             }
+            withAnimation(.smooth(duration: PageMotion.duration)) { scrolledPage = page }
+            guard (try? await Task.sleep(for: .seconds(PageMotion.duration + 0.1))) != nil else { return }
+            target = nil
+            // Défilement repris au doigt en route : la page est celle où il s'est arrêté.
+            if let scrolledPage, scrolledPage != router.page { router.page = scrolledPage }
         }
     }
-
-    private func revealDockAfterPageChange(router: AppRouter) {
-        let isAutomatic = DockRules.isAutomaticPageChange(lastActivity: router.lastActivity,
-                                                          now: services.environment.clock.now)
-        if DockRules.revealsOnPageChange(isAutomatic: isAutomatic, isAllowed: dock.isAllowed) {
-            dock.reveal()
-        }
-    }
-}
-
-/// Défilement lancé par le code, d'une page à une autre.
-private struct PageTransit: Equatable {
-    var from: Page
-    var to: Page
 }
 
 /// Mise en page commune des pages autres que l'accueil : titre à gauche, actions de la page à droite.

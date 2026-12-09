@@ -16,9 +16,12 @@ extension Page {
     }
 }
 
-/// Dock en verre centré en bas de l'écran, à la manière de celui d'iPadOS (décision 028) : un picto par page,
-/// la page affichée en blanc plein, un filet, puis les modes, le QR du Wi-Fi et les Réglages. Un seul flou pour
-/// tout le dock, les boutons sont des pictos sans fond. Il se pose par-dessus les pages quand il est montré.
+/// Dock centré en bas de l'écran, à la manière de celui d'iPadOS (décision 028) : un picto par page, la page
+/// affichée en blanc plein, un filet, puis les modes, le QR du Wi-Fi et les Réglages. Il se pose par-dessus les
+/// pages quand il est montré.
+///
+/// Toujours en aplat sombre opaque, avec le liseré du verre et une ombre légère : il passe sur des cartes qui
+/// défilent, et un flou y serait recalculé à chaque image sur l'A10.
 struct Dock: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -28,8 +31,6 @@ struct Dock: View {
     /// Doigt posé ou levé sur un bouton.
     let onPress: (Bool) -> Void
     let onMenu: () -> Void
-
-    static var buttonCount: Int { Page.allCases.count + 3 }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -60,7 +61,13 @@ struct Dock: View {
         }
         .padding(.horizontal, DockMetrics.horizontalPadding)
         .frame(height: DockMetrics.height)
-        .glass(Capsule())
+        .glass(Capsule(), fill: theme.colors.elevated)
+        .environment(\.flattensGlass, true)
+        .background {
+            Capsule()
+                .fill(theme.colors.elevated)
+                .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Dock")
     }
@@ -143,7 +150,7 @@ struct DockHandle: View {
     var body: some View {
         Button(action: reveal) {
             Capsule()
-                .fill(theme.colors.textTertiary.opacity(0.7))
+                .fill(theme.colors.textTertiary)
                 .frame(width: DockMetrics.handleSize.width, height: DockMetrics.handleSize.height)
                 .padding(.bottom, DockMetrics.handleBottom)
                 .frame(width: DockMetrics.handleTouchSize.width, height: DockMetrics.handleTouchSize.height,
@@ -157,22 +164,15 @@ struct DockHandle: View {
 
 /// Dock et poignée posés en bas, par-dessus les pages. Le dock caché reste dans la hiérarchie, sous le bord de
 /// l'écran : un menu lune ouvert garde son ancrage.
-///
-/// Verre : le dock passe en aplat tant qu'il glisse, qu'il est caché ou que les pages défilent sous lui, et
-/// retrouve son flou une fois posé. Rien ne s'anime sur du verre au repos.
 struct DockOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let dock: DockController
     let current: Page
-    let pagesAreMoving: Bool
     let select: (Page) -> Void
     let showWifi: () -> Void
-    /// Valeur de `isRevealed` une fois le glissement terminé ; différente pendant qu'il glisse.
-    @State private var settled: Bool?
 
     var body: some View {
         let isRevealed = dock.isRevealed
-        let isSliding = settled != isRevealed
         ZStack(alignment: .bottom) {
             if dock.isAllowed {
                 DockHandle { dock.revealFromHandle() }
@@ -182,7 +182,6 @@ struct DockOverlay: View {
             }
             Dock(current: current, select: select, showWifi: showWifi,
                  onPress: { dock.setTouching($0) }, onMenu: { dock.noteMenuOpened() })
-                .environment(\.flattensGlass, !isRevealed || isSliding || pagesAreMoving)
                 .animation(dockAnimation(revealing: isRevealed)) { content in
                     content
                         .offset(y: isRevealed || reduceMotion ? 0 : DockMetrics.hiddenOffset)
@@ -193,16 +192,11 @@ struct DockOverlay: View {
                 .accessibilityHidden(!isRevealed)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .task(id: isRevealed) {
-            let duration = reduceMotion ? 0.2 : PageMotion.baseDuration
-            guard (try? await Task.sleep(for: .seconds(duration + 0.05))) != nil else { return }
-            settled = isRevealed
-        }
     }
 
     private func dockAnimation(revealing: Bool) -> Animation {
         if reduceMotion { return .easeOut(duration: 0.2) }
-        return revealing ? .smooth(duration: PageMotion.baseDuration) : .smooth(duration: 0.3)
+        return revealing ? .smooth(duration: PageMotion.duration) : .smooth(duration: 0.3)
     }
 }
 

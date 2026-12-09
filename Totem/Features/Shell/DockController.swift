@@ -10,72 +10,74 @@ final class DockController {
     var isPinned = false {
         didSet { if isPinned { reveal() } else { scheduleHide() } }
     }
-    /// Interdit en mode Invité ou Bonne nuit : caché, et ni le changement de page ni la poignée ne le montrent.
+    /// Interdit en mode Invité ou Bonne nuit : caché, et la poignée ne le montre pas.
     var isAllowed = true {
         didSet {
             guard isAllowed != oldValue else { return }
-            if !isAllowed { hide() }
+            if !isAllowed {
+                hide()
+            } else if isPinned {
+                // VoiceOver : le dock revient à la fin de Bonne nuit sans qu'on cherche la poignée.
+                reveal()
+            }
         }
     }
-    /// `-TotemDock hidden` : seule la poignée le montre, pour capturer le dock caché sur n'importe quelle page.
-    @ObservationIgnored var revealsOnlyFromHandle = false
     @ObservationIgnored var delay: TimeInterval = DockRules.hideDelay(seconds: DockRules.defaultHideSeconds)
+    /// Horloge de l'app (`services.environment.clock`), posée par la vue.
+    @ObservationIgnored var clock: any AppClock = SystemClock()
     @ObservationIgnored private var lastActivity = Date.distantPast
     @ObservationIgnored private var holdUntil: Date?
     @ObservationIgnored private var touches = 0
     @ObservationIgnored private var hideTask: Task<Void, Never>?
-    @ObservationIgnored private let now: () -> Date
 
-    init(now: @escaping () -> Date = Date.init) {
-        self.now = now
-    }
-
-    /// Montre le dock (changement de page, lancement) et relance la minuterie.
+    /// Toucher sur la poignée, ou dock épinglé.
     func reveal() {
-        guard isAllowed, !revealsOnlyFromHandle || isRevealed else { return }
-        show()
+        guard isAllowed else { return }
+        lastActivity = clock.now
+        if !isRevealed { isRevealed = true }
+        scheduleHide()
     }
 
-    /// Toucher sur la poignée.
     func revealFromHandle() {
-        guard isAllowed else { return }
-        revealsOnlyFromHandle = false
-        show()
+        reveal()
     }
 
     func hide() {
-        hideTask?.cancel()
-        hideTask = nil
+        cancelHide()
         holdUntil = nil
         touches = 0
         guard !isPinned || !isAllowed else { return }
         if isRevealed { isRevealed = false }
     }
 
-    /// Doigt posé sur un bouton du dock (vrai) ou levé (faux) : il ne se cache pas sous le doigt.
+    /// Doigt posé sur un bouton du dock (vrai) ou levé (faux). Posé, la minuterie s'arrête ; levé, elle repart
+    /// pour tout le délai.
     func setTouching(_ isTouching: Bool) {
         touches = max(0, touches + (isTouching ? 1 : -1))
-        lastActivity = now()
-        if touches == 0 { scheduleHide() }
+        lastActivity = clock.now
+        if touches > 0 {
+            cancelHide()
+        } else {
+            scheduleHide()
+        }
     }
 
     /// Le menu lune vient de s'ouvrir : le dock tient le temps d'y choisir.
     func noteMenuOpened() {
-        holdUntil = now().addingTimeInterval(DockRules.menuHoldSeconds)
-        scheduleHide()
+        holdUntil = clock.now.addingTimeInterval(DockRules.menuHoldSeconds)
+        if touches == 0 { scheduleHide() }
     }
 
-    private func show() {
-        lastActivity = now()
-        if !isRevealed { isRevealed = true }
-        scheduleHide()
+    private func cancelHide() {
+        hideTask?.cancel()
+        hideTask = nil
     }
 
     private func scheduleHide() {
-        hideTask?.cancel()
-        guard isRevealed, !isPinned else { return }
+        cancelHide()
+        guard isRevealed, !isPinned, touches == 0 else { return }
         let date = DockRules.hideDate(lastActivity: lastActivity, delay: delay, holdUntil: holdUntil)
-        let wait = max(0.05, date.timeIntervalSince(now()))
+        let wait = max(0, date.timeIntervalSince(clock.now))
         hideTask = Task { [weak self] in
             guard (try? await Task.sleep(for: .seconds(wait))) != nil, let self else { return }
             self.hideIfDue()
@@ -83,11 +85,14 @@ final class DockController {
     }
 
     private func hideIfDue() {
-        if DockRules.shouldHide(now: now(), lastActivity: lastActivity, delay: delay, holdUntil: holdUntil,
+        hideTask = nil
+        if DockRules.shouldHide(now: clock.now, lastActivity: lastActivity, delay: delay, holdUntil: holdUntil,
                                 isTouching: touches > 0, isPinned: isPinned) {
             holdUntil = nil
             isRevealed = false
-        } else {
+        } else if touches == 0, !isPinned {
+            // Horloge qui a reculé ou délai changé entre-temps : on recompte une fois depuis maintenant.
+            lastActivity = min(lastActivity, clock.now)
             scheduleHide()
         }
     }

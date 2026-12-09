@@ -1,10 +1,12 @@
 import CoreGraphics
 import Foundation
 
-/// Règles du dock en bas de l'écran (décision 028) : quand il se montre, quand il se cache.
+/// Règles du dock en bas de l'écran (décision 028) : quand il se cache.
 ///
-/// Il se cache seul après `ScreensSettings.dockHideAfterSeconds` sans toucher, jamais sous le doigt ; il réapparaît
-/// au changement de page et d'un toucher sur la poignée. En mode Invité ou Bonne nuit, il ne se montre pas.
+/// Comme le Dock d'iPadOS dans une app, il ne se montre que d'un toucher sur sa poignée, jamais seul au changement
+/// de page : il ne vole pas les touchers posés sur le bas des cartes. Il se cache après
+/// `ScreensSettings.dockHideAfterSeconds` sans toucher, jamais sous le doigt. En mode Invité ou Bonne nuit, ni lui
+/// ni sa poignée n'existent.
 enum DockRules {
     static let defaultHideSeconds = 5
     /// Choix proposés dans les Réglages. Pas de « Jamais » : un dock toujours montré couvrirait le bas des cartes.
@@ -13,14 +15,16 @@ enum DockRules {
     static let minimumHideSeconds = 2
     /// Le menu lune ouvert ne dit pas quand il se ferme : le dock tient au moins ce temps après l'avoir ouvert.
     static let menuHoldSeconds: TimeInterval = 10
-    /// Écart maximal entre la dernière activité notée par le routeur et un changement de page fait par
-    /// quelqu'un. Le retour automatique à l'accueil ne note pas d'activité : son écart compte en minutes.
-    static let activityTolerance: TimeInterval = 1
 
     /// Délai réglé, ramené au plancher ; une valeur nulle ou négative (réglage abîmé) reprend le défaut.
     static func hideDelay(seconds: Int) -> TimeInterval {
         guard seconds > 0 else { return TimeInterval(defaultHideSeconds) }
         return TimeInterval(max(minimumHideSeconds, seconds))
+    }
+
+    /// Libellé d'un choix du délai dans les Réglages.
+    static func hideChoiceLabel(_ seconds: Int) -> String {
+        "\(seconds) s"
     }
 
     /// Le dock et sa poignée n'existent pas en mode Invité (les pages d'Erki sont cachées) ni en Bonne nuit.
@@ -39,33 +43,25 @@ enum DockRules {
         guard !isTouching, !isPinned else { return false }
         return now >= hideDate(lastActivity: lastActivity, delay: delay, holdUntil: holdUntil)
     }
-
-    /// Le retour automatique à l'accueil change la page sans activité : personne n'est devant l'écran.
-    static func isAutomaticPageChange(lastActivity: Date, now: Date) -> Bool {
-        abs(now.timeIntervalSince(lastActivity)) > activityTolerance
-    }
-
-    /// Un changement de page montre le dock, sauf retour automatique ou mode qui l'interdit.
-    static func revealsOnPageChange(isAutomatic: Bool, isAllowed: Bool) -> Bool {
-        isAllowed && !isAutomatic
-    }
 }
 
-/// Mouvement des pages et du dock (décision 028) : ressort doux sans rebond, autour de 0,35 s, et rien d'animé
-/// avec « Réduire les animations ».
+/// Mouvement des pages (décision 028) : ressort doux sans rebond de 0,35 s, et rien d'animé avec « Réduire les
+/// animations ».
 enum PageMotion {
-    /// Durée perçue du passage d'une page à sa voisine, et de l'apparition du dock.
-    static let baseDuration: TimeInterval = 0.35
-    /// Durée la plus longue, pour traverser toutes les pages.
-    static let maximumDuration: TimeInterval = 0.5
+    /// Durée perçue du glissement d'une page à sa voisine, et de l'apparition du dock.
+    static let duration: TimeInterval = 0.35
     /// Sans mouvement depuis ce délai, les pages sont arrêtées et leur verre revient.
     static let settleDelay: TimeInterval = 0.15
+    /// Fondu du retour de l'aplat au verre, une fois les pages arrêtées.
+    static let glassReturnDuration: TimeInterval = 0.15
 
-    enum Style: Equatable {
-        /// Défilement en ressort jusqu'à la page.
-        case slide(duration: TimeInterval)
-        /// Changement sans mouvement (« Réduire les animations »).
-        case immediate
+    /// Comment aller d'une page à une autre quand le code la demande (dock, mode, retour à l'accueil).
+    struct Plan: Equatable {
+        /// Page posée sans animation avant de glisser : la voisine de la cible, du côté du départ. Nil quand
+        /// la cible est déjà voisine, ou sans mouvement.
+        var jump: Page?
+        /// Glissement final d'une seule page ; faux avec « Réduire les animations ».
+        var slides: Bool
     }
 
     static func distance(from: Page, to: Page) -> Int {
@@ -73,21 +69,15 @@ enum PageMotion {
         return abs(end - start)
     }
 
-    /// Un peu plus long pour une page lointaine, sans dépasser `maximumDuration`.
-    static func duration(distance: Int) -> TimeInterval {
-        min(maximumDuration, baseDuration + 0.025 * TimeInterval(max(0, distance - 1)))
-    }
-
-    static func style(from: Page, to: Page, reduceMotion: Bool) -> Style {
-        reduceMotion ? .immediate : .slide(duration: duration(distance: distance(from: from, to: to)))
-    }
-
-    /// Pages traversées sans s'arrêter lors d'un défilement lancé par le dock : elles ne sont pas dessinées
-    /// (le fond fixe passe à leur place), pour ne pas construire six pages en 0,4 s sur l'A10.
-    static func isSkipped(_ page: Page, from: Page, to: Page) -> Bool {
-        guard let index = Page.allCases.firstIndex(of: page), let start = Page.allCases.firstIndex(of: from),
-              let end = Page.allCases.firstIndex(of: to) else { return false }
-        return index > min(start, end) && index < max(start, end)
+    static func plan(from: Page, to: Page, reduceMotion: Bool) -> Plan {
+        guard from != to else { return Plan(jump: nil, slides: false) }
+        guard !reduceMotion else { return Plan(jump: to, slides: false) }
+        let pages = Page.allCases
+        guard let start = pages.firstIndex(of: from), let end = pages.firstIndex(of: to) else {
+            return Plan(jump: to, slides: false)
+        }
+        guard abs(end - start) > 1 else { return Plan(jump: nil, slides: true) }
+        return Plan(jump: pages[end + (start < end ? -1 : 1)], slides: true)
     }
 }
 
@@ -107,11 +97,14 @@ enum DockMetrics {
     /// Écart entre le dock et le bord bas de l'écran.
     static let bottomGap: CGFloat = 12
     /// Poignée du dock caché, dans la marge basse des pages.
-    static let handleSize = CGSize(width: 80, height: 5)
+    static let handleSize = CGSize(width: 96, height: 5)
     static let handleBottom: CGFloat = 8
-    /// Zone tactile de la poignée : 44 pt, le plancher de la spécification. Elle mord de 24 pt sur le bas
-    /// des pages, dans le remplissage des cartes.
-    static let handleTouchSize = CGSize(width: 240, height: 44)
+    /// Zone tactile de la poignée : 60 pt de haut, la cible de la spécification. Elle mord de 40 pt sur le
+    /// bas des pages, au centre ; les listes qui défilent gardent cette marge sous leur dernière ligne.
+    static let handleTouchSize = CGSize(width: 200, height: 60)
+    /// Marge basse des listes qui défilent jusqu'au bas d'une page (20 pt de marge de page en moins), pour que
+    /// leur dernière ligne passe au-dessus de la zone de la poignée.
+    static var handleClearance: CGFloat { handleTouchSize.height - 20 }
 
     static var height: CGFloat { buttonDiameter + verticalPadding * 2 }
 
@@ -121,5 +114,5 @@ enum DockMetrics {
     }
 
     /// Décalage du dock caché : entièrement sous le bord de l'écran, ombre comprise.
-    static var hiddenOffset: CGFloat { height + bottomGap + 24 }
+    static var hiddenOffset: CGFloat { height + bottomGap + 16 }
 }
