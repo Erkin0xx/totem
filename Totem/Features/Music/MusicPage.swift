@@ -5,6 +5,9 @@ struct MusicPage: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     @State private var message = TransientMessage()
+    @State private var captionLine: CGFloat?
+
+    nonisolated static let space = "music"
 
     var body: some View {
         let music = services.music
@@ -14,12 +17,12 @@ struct MusicPage: View {
                              configured: services.settings.value.music.airplayReceiverName.nonEmptyTrimmed != nil)
         } content: {
             HStack(alignment: .top, spacing: theme.space.column) {
-                // Toute la hauteur, jusqu'à la marge de la poignée comme les playlists : les deux colonnes finissent
-                // à la même ligne.
+                // Le panneau finit sur la ligne des légendes de la deuxième rangée de playlists ; sans elle, à la
+                // marge de la poignée.
                 NowPlayingPanel(music: music)
                     .frame(width: 400)
-                    .frame(maxHeight: .infinity)
-                    .padding(.bottom, DockMetrics.handleClearance)
+                    .frame(maxHeight: captionLine ?? .infinity)
+                    .padding(.bottom, captionLine == nil ? DockMetrics.handleClearance : 0)
                 VStack(alignment: .leading, spacing: theme.space.section) {
                     if services.modes.isActive(.cinema) {
                         CinemaBanner(message: message)
@@ -29,10 +32,11 @@ struct MusicPage: View {
                     if let text = message.text {
                         ErrorNote(message: text)
                     }
-                    PlaylistPosters(music: music, message: message)
+                    PlaylistPosters(music: music, message: message, captionLine: $captionLine)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
+            .coordinateSpace(.named(Self.space))
         }
     }
 }
@@ -164,6 +168,12 @@ private struct PlaylistPosters: View {
     @Environment(\.theme) private var theme
     let music: any MusicService
     let message: TransientMessage
+    @Binding var captionLine: CGFloat?
+    @State private var gridTop: CGFloat = 0
+    @State private var captionBottoms: [Int: CGFloat] = [:]
+
+    private nonisolated static let gridSpace = "playlists"
+    private static let columns = 3
 
     var body: some View {
         let playlists = FavoritePlaylists.displayed(music.playlists,
@@ -174,11 +184,13 @@ private struct PlaylistPosters: View {
                 Text(music.authorization == .authorized ? "Aucune playlist dans Musique." : (music.health.message ?? ""))
                     .font(TotemFont.body)
                     .foregroundStyle(theme.colors.textMuted)
+                    .onAppear { captionLine = nil }
             } else {
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: theme.space.grid), count: 3),
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: theme.space.grid),
+                                             count: Self.columns),
                               spacing: theme.space.grid) {
-                        ForEach(playlists) { playlist in
+                        ForEach(Array(playlists.enumerated()), id: \.element.id) { index, playlist in
                             PlaylistPoster(playlist: playlist, music: music) {
                                 do {
                                     try await music.playPlaylist(playlist.id)
@@ -186,13 +198,37 @@ private struct PlaylistPosters: View {
                                     message.show(error)
                                 }
                             }
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.gridSpace)).maxY } action: {
+                                guard index < 2 * Self.columns else { return }
+                                captionBottoms[index] = $0
+                                updateCaptionLine(count: playlists.count)
+                            }
                         }
                     }
+                    .coordinateSpace(.named(Self.gridSpace))
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(MusicPage.space)).minY } action: {
+                    gridTop = $0
+                    updateCaptionLine(count: playlists.count)
                 }
                 .contentMargins(.bottom, DockMetrics.handleClearance, for: .scrollContent)
                 .scrollIndicators(.hidden)
             }
         }
+    }
+}
+
+extension PlaylistPosters {
+    /// Mesurée dans la grille, que le défilement ne déplace pas. Figée pendant qu'une erreur décale la colonne,
+    /// pour que le panneau ne saute pas.
+    private func updateCaptionLine(count: Int) {
+        guard message.text == nil else { return }
+        let rows = captionBottoms.filter { $0.key < min(count, 2 * Self.columns) }.values
+        guard count > Self.columns, let bottom = rows.max() else {
+            captionLine = nil
+            return
+        }
+        captionLine = gridTop + bottom
     }
 }
 
