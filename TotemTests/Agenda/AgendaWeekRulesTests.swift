@@ -78,45 +78,52 @@ struct AgendaWeekRulesTests {
         #expect(AgendaWeekRules.lineCapacity(height: 333, lineHeight: 62, spacing: 6) == 4)
         #expect(AgendaWeekRules.lineCapacity(height: 20, lineHeight: 42, spacing: 6) == 0)
         #expect(AgendaWeekRules.lineCapacity(height: .infinity, lineHeight: 62, spacing: 6) == .max)
-        let tall = AgendaWeekRules.eventLines(count: 5, height: 334)
-        #expect(tall == .init(twoLineTitles: true, shown: 5, more: 0))
+        let five = Array(repeating: CGFloat(62), count: 5)
+        #expect(AgendaWeekRules.fitEvents(heights: five, moreHeight: 16, available: 334) == (5, 0))
+        #expect(AgendaWeekRules.fitEvents(heights: five, moreHeight: 16, available: .infinity) == (5, 0))
     }
 
     @Test func titlesOnOneLineOnlyWhenTheBandIsLow() {
-        // Deux rendez-vous sur deux lignes : 130 pt. En dessous, titres sur une ligne.
-        #expect(AgendaWeekRules.eventLines(count: 2, height: 130).twoLineTitles)
-        let low = AgendaWeekRules.eventLines(count: 2, height: 129)
-        #expect(!low.twoLineTitles)
-        #expect(low.shown == 2)
-        #expect(low.lineHeight == AgendaWeekRules.oneLineHeight)
+        // Deux rendez-vous à titre sur deux lignes : 130 pt. En dessous, titres sur une ligne.
+        #expect(AgendaWeekRules.titleLines(height: 130) == 2)
+        #expect(AgendaWeekRules.titleLines(height: 129) == 1)
+    }
+
+    @Test func todayOnErkisIPadShowsThreeAppointmentsThenOneMore() {
+        // Mesures relevées sur l'iPad (simulateur, matin de démo) : colonne d'aujourd'hui de 166,75 pt, quatre
+        // rendez-vous dont « Journée Télétravail ». Titres courts sur une ligne (36,5 pt), « Appel banque » sur
+        // deux (57 pt), ligne « N de plus » de 16 pt. Avec des lignes comptées à 42 ou 62 pt, seuls deux
+        // passaient, puis « 2 de plus » au-dessus d'un vide où le troisième tenait.
+        let heights: [CGFloat] = [36.5, 36.5, 57, 36.5]
+        let fit = AgendaWeekRules.fitEvents(heights: heights, moreHeight: 16, available: 166.75)
+        #expect(fit == (3, 1))
+        let used = 36.5 + 36.5 + 57 + 3 * AgendaWeekRules.lineSpacing + 16
+        #expect(used <= 166.75)
+        // Le quatrième à la place de « 1 de plus » ne tiendrait pas.
+        #expect(heights.reduce(0, +) + 3 * AgendaWeekRules.lineSpacing > 166.75)
     }
 
     @Test func nMoreTakesTheLastPlaceNeverAboveEmptySpace() {
-        // 200 pt, cinq rendez-vous : deux sur deux lignes puis « 3 de plus », trois sur une ligne puis « 2 de plus ».
-        let tight = AgendaWeekRules.eventLines(count: 5, height: 200)
-        #expect(tight == .init(twoLineTitles: false, shown: 3, more: 2))
-        // 180 pt, trois rendez-vous : une ligne par titre les montre tous plutôt que « 1 de plus ».
-        #expect(AgendaWeekRules.eventLines(count: 3, height: 180) == .init(twoLineTitles: false, shown: 3, more: 0))
-        // 165 pt et quatre rendez-vous : sur deux lignes, un seul puis « 3 de plus » ; une ligne par titre en
-        // montre deux, puis « 2 de plus ».
-        let crowded = AgendaWeekRules.eventLines(count: 4, height: 165)
-        #expect(crowded == .init(twoLineTitles: false, shown: 2, more: 2))
-        // 400 pt et huit rendez-vous : cinq sur deux lignes, tous les huit sur une.
-        #expect(AgendaWeekRules.eventLines(count: 8, height: 400) == .init(twoLineTitles: false, shown: 8, more: 0))
-        // Cinq rendez-vous dans 400 pt : tous tiennent sur deux lignes, qui restent préférées.
-        #expect(AgendaWeekRules.eventLines(count: 5, height: 400) == .init(twoLineTitles: true, shown: 5, more: 0))
-        // Sous chaque configuration, ce qui reste vide est plus court qu'un rendez-vous.
-        for height in stride(from: CGFloat(48), through: 400, by: 7) {
-            for count in 1...8 {
-                let fit = AgendaWeekRules.eventLines(count: count, height: height)
-                let rows = CGFloat(fit.shown) * (fit.lineHeight + AgendaWeekRules.lineSpacing)
-                let used = rows + (fit.more > 0 ? AgendaWeekRules.oneLineHeight : -AgendaWeekRules.lineSpacing)
-                #expect(used <= height + 0.5, "hauteur \(height), \(count) rendez-vous")
-                if fit.more > 0 {
-                    #expect(height - used < fit.lineHeight + AgendaWeekRules.lineSpacing,
-                            "place vide au-dessus de « N de plus » : hauteur \(height), \(count) rendez-vous")
+        #expect(AgendaWeekRules.fitEvents(heights: [], moreHeight: 16, available: 100) == (0, 0))
+        #expect(AgendaWeekRules.fitEvents(heights: [57, 57], moreHeight: 16, available: 40) == (0, 2))
+        // Pour toute hauteur et tout mélange de titres courts et longs : ce qui est montré tient, et le rendez-vous
+        // suivant ne tiendrait pas au-dessus de « N de plus ».
+        let mixes: [[CGFloat]] = [[36.5, 57, 36.5, 36.5, 57], [57, 57, 57], [36.5, 36.5, 36.5, 36.5, 36.5, 36.5]]
+        for heights in mixes {
+            for available in stride(from: CGFloat(20), through: 400, by: 3.25) {
+                let fit = AgendaWeekRules.fitEvents(heights: heights, moreHeight: 16, available: available)
+                #expect(fit.shown + fit.more == heights.count)
+                let stack = heights.prefix(fit.shown).reduce(0, +)
+                    + AgendaWeekRules.lineSpacing * CGFloat(max(0, fit.shown - 1))
+                guard fit.more > 0 else {
+                    #expect(stack <= available + 0.5)
+                    continue
                 }
-                #expect(fit.shown + fit.more == count)
+                let used = stack + (fit.shown > 0 ? AgendaWeekRules.lineSpacing : 0) + 16
+                if fit.shown > 0 { #expect(used <= available + 0.5, "\(heights) dans \(available)") }
+                let next = stack + (fit.shown > 0 ? AgendaWeekRules.lineSpacing : 0) + heights[fit.shown]
+                    + AgendaWeekRules.lineSpacing + 16
+                #expect(next > available + 0.5, "place vide au-dessus de « N de plus » : \(heights) dans \(available)")
             }
         }
     }

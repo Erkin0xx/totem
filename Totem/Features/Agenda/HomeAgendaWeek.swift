@@ -135,7 +135,7 @@ private struct DayColumn: View {
 
     var body: some View {
         let format = FrenchFormat(time: services.environment.time)
-        let lines = AgendaWeekRules.eventLines(count: day.events.count, height: eventsHeight)
+        let titleLines = AgendaWeekRules.titleLines(height: eventsHeight)
         VStack(alignment: .leading, spacing: 8) {
             header
             weather(format: format)
@@ -144,18 +144,18 @@ private struct DayColumn: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { eventsHeight = $0 }
                 .overlay(alignment: .topLeading) {
-                    VStack(alignment: .leading, spacing: AgendaWeekRules.lineSpacing) {
-                        ForEach(day.events.prefix(lines.shown)) { event in
-                            WeekEventLine(event: event, format: format, day: day.date, titleLines: lines.twoLineTitles ? 2 : 1)
-                                .frame(height: lines.lineHeight, alignment: .top)
+                    WeekEventsLayout(count: day.events.count) {
+                        ForEach(day.events) { event in
+                            WeekEventLine(event: event, format: format, day: day.date, titleLines: titleLines)
                         }
-                        if lines.more > 0 {
-                            Text(HomeHeaderRules.foldedText(lines.more))
+                        ForEach(Array(day.events.indices), id: \.self) { index in
+                            Text(HomeHeaderRules.foldedText(index + 1))
                                 .font(TotemFont.caption.monospacedDigit())
                                 .foregroundStyle(theme.colors.textMuted)
-                                .frame(height: AgendaWeekRules.oneLineHeight, alignment: .topLeading)
+                                .lineLimit(1)
                         }
                     }
+                    .clipped()
                 }
             dots
         }
@@ -253,6 +253,39 @@ private struct DayColumn: View {
         parts += day.birthdays.map { "anniversaire de \($0.name)" }
         parts += day.bins.map { "\($0.label.lowercased()) ramassé" }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// Rendez-vous d'une colonne, chacun à sa hauteur réelle à la largeur de la colonne, puis la ligne « N de plus »
+/// s'ils ne tiennent pas tous (`AgendaWeekRules.fitEvents`). Les `count` premières vues sont les rendez-vous, les
+/// `count` suivantes les lignes « 1 de plus » à « count de plus » : le gabarit pose celle qui convient et met le
+/// reste sous la colonne, que `clipped()` cache.
+private struct WeekEventsLayout: Layout {
+    let count: Int
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let width = ProposedViewSize(width: bounds.width, height: nil)
+        let events = Array(subviews.prefix(count))
+        let labels = Array(subviews.dropFirst(count))
+        let heights = events.map { $0.sizeThatFits(width).height }
+        let moreHeight = labels.first?.sizeThatFits(width).height ?? 0
+        let fit = AgendaWeekRules.fitEvents(heights: heights, moreHeight: moreHeight, available: bounds.height)
+        var y = bounds.minY
+        let hidden = CGPoint(x: bounds.minX, y: bounds.maxY + 1_000)
+        for (index, event) in events.enumerated() {
+            let shown = index < fit.shown
+            event.place(at: shown ? CGPoint(x: bounds.minX, y: y) : hidden, anchor: .topLeading,
+                        proposal: ProposedViewSize(width: bounds.width, height: heights[index]))
+            if shown { y += heights[index] + AgendaWeekRules.lineSpacing }
+        }
+        for (index, label) in labels.enumerated() {
+            let shown = index + 1 == fit.more
+            label.place(at: shown ? CGPoint(x: bounds.minX, y: y) : hidden, anchor: .topLeading, proposal: width)
+        }
     }
 }
 

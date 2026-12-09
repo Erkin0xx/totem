@@ -57,23 +57,9 @@ struct AgendaDay: Identifiable, Hashable, Sendable {
 /// Bande des sept jours de l'accueil (format Semaine, décision 029). Pure : horloge et fuseau injectés.
 enum AgendaWeekRules {
     static let dayCount = 7
-    /// Rendez-vous sur trois lignes : heure, puis titre sur deux lignes.
+    /// Rendez-vous dont le titre prend deux lignes : heure, puis titre. Sert au seuil des titres sur deux lignes.
     static let twoLineHeight: CGFloat = 62
-    /// Rendez-vous sur deux lignes : heure, puis titre sur une ligne, quand la bande est basse.
-    static let oneLineHeight: CGFloat = 42
     static let lineSpacing: CGFloat = 6
-
-    /// Mise en page des rendez-vous d'une colonne.
-    struct EventLines: Equatable, Sendable {
-        /// Titre sur deux lignes (sinon une).
-        var twoLineTitles: Bool
-        /// Rendez-vous affichés.
-        var shown: Int
-        /// Rendez-vous comptés dans la dernière ligne, « N de plus » ; 0 : pas de ligne.
-        var more: Int
-
-        var lineHeight: CGFloat { twoLineTitles ? AgendaWeekRules.twoLineHeight : AgendaWeekRules.oneLineHeight }
-    }
 
     static func days(now: Date, events: [CalendarEvent], statuses: [DayStatus], holidays: [Holiday],
                      birthdays: [Birthday], bins: BinSettings, forecasts: [DayForecast],
@@ -143,25 +129,24 @@ enum AgendaWeekRules {
         return Int((height + spacing + 0.5) / (lineHeight + spacing))
     }
 
-    /// Titres sur deux lignes tant que la bande montre au moins deux rendez-vous ainsi ; sur une ligne quand elle
-    /// est basse, ou quand des rendez-vous ne tiennent pas et qu'une ligne par titre en montre davantage. Autant de
-    /// rendez-vous que la hauteur en laisse ; s'ils ne tiennent pas tous, la ligne « N de plus » (une ligne courte)
-    /// prend la dernière place, après autant de rendez-vous qu'il en tient au-dessus : jamais de « N de plus »
-    /// au-dessus d'une place où un rendez-vous tiendrait.
-    static func eventLines(count: Int, height: CGFloat) -> EventLines {
-        let twoLines = fit(count: count, height: height, lineHeight: twoLineHeight)
-        let oneLine = fit(count: count, height: height, lineHeight: oneLineHeight)
-        let isTwoLine = lineCapacity(height: height, lineHeight: twoLineHeight, spacing: lineSpacing) >= 2
-            && twoLines.shown >= oneLine.shown
-        let chosen = isTwoLine ? twoLines : oneLine
-        return EventLines(twoLineTitles: isTwoLine, shown: chosen.shown, more: chosen.more)
+    /// Titres sur deux lignes tant que la colonne tient au moins deux rendez-vous ainsi ; sur une seule quand la
+    /// bande est basse.
+    static func titleLines(height: CGFloat) -> Int {
+        lineCapacity(height: height, lineHeight: twoLineHeight, spacing: lineSpacing) >= 2 ? 2 : 1
     }
 
-    private static func fit(count: Int, height: CGFloat, lineHeight: CGFloat) -> (shown: Int, more: Int) {
-        guard count > lineCapacity(height: height, lineHeight: lineHeight, spacing: lineSpacing) else { return (count, 0) }
-        let above = lineCapacity(height: height - oneLineHeight - lineSpacing, lineHeight: lineHeight,
-                                 spacing: lineSpacing)
-        let shown = min(count - 1, above)
-        return (shown, count - shown)
+    /// Rendez-vous d'une colonne à leur hauteur réelle (un titre court prend une ligne, un long deux) : tous s'ils
+    /// tiennent ; sinon autant qu'il en tient au-dessus de la ligne « N de plus », qui prend la dernière place.
+    /// Jamais de « N de plus » au-dessus d'une place où le rendez-vous suivant tiendrait.
+    static func fitEvents(heights: [CGFloat], moreHeight: CGFloat, available: CGFloat,
+                          spacing: CGFloat = lineSpacing) -> (shown: Int, more: Int) {
+        func stack(_ count: Int) -> CGFloat {
+            heights.prefix(count).reduce(0, +) + spacing * CGFloat(max(0, count - 1))
+        }
+        guard available.isFinite, stack(heights.count) > available + 0.5 else { return (heights.count, 0) }
+        let shown = (0..<heights.count).last { count in
+            stack(count) + (count > 0 ? spacing : 0) + moreHeight <= available + 0.5
+        } ?? 0
+        return (shown, heights.count - shown)
     }
 }
