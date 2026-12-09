@@ -22,6 +22,7 @@ struct DisplaySettingsView: View {
 
             Section {
                 Toggle("Suivre le soleil", isOn: automations.screenBrightnessEnabled)
+                    .onChange(of: settings.value.automations.screenBrightnessEnabled) { services.automations?.wake() }
                 if settings.value.automations.screenBrightnessEnabled {
                     SettingsPercentSlider(title: "Le jour", value: automations.dayBrightness)
                     SettingsPercentSlider(title: "La nuit", value: automations.nightBrightness)
@@ -34,7 +35,7 @@ struct DisplaySettingsView: View {
             } footer: {
                 Text(settings.value.automations.screenBrightnessEnabled
                      ? "Le fondu est centré sur le lever et sur le coucher du soleil."
-                     : "Coupé : Totem ne touche pas à la luminosité de l'iPad.")
+                     : "Coupé : Totem remet l'écran à la luminosité du jour, puis n'y touche plus.")
             }
 
             Section {
@@ -159,15 +160,19 @@ struct AdvancedSettingsView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     @State private var showsServices = false
+    @State private var isSwitching = false
 
     var body: some View {
         Form {
             Section {
                 Toggle("Données de démonstration", isOn: demoEverywhere)
+                    .disabled(isSwitching)
                 DisclosureGroup("Par service", isExpanded: $showsServices) {
                     ForEach(ServiceDomain.allCases) { domain in
+                        let choice = choice(for: domain)
                         Toggle(domain.label, isOn: demo(domain))
-                            .disabled(!AppServices.isLiveAvailable(domain))
+                            .disabled(isSwitching || !choice.isLiveAvailable)
+                            .accessibilityValue(choice.effective == .demo ? "Démo" : "Réel")
                     }
                 }
             } header: {
@@ -192,24 +197,38 @@ struct AdvancedSettingsView: View {
         }
     }
 
+    private func choice(for domain: ServiceDomain) -> DomainModeChoice {
+        DomainModeChoice(requested: services.requestedMode(for: domain), isLiveAvailable: AppServices.isLiveAvailable(domain))
+    }
+
     private var demoEverywhere: Binding<Bool> {
         Binding {
-            SettingsStatusRules.isDemoEverywhere(ServiceDomain.allCases.map(services.requestedMode(for:)))
+            SettingsStatusRules.isDemoEverywhere(ServiceDomain.allCases.map(choice(for:)))
         } set: { demo in
+            // Une bascule à la fois : la suivante attend que tous les services aient changé de mode.
+            guard !isSwitching else { return }
+            isSwitching = true
             Task {
                 for domain in ServiceDomain.allCases {
                     let mode = SettingsStatusRules.modeForAll(demo: demo, isLiveAvailable: AppServices.isLiveAvailable(domain))
                     await services.setMode(mode, for: domain)
                 }
+                isSwitching = false
             }
         }
     }
 
+    /// Un service sans version réelle montre la démo qui tourne, pas le mode demandé.
     private func demo(_ domain: ServiceDomain) -> Binding<Bool> {
         Binding {
-            services.requestedMode(for: domain) == .demo
+            choice(for: domain).effective == .demo
         } set: { demo in
-            Task { await services.setMode(demo ? .demo : .live, for: domain) }
+            guard !isSwitching else { return }
+            isSwitching = true
+            Task {
+                await services.setMode(demo ? .demo : .live, for: domain)
+                isSwitching = false
+            }
         }
     }
 }

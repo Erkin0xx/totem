@@ -58,7 +58,9 @@ struct SettingsGroupTests {
         #expect(SettingsRoute(name: "style") == SettingsRoute(.display))
         #expect(SettingsRoute(name: "screens") == SettingsRoute(.display))
         #expect(SettingsRoute(name: "guestMode") == SettingsRoute(.guests))
-        #expect(SettingsRoute(name: "guestWifi") == SettingsRoute(.guests))
+        #expect(SettingsRoute(name: "guestWifi") == SettingsRoute(.guests, target: .wifi))
+        #expect(SettingsRoute(name: "wifi") == SettingsRoute(.guests, target: .wifi))
+        #expect(SettingsRoute(name: "exitCode") == SettingsRoute(.guests, target: .exitCode))
         #expect(SettingsRoute(name: "demo") == SettingsRoute(.advanced))
         #expect(SettingsRoute(name: "tv") == SettingsRoute(.music))
         #expect(SettingsRoute(name: "inconnu") == nil)
@@ -102,9 +104,22 @@ struct SettingsStatusRulesTests {
     }
 
     @Test func theDemoSwitchIsOnOnlyWhenEverythingIsDemo() {
-        #expect(SettingsStatusRules.isDemoEverywhere([.demo, .demo]))
-        #expect(!SettingsStatusRules.isDemoEverywhere([.demo, .live]))
+        let demo = DomainModeChoice(requested: .demo, isLiveAvailable: true)
+        let live = DomainModeChoice(requested: .live, isLiveAvailable: true)
+        #expect(SettingsStatusRules.isDemoEverywhere([demo, demo]))
+        #expect(!SettingsStatusRules.isDemoEverywhere([demo, live]))
         #expect(!SettingsStatusRules.isDemoEverywhere([]))
+    }
+
+    @Test func servicesWithoutLiveVersionDoNotCountForTheGeneralSwitch() {
+        // Santé ou HomeKit, demandés en réel mais sans version réelle dans ce build : ils tournent en démo.
+        let stuck = DomainModeChoice(requested: .live, isLiveAvailable: false)
+        #expect(stuck.effective == .demo)
+        #expect(DomainModeChoice(requested: .live, isLiveAvailable: true).effective == .live)
+        let demo = DomainModeChoice(requested: .demo, isLiveAvailable: true)
+        let live = DomainModeChoice(requested: .live, isLiveAvailable: true)
+        #expect(SettingsStatusRules.isDemoEverywhere([demo, stuck]))
+        #expect(!SettingsStatusRules.isDemoEverywhere([live, DomainModeChoice(requested: .demo, isLiveAvailable: false)]))
     }
 
     @Test func switchingDemoOffKeepsDemoWhereThereIsNoLiveVersion() {

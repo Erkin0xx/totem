@@ -1,8 +1,11 @@
 import SwiftUI
 
-/// Réglages, Mode invité : activation, code de sortie à 4 chiffres, Wi-Fi montré aux invités, scènes et
-/// infos pratiques. C'est d'ici qu'Erki passe en mode Invité ; on en sort par l'engrenage de l'écran Invité.
+/// Réglages, Invités : activation, code de sortie à 4 chiffres, Wi-Fi montré aux invités, scènes et infos
+/// pratiques. C'est d'ici qu'Erki passe en mode Invité ; on en sort par l'engrenage de l'écran Invité.
 struct GuestModeSettingsView: View {
+    /// Endroit demandé à l'ouverture : le code de sortie prend le clavier, le Wi-Fi est amené en haut.
+    var target: SettingsTarget?
+
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     @State private var exitCode = ""
@@ -12,6 +15,7 @@ struct GuestModeSettingsView: View {
 
     var body: some View {
         let hasCode = GuestRules.activation(exitCode: services.environment.secrets.string(for: .guestExitCode)) == .activate
+        ScrollViewReader { proxy in
         Form {
             Section {
                 Button {
@@ -54,6 +58,7 @@ struct GuestModeSettingsView: View {
             }
 
             GuestWifiFields()
+                .id(SettingsTarget.wifi)
 
             scenesSection
 
@@ -72,7 +77,16 @@ struct GuestModeSettingsView: View {
         .onAppear {
             exitCode = ""
             infoText = services.settings.value.screens.guestInfoText
-            if !hasCode { focusesCode = true }
+        }
+        .task(id: target) { show(target, hasCode: hasCode, proxy: proxy) }
+        }
+    }
+
+    private func show(_ target: SettingsTarget?, hasCode: Bool, proxy: ScrollViewProxy) {
+        switch target {
+        case .exitCode: if !hasCode { focusesCode = true }
+        case .wifi: withAnimation { proxy.scrollTo(SettingsTarget.wifi, anchor: .top) }
+        case nil: break
         }
     }
 

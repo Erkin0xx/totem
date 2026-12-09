@@ -156,15 +156,18 @@ enum SettingsSubpage: String, CaseIterable, Identifiable, Hashable, Sendable {
 struct SettingsRoute: Hashable, Sendable {
     let section: SettingsSection
     let subpage: SettingsSubpage?
+    let target: SettingsTarget?
 
-    init(_ section: SettingsSection) {
+    init(_ section: SettingsSection, target: SettingsTarget? = nil) {
         self.section = section
         subpage = nil
+        self.target = target
     }
 
     init(_ subpage: SettingsSubpage) {
         section = subpage.section
         self.subpage = subpage
+        target = nil
     }
 
     /// Nom d'une entrée, d'une sous-page, ou d'une ancienne section (avant la décision 027), pour les arguments
@@ -174,6 +177,10 @@ struct SettingsRoute: Hashable, Sendable {
             self.init(section)
         } else if let subpage = SettingsSubpage(rawValue: name) {
             self.init(subpage)
+        } else if name == "guestWifi" {
+            self.init(.guests, target: .wifi)
+        } else if let target = SettingsTarget(rawValue: name) {
+            self.init(.guests, target: target)
         } else if let section = Self.legacySections[name] {
             self.init(section)
         } else {
@@ -186,7 +193,13 @@ struct SettingsRoute: Hashable, Sendable {
         "style": .display,
         "screens": .display,
         "guestMode": .guests,
-        "guestWifi": .guests,
         "demo": .advanced
     ]
+}
+
+/// Endroit précis d'une page des Réglages. Seule la demande du code de sortie (mode invité sans code) ouvre le
+/// clavier ; le QR sans réseau fait seulement défiler jusqu'au Wi-Fi invités.
+enum SettingsTarget: String, Hashable, Sendable {
+    case exitCode
+    case wifi
 }

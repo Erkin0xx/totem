@@ -42,7 +42,8 @@ extension AppServices {
     }
 }
 
-/// Page État : ce qui demande une action d'abord, puis la signature, puis chaque service.
+/// Page État : ce qui demande une action d'abord (signature qui expire comprise), puis la signature, puis
+/// chaque service.
 struct ServiceStatusView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -51,13 +52,21 @@ struct ServiceStatusView: View {
         let domains = ServiceDomain.allCases
         let issues = domains.filter { services.serviceStatus(for: $0).hasIssue }
         TimelineView(.everyMinute) { _ in
+            let now = services.environment.clock.now
+            let expiration = services.signing.profile?.expirationDate
+            let signingWarns = SigningRules.shouldWarn(expiration: expiration, now: now)
             Form {
-                if !issues.isEmpty {
+                if !issues.isEmpty || signingWarns {
                     Section("À vérifier") {
+                        if signingWarns { signingLink(expiration: expiration, now: now, warns: true) }
                         ForEach(issues) { row($0) }
                     }
                 }
-                signingSection
+                if !signingWarns {
+                    Section("Signature") {
+                        signingLink(expiration: expiration, now: now, warns: false)
+                    }
+                }
                 Section {
                     ForEach(domains.filter { !issues.contains($0) }) { row($0) }
                 } header: {
@@ -69,16 +78,11 @@ struct ServiceStatusView: View {
         }
     }
 
-    private var signingSection: some View {
-        let now = services.environment.clock.now
-        let expiration = services.signing.profile?.expirationDate
-        let warns = SigningRules.shouldWarn(expiration: expiration, now: now)
-        return Section("Signature") {
-            SettingsLink(subpage: .signing, value: expiration.map {
-                SigningRules.expirationText($0, now: now, format: FrenchFormat(time: services.environment.time))
-            } ?? "Expiration inconnue")
-            .foregroundStyle(warns ? theme.colors.warning : theme.colors.text)
-        }
+    private func signingLink(expiration: Date?, now: Date, warns: Bool) -> some View {
+        SettingsLink(subpage: .signing, value: expiration.map {
+            SigningRules.expirationText($0, now: now, format: FrenchFormat(time: services.environment.time))
+        } ?? "Expiration inconnue")
+        .foregroundStyle(warns ? theme.colors.warning : theme.colors.text)
     }
 
     private func row(_ domain: ServiceDomain) -> some View {

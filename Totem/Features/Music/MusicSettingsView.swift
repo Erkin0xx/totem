@@ -36,6 +36,8 @@ struct MusicSettingsView: View {
                         .onChange(of: receiverName) { _, name in saveReceiver(name) }
                     GenevaStatusPill(visible: airplay.receiverVisible, configured: settings.airplayReceiverName.nonEmptyTrimmed != nil)
                 }
+                // Sans ce guide, le filet s'aligne sur le texte de la pastille, au milieu de la ligne.
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 ForEach(airplay.visibleReceivers, id: \.self) { name in
                     Button {
                         receiverName = name

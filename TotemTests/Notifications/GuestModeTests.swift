@@ -32,7 +32,7 @@ struct GuestModeTests {
         await #expect(throws: GuestModeError.noExitCode) { try await services.house.activateMode(.guest) }
         await GuestModeHandler.activateOrAskForCode(services)
         #expect(services.router.screen == .settings)
-        #expect(services.router.requestedSettingsRoute == SettingsRoute(.guests))
+        #expect(services.router.requestedSettingsRoute == SettingsRoute(.guests, target: .exitCode))
     }
 
     // MARK: Pages d'Erki cachées
@@ -99,8 +99,8 @@ struct GuestModeTests {
         await GuestModeHandler.activateOrAskForCode(services)
         #expect(!services.modes.isActive(.guest))
         #expect(services.router.screen == .settings)
-        #expect(services.router.requestedSettingsRoute == SettingsRoute(.guests))
-        #expect(services.router.takeRequestedSettingsRoute() == SettingsRoute(.guests))
+        #expect(services.router.requestedSettingsRoute == SettingsRoute(.guests, target: .exitCode))
+        #expect(services.router.takeRequestedSettingsRoute() == SettingsRoute(.guests, target: .exitCode))
         #expect(services.router.takeRequestedSettingsRoute() == nil)
     }
 

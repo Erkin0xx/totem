@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Réglages, Réveils : les alarmes « Totem » créées dans l'app Horloge de l'iPhone, et le réveil habituel de
+/// Réglages, iPhone, Réveils : les alarmes « Totem » créées dans l'app Horloge de l'iPhone, et le réveil habituel de
 /// chaque jour de semaine, proposé par défaut (décision 026).
 struct WakeAlarmsSettingsView: View {
     @Environment(AppServices.self) private var services

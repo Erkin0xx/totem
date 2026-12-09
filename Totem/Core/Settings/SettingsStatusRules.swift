@@ -39,9 +39,11 @@ enum SettingsStatusRules {
         return SettingsStatusSummary(issueCount: issues, isAllDemo: allDemo)
     }
 
-    /// Interrupteur général « Données de démonstration » : allumé seulement si tous les services sont en démo.
-    static func isDemoEverywhere(_ modes: [ServiceMode]) -> Bool {
-        !modes.isEmpty && modes.allSatisfy { $0 == .demo }
+    /// Interrupteur général « Données de démonstration » : allumé si tous les services qui ont une version réelle
+    /// sont en démo. Ceux qui n'en ont pas (Santé, HomeKit sans signature payante) y restent quoi qu'il arrive et
+    /// ne comptent pas, sinon l'interrupteur ne pourrait jamais refléter « tout en réel ».
+    static func isDemoEverywhere(_ domains: [DomainModeChoice]) -> Bool {
+        !domains.isEmpty && domains.filter(\.isLiveAvailable).allSatisfy { $0.requested == .demo }
     }
 
     /// Mode à demander pour un domaine quand l'interrupteur général bascule. En réel, un domaine dont la version
@@ -49,4 +51,13 @@ enum SettingsStatusRules {
     static func modeForAll(demo: Bool, isLiveAvailable: Bool) -> ServiceMode {
         demo || !isLiveAvailable ? .demo : .live
     }
+}
+
+/// Mode demandé pour un domaine, et s'il peut tourner en réel dans ce build.
+struct DomainModeChoice: Equatable, Sendable {
+    var requested: ServiceMode
+    var isLiveAvailable: Bool
+
+    /// Ce qui tourne vraiment : sans version réelle, la démo, quel que soit le mode demandé.
+    var effective: ServiceMode { isLiveAvailable ? requested : .demo }
 }

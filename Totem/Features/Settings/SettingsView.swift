@@ -9,6 +9,7 @@ struct SettingsView: View {
     @Environment(\.theme) private var theme
     @State private var selection: SettingsSection? = SettingsView.initialRoute.section
     @State private var path: [SettingsSubpage] = SettingsView.initialRoute.subpage.map { [$0] } ?? []
+    @State private var target: SettingsTarget? = SettingsView.initialRoute.target
 
     var body: some View {
         NavigationSplitView {
@@ -16,7 +17,7 @@ struct SettingsView: View {
         } detail: {
             let section = selection ?? .status
             NavigationStack(path: $path) {
-                SettingsPage(section: section)
+                SettingsPage(section: section, target: target)
                     .navigationTitle(section.title)
                     .navigationBarTitleDisplayMode(.inline)
                     .navigationDestination(for: SettingsSubpage.self) { subpage in
@@ -46,6 +47,7 @@ struct SettingsView: View {
                 set: { section in
                     selection = section
                     path = []
+                    target = nil
                 }
             )) {
                 ForEach(SettingsGroup.allCases) { group in
@@ -98,7 +100,7 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.cancelAction)
-            .accessibilityLabel("Fermer les Réglages")
+            .accessibilityLabel("OK") .accessibilityHint("Ferme les Réglages")
         }
         .padding(.leading, theme.space.cardPadding)
         .padding(.trailing, theme.space.gutter)
@@ -115,6 +117,7 @@ struct SettingsView: View {
         guard let route = services.router.takeRequestedSettingsRoute() else { return }
         selection = route.section
         path = route.subpage.map { [$0] } ?? []
+        target = route.target
     }
 }
 
@@ -177,6 +180,7 @@ struct SettingsLink: View {
 /// Page d'une entrée de la barre latérale.
 private struct SettingsPage: View {
     let section: SettingsSection
+    let target: SettingsTarget?
 
     var body: some View {
         switch section {
@@ -192,7 +196,7 @@ private struct SettingsPage: View {
         case .sport: SportSettingsView()
         case .display: DisplaySettingsView()
         case .iPhone: IPhoneSettingsView()
-        case .guests: GuestModeSettingsView()
+        case .guests: GuestModeSettingsView(target: target)
         case .advanced: AdvancedSettingsView()
         }
     }
