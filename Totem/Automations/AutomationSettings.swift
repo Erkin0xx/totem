@@ -7,7 +7,8 @@ struct AutomationSettings: Codable, Equatable, Sendable {
     var morningOn = WallClock(hour: 8, minute: 40)
     var morningOff = WallClock(hour: 9, minute: 10)
 
-    var screenBrightnessEnabled = true
+    /// Luminosité de l'écran qui suit le soleil : coupée par défaut (décision 027).
+    var screenBrightnessEnabled = false
     var dayBrightness = 1.0
     var nightBrightness = 0.25
     /// Durée du fondu entre jour et nuit, centrée sur le lever et sur le coucher.

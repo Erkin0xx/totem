@@ -118,7 +118,7 @@ private struct TransitDeparturesSection: View {
                     Text("La clé Tisséo se demande par mail à opendata@tisseo.fr.")
                         .font(TotemFont.caption)
                         .foregroundStyle(theme.colors.textMuted)
-                    Button("Ouvrir les Réglages") { services.router.present(.settings) }
+                    Button("Ouvrir les Réglages") { services.router.presentSettings(.trips) }
                         .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
                 }
             }
@@ -284,7 +284,7 @@ private struct TravelTimesCard: View {
                     DemoBadgeIfNeeded(mode: travel.mode)
                 }
                 if destinations.isEmpty {
-                    Text("Ajouter des destinations dans Réglages, Destinations Waze.")
+                    Text("Ajouter des destinations dans Réglages, Trajets.")
                         .font(TotemFont.body)
                         .foregroundStyle(theme.colors.textMuted)
                         .frame(minHeight: theme.space.minTouch, alignment: .leading)

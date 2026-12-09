@@ -1,8 +1,11 @@
 import SwiftUI
 
-/// Réglages, Mode invité : activation, code de sortie à 4 chiffres, Wi-Fi montré aux invités, scènes et
-/// infos pratiques. C'est d'ici qu'Erki passe en mode Invité ; on en sort par l'engrenage de l'écran Invité.
+/// Réglages, Invités : activation, code de sortie à 4 chiffres, Wi-Fi montré aux invités, scènes et infos
+/// pratiques. C'est d'ici qu'Erki passe en mode Invité ; on en sort par l'engrenage de l'écran Invité.
 struct GuestModeSettingsView: View {
+    /// Endroit demandé à l'ouverture : le code de sortie prend le clavier, le Wi-Fi est amené en haut.
+    var target: SettingsTarget?
+
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
     @State private var exitCode = ""
@@ -12,6 +15,7 @@ struct GuestModeSettingsView: View {
 
     var body: some View {
         let hasCode = GuestRules.activation(exitCode: services.environment.secrets.string(for: .guestExitCode)) == .activate
+        ScrollViewReader { proxy in
         Form {
             Section {
                 Button {
@@ -20,7 +24,7 @@ struct GuestModeSettingsView: View {
                     Label("Activer le mode invité", systemImage: "person.2.fill")
                         .font(TotemFont.bodyStrong)
                         .foregroundStyle(hasCode ? theme.colors.text : theme.colors.textTertiary)
-                        .frame(maxWidth: .infinity, minHeight: theme.space.minTouch)
+                        .frame(maxWidth: .infinity)
                 }
                 .disabled(!hasCode)
                 .accessibilityHint(hasCode ? "Affiche l'écran Invité" : "Pose d'abord le code de sortie")
@@ -28,7 +32,7 @@ struct GuestModeSettingsView: View {
                 Text("Mode invité")
             } footer: {
                 Text(hasCode
-                     ? "L'écran Invité montre le QR du Wi-Fi, deux scènes, la musique et les infos pratiques. Agenda, messages, énergie, statut du jour, santé et épargne restent cachés. Il survit à un redémarrage ; on en sort par l'engrenage, avec le code."
+                     ? "Wi-Fi, scènes, musique et infos pratiques, rien de personnel. On en sort par l'engrenage, avec le code."
                      : "Pose d'abord le code de sortie : sans lui, n'importe quel invité pourrait quitter le mode.")
             }
 
@@ -36,27 +40,25 @@ struct GuestModeSettingsView: View {
                 SecureField("Code à 4 chiffres", text: $exitCode)
                     .keyboardType(.numberPad)
                     .focused($focusesCode)
-                    .frame(minHeight: 44)
                     .onChange(of: exitCode) { _, value in
                         let digits = String(value.filter { $0.isASCII && $0.isNumber }.prefix(GuestRules.exitCodeLength))
                         if digits != value { exitCode = digits }
                     }
                 Button("Enregistrer le code") { saveExitCode(exitCode) }
                     .disabled(!GuestRules.isValidExitCode(exitCode))
-                    .frame(minHeight: 44)
                 if hasCode {
                     Button("Effacer le code", role: .destructive) { saveExitCode("") }
-                        .frame(minHeight: 44)
                 }
             } header: {
                 Text("Code de sortie")
             } footer: {
                 Text(codeFeedback ?? (hasCode
-                     ? "Code enregistré dans le trousseau. Après trois erreurs, l'attente double à chaque essai (30 s, 1 min, 2 min...)."
+                     ? "Code enregistré. Après trois erreurs, l'attente double à chaque essai."
                      : "Aucun code enregistré."))
             }
 
             GuestWifiFields()
+                .id(SettingsTarget.wifi)
 
             scenesSection
 
@@ -69,13 +71,22 @@ struct GuestModeSettingsView: View {
             } header: {
                 Text("Infos pratiques")
             } footer: {
-                Text("Affichées sur l'écran Invité : digicode, poubelles, numéro utile. Rien de secret.")
+                Text("Digicode, poubelles, numéro utile : rien de secret.")
             }
         }
         .onAppear {
             exitCode = ""
             infoText = services.settings.value.screens.guestInfoText
-            if !hasCode { focusesCode = true }
+        }
+        .task(id: target) { show(target, hasCode: hasCode, proxy: proxy) }
+        }
+    }
+
+    private func show(_ target: SettingsTarget?, hasCode: Bool, proxy: ScrollViewProxy) {
+        switch target {
+        case .exitCode: if !hasCode { focusesCode = true }
+        case .wifi: withAnimation { proxy.scrollTo(SettingsTarget.wifi, anchor: .top) }
+        case nil: break
         }
     }
 
@@ -99,14 +110,13 @@ struct GuestModeSettingsView: View {
                             Image(systemName: "checkmark").foregroundStyle(theme.colors.accent)
                         }
                     }
-                    .frame(minHeight: 44)
                 }
                 .accessibilityAddTraits(isChosen ? .isSelected : [])
             }
         } header: {
-            Text("Scènes proposées aux invités")
+            Text("Scènes des invités")
         } footer: {
-            Text("Deux au plus, dans l'ordre du choix. Sans choix, les deux premières scènes du pont.")
+            Text("Deux au plus, dans l'ordre du choix ; sans choix, les deux premières du pont.")
         }
     }
 

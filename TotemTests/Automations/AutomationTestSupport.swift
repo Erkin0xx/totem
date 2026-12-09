@@ -102,9 +102,9 @@ final class TestAutomationHost: AutomationHost {
     var messages: any MessagesService { stubMessages }
     var notifier: any NotifierService { demoNotifier }
 
-    init(clock: TestClock, time: TimeContext = .paris) {
-        settings = SettingsStore(store: InMemoryLocalStore())
-        demoHue = DemoHueService(settings: settings)
+    init(clock: TestClock, time: TimeContext = .paris, settings: SettingsStore? = nil) {
+        self.settings = settings ?? SettingsStore(store: InMemoryLocalStore())
+        demoHue = DemoHueService(settings: self.settings)
         recordingHouse = RecordingHouse(hue: demoHue)
         house = recordingHouse
         demoDevice = DemoDeviceService(clock: clock)
@@ -132,6 +132,8 @@ func makeEngine(at date: String, store: any LocalStore = InMemoryLocalStore(),
     let host = TestAutomationHost(clock: clock)
     var settings = AutomationSettings()
     settings.morningRoomId = "demo-chambre"
+    // Coupée par défaut depuis la décision 027 ; les tests de l'écran la supposent allumée.
+    settings.screenBrightnessEnabled = true
     configure(&settings)
     host.settings.value.automations = settings
     let engine = AutomationEngine(host: host, clock: clock, time: .paris, store: store)

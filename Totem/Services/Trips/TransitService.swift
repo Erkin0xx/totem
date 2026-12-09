@@ -77,7 +77,7 @@ final class DemoTransitService: TransitService {
     }
 
     func testConnection() async -> TransitTestOutcome {
-        TransitTestOutcome(success: true, message: "Mode Démo : aucun appel à Tisséo. Passer Trajets en Réel dans Réglages, Démo.")
+        TransitTestOutcome(success: true, message: "Mode Démo : aucun appel à Tisséo. Passer Trajets en Réel dans Réglages, Avancé.")
     }
 
     private func build() {

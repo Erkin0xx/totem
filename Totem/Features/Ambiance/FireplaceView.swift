@@ -38,7 +38,7 @@ struct FireplaceView: View {
     /// Ouverte depuis les Réglages, la cheminée y ramène (même priorité : l'écran est remplacé).
     private func close() {
         if services.ambiance.fireplaceOpenedFromSettings {
-            services.router.present(.settings)
+            services.router.presentSettings(.ambiance)
         } else {
             services.router.dismiss(.fireplace)
         }

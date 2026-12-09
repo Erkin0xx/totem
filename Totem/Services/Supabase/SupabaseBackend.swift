@@ -31,8 +31,8 @@ enum SupabaseServiceError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .notConfigured: "Supabase n'est pas configuré : renseigner l'URL et la clé dans Réglages > Supabase."
-        case .signedOut: "Connexion à Supabase requise : Réglages > Supabase."
+        case .notConfigured: "Supabase n'est pas configuré : renseigner l'URL et la clé dans Réglages, Avancé, Supabase."
+        case .signedOut: "Connexion à Supabase requise : Réglages, Avancé, Supabase."
         case .failure(let message): message
         }
     }

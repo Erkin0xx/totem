@@ -105,7 +105,7 @@ struct LiveNtfyNotifierTests {
     @Test func notConfiguredSendsNothing() async {
         let transport = NtfyRecordingTransport()
         let notifier = LiveNtfyNotifier(secrets: InMemorySecretStore(), http: transport)
-        #expect(notifier.health == .notConfigured("Sujet ntfy à saisir dans les Réglages."))
+        #expect(notifier.health == .notConfigured("Sujet ntfy à saisir dans Réglages, iPhone, Notifications."))
         #expect(!notifier.isConfigured)
         await #expect(throws: NtfyError.notConfigured) {
             try await notifier.send(PushMessage(title: "T", body: "B"))

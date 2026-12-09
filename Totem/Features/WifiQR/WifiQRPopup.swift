@@ -58,12 +58,12 @@ struct WifiQRPopup: View {
             Text("Wi-Fi invités à configurer")
                 .font(TotemFont.title)
                 .foregroundStyle(theme.colors.text)
-            Text("À renseigner dans Réglages, Wi-Fi invités.")
+            Text("À renseigner dans Réglages, Invités.")
                 .font(TotemFont.body)
                 .foregroundStyle(theme.colors.textMuted)
             Button("Ouvrir les réglages") {
                 close()
-                services.router.presentSettings(.guestWifi)
+                services.router.presentSettings(SettingsRoute(.guests, target: .wifi))
             }
             .buttonStyle(SurfaceButtonStyle(minHeight: theme.space.minTouch))
         }

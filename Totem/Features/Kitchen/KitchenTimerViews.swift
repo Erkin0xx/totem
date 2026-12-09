@@ -145,52 +145,63 @@ struct KitchenTimersCard: View {
     }
 }
 
-/// Préréglages modifiables (`settings.value.kitchen.timerPresets`).
+/// Préréglages modifiables (`settings.value.kitchen.timerPresets`), en feuille depuis la carte des minuteurs.
 struct TimerPresetsEditor: View {
-    @Environment(AppServices.self) private var services
+    @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        @Bindable var settings = services.settings
         NavigationStack {
-            Form {
-                Section {
-                    ForEach($settings.value.kitchen.timerPresets) { $preset in
-                        HStack(spacing: 16) {
-                            TextField("Nom", text: $preset.name)
-                                .font(TotemFont.body)
-                            Stepper(value: Binding(
-                                get: { min(240, max(1, Int(exactly: (preset.duration / 60).rounded()) ?? 1)) },
-                                set: { preset.duration = TimeInterval($0 * 60) }
-                            ), in: 1...240) {
-                                Text(KitchenFormat.duration(preset.duration))
-                                    .monospacedDigit()
-                                    .frame(minWidth: 80, alignment: .trailing)
-                            }
-                            .frame(width: 240)
+            TimerPresetsForm()
+                .navigationTitle("Préréglages des minuteurs")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) { EditButton() }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Terminé") { dismiss() }
+                    }
+                }
+        }
+        // Hors des Réglages : mêmes lignes de 60 pt que dans leur pile.
+        .environment(\.defaultMinListRowHeight, theme.space.minTouch)
+    }
+}
+
+/// Liste des préréglages, partagée par la feuille de la carte et par Réglages, Vie pratique.
+struct TimerPresetsForm: View {
+    @Environment(AppServices.self) private var services
+
+    var body: some View {
+        @Bindable var settings = services.settings
+        Form {
+            Section {
+                ForEach($settings.value.kitchen.timerPresets) { $preset in
+                    HStack(spacing: 16) {
+                        TextField("Nom", text: $preset.name)
+                        Stepper(value: Binding(
+                            get: { min(240, max(1, Int(exactly: (preset.duration / 60).rounded()) ?? 1)) },
+                            set: { preset.duration = TimeInterval($0 * 60) }
+                        ), in: 1...240) {
+                            Text(KitchenFormat.duration(preset.duration))
+                                .monospacedDigit()
+                                .frame(minWidth: 80, alignment: .trailing)
                         }
-                        .frame(minHeight: 44)
-                    }
-                    .onDelete { settings.value.kitchen.timerPresets.remove(atOffsets: $0) }
-                    .onMove { settings.value.kitchen.timerPresets.move(fromOffsets: $0, toOffset: $1) }
-                    Button("Ajouter un préréglage") {
-                        settings.value.kitchen.timerPresets.append(TimerPreset(name: "Nouveau", duration: 10 * 60))
-                    }
-                } footer: {
-                    Text("Balayer vers la gauche pour supprimer. Les durées vont de 1 minute à 4 heures.")
-                }
-                Section {
-                    Button("Revenir aux préréglages d'origine") {
-                        settings.value.kitchen.timerPresets = KitchenSettings.defaultPresets
+                        .frame(width: 240)
                     }
                 }
+                .onDelete { settings.value.kitchen.timerPresets.remove(atOffsets: $0) }
+                .onMove { settings.value.kitchen.timerPresets.move(fromOffsets: $0, toOffset: $1) }
+                Button("Ajouter un préréglage") {
+                    settings.value.kitchen.timerPresets.append(TimerPreset(name: "Nouveau", duration: 10 * 60))
+                }
+            } header: {
+                Text("Préréglages")
+            } footer: {
+                Text("De 1 minute à 4 heures. Balayer vers la gauche pour supprimer.")
             }
-            .navigationTitle("Préréglages des minuteurs")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { EditButton() }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Terminé") { dismiss() }
+            Section {
+                Button("Revenir aux préréglages d'origine") {
+                    settings.value.kitchen.timerPresets = KitchenSettings.defaultPresets
                 }
             }
         }

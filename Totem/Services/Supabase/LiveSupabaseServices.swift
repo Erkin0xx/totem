@@ -4,7 +4,7 @@ import Supabase
 /// Santé commune des services Live : configuration, session, dernière erreur.
 @MainActor
 private func liveHealth(_ backend: SupabaseBackend?, lastError: String?) -> ServiceHealth {
-    guard let backend else { return .notConfigured("Renseigner l'URL et la clé publishable dans Réglages > Supabase.") }
+    guard let backend else { return .notConfigured("Renseigner l'URL et la clé publishable dans Réglages, Avancé, Supabase.") }
     switch backend.authState {
     case .signedIn:
         if backend.isMissingMembership { return .degraded("Ce compte n'est pas dans la table members.") }
@@ -12,7 +12,7 @@ private func liveHealth(_ backend: SupabaseBackend?, lastError: String?) -> Serv
         return .ok
     case .signingIn: return .loading
     case .failed(let message): return .unavailable(message)
-    case .signedOut, .notConfigured: return .notConfigured("Se connecter dans Réglages > Supabase.")
+    case .signedOut, .notConfigured: return .notConfigured("Se connecter dans Réglages, Avancé, Supabase.")
     }
 }
 

@@ -293,10 +293,10 @@ private struct SitesStatusCard: View {
                 }
                 .frame(minHeight: theme.space.minTouch)
                 if sites.statuses.isEmpty {
-                    Text("Ajouter des sites dans Réglages, Travail.")
+                    Text("Ajouter des sites dans Réglages, Agenda et travail.")
                         .font(TotemFont.body)
                         .foregroundStyle(theme.colors.textMuted)
-                    Button("Ouvrir les Réglages") { services.router.present(.settings) }
+                    Button("Ouvrir les Réglages") { services.router.presentSettings(.work) }
                         .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
                 } else {
                     ForEach(sites.statuses) { status in

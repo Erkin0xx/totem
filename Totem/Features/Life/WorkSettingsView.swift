@@ -16,8 +16,8 @@ struct WorkSettingsView: View {
             sitesSection
             checkSection(work: $settings.value.work)
             Section {
-                Text("Ponts : jours ouvrés entre deux périodes de repos autour d'un jour férié, 4 jours à poser au plus, au moins 2,5 jours de repos par jour posé, dans la limite des RTT restants de chaque année (année suivante : droits saisis moins les RTT déjà posés).")
-                Text("Sa copine est libre un jour si son calendrier montre un congé (congé, CP, RTT, vacances, repos, off...) ou aucun événement de travail (travail, télétravail, JTT, boulot, bureau, garde...). Son calendrier se choisit dans Réglages, Agenda.")
+                Text("Ponts : 4 jours posés au plus, au moins 2,5 jours de repos par jour posé, dans la limite des RTT restants.")
+                Text("Sa copine est libre un jour de congé ou sans travail dans son calendrier, choisi dans Agenda et travail.")
             } header: {
                 Text("Règles")
             }
@@ -37,9 +37,9 @@ struct WorkSettingsView: View {
             Text(kind.title)
         } footer: {
             if kind == .rtt {
-                Text("Année civile, remise à zéro chaque 1er janvier, suivi à partir du 1er janvier 2027 : un statut posé avant n'est jamais compté. Décomptés depuis l'agenda, jours ouvrés seulement. Demi-journée : « RTT matin », « RTT après-midi » ou « 1/2 RTT ». Le report n'est jamais calculé : le saisir ici chaque année s'il y en a un.")
+                Text("Année civile, décomptée de l'agenda. Demi-journée : « RTT matin », « RTT après-midi » ou « 1/2 RTT ».")
             } else {
-                Text("Même règle avec CP. Sans droits saisis, la carte compte seulement les jours pris et à venir.")
+                Text("Même règle avec CP. Sans droits saisis, la carte compte les jours pris et à venir.")
             }
         }
     }
@@ -51,7 +51,7 @@ struct WorkSettingsView: View {
         } header: {
             Text("JTT et Limoges")
         } footer: {
-            Text("Jours pris et à venir dans l'année. Le quota est facultatif : sans quota, la carte montre seulement le nombre de jours.")
+            Text("Facultatif : sans quota, la carte montre seulement le nombre de jours de l'année.")
         }
     }
 
@@ -61,13 +61,11 @@ struct WorkSettingsView: View {
             get: { value.wrappedValue != nil },
             set: { value.wrappedValue = $0 ? (value.wrappedValue ?? 40) : nil }
         ))
-        .frame(minHeight: theme.space.minTouch)
         if let quota = value.wrappedValue {
             Stepper(value: Binding(get: { quota }, set: { value.wrappedValue = $0 }), in: 0...260, step: 1) {
                 LabeledContent("Jours par an", value: LeaveRules.amountText(quota))
                     .monospacedDigit()
             }
-            .frame(minHeight: theme.space.minTouch)
         }
     }
 
@@ -76,7 +74,6 @@ struct WorkSettingsView: View {
             LabeledContent(title, value: LeaveRules.amountText(value.wrappedValue))
                 .monospacedDigit()
         }
-        .frame(minHeight: theme.space.minTouch)
     }
 
     // MARK: Sites
@@ -91,7 +88,6 @@ struct WorkSettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(theme.colors.textMuted)
                 }
-                .frame(minHeight: theme.space.minTouch, alignment: .leading)
             }
             .onDelete { offsets in
                 services.settings.value.work.sites.remove(atOffsets: offsets)
@@ -106,14 +102,13 @@ struct WorkSettingsView: View {
                 Button("Ajouter", action: addSite)
                     .disabled(newSite.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            .frame(minHeight: theme.space.minTouch)
             if let siteError {
                 Text(siteError).foregroundStyle(theme.colors.danger)
             }
         } header: {
             Text("Sites surveillés")
         } footer: {
-            Text("Vérification HTTPS toutes les \(services.settings.value.work.checkMinutes) min tant que l'app est au premier plan, jamais pendant Bonne nuit. Un site est déclaré tombé après deux échecs de suite ; si internet manque à la maison, les échecs ne comptent pas. Certificat et domaine : alerte une fois par jour à moins de 14 jours de l'échéance. Balayer une ligne pour la retirer.")
+            Text("Un site est tombé après deux échecs de suite. Balayer une ligne pour la retirer.")
         }
     }
 
@@ -140,18 +135,16 @@ struct WorkSettingsView: View {
                 LabeledContent("Vérifier toutes les", value: "\(work.wrappedValue.checkMinutes) min")
                     .monospacedDigit()
             }
-            .frame(minHeight: theme.space.minTouch)
             Button {
                 Task { await services.sites.checkNow() }
             } label: {
                 Text(services.sites.isChecking ? "Vérification en cours" : "Vérifier maintenant")
             }
             .disabled(services.sites.isChecking || services.settings.value.work.sites.isEmpty)
-            .frame(minHeight: theme.space.minTouch)
         } header: {
             Text("Vérification")
         } footer: {
-            Text("Site tombé ou rétabli, certificat ou domaine bientôt expiré : notification sur l'iPhone, rien d'autre.")
+            Text("Site tombé ou rétabli, certificat ou domaine bientôt expiré : notification sur l'iPhone.")
         }
     }
 }

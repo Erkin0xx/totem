@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// QR code d'un raccourci en plein écran, ouvert depuis Réglages, Raccourcis iPhone, comme celui du Wi-Fi :
+/// QR code d'un raccourci en plein écran, ouvert depuis Réglages, iPhone, Raccourcis, comme celui du Wi-Fi :
 /// on le vise avec l'appareil photo d'un iPhone pour ouvrir la page d'import de Raccourcis. Les flèches passent
 /// d'un raccourci renseigné à l'autre sans revenir à la liste.
 struct ShortcutQRView: View {

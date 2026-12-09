@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Réglages Sport : clé API-Sports (trousseau), test de connexion compté dans le budget, et
-/// rappel du fonctionnement de la F1 sans clé.
+/// Réglages Sport : clé API-Sports (trousseau) et test de connexion compté dans le budget. La F1 n'a pas de clé.
 struct SportSettingsView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.theme) private var theme
@@ -17,7 +16,6 @@ struct SportSettingsView: View {
                 Section {
                     Label(warning, systemImage: "exclamationmark.octagon")
                         .foregroundStyle(theme.colors.danger)
-                        .frame(minHeight: theme.space.minTouch, alignment: .leading)
                 } header: {
                     Text("État")
                 }
@@ -30,10 +28,8 @@ struct SportSettingsView: View {
                     Spacer()
                     if hasKey {
                         Button("Effacer", role: .destructive) { saveKey(nil) }
-                            .frame(minHeight: theme.space.minTouch)
                     }
                 }
-                .frame(minHeight: theme.space.minTouch)
                 HStack {
                     SecureField(hasKey ? "Remplacer la clé" : "Coller la clé", text: $keyInput)
                         .textInputAutocapitalization(.never)
@@ -42,16 +38,14 @@ struct SportSettingsView: View {
                         .onSubmit { saveKey(keyInput) }
                     Button("Enregistrer") { saveKey(keyInput) }
                         .disabled(keyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .frame(minHeight: theme.space.minTouch)
                 }
-                .frame(minHeight: theme.space.minTouch)
                 if let saveError {
                     Text(saveError).foregroundStyle(theme.colors.danger)
                 }
             } header: {
                 Text("Clé API-Sports (rugby)")
             } footer: {
-                Text("Clé gratuite du tableau de bord dashboard.api-football.com, valable pour tous les sports d'API-Sports. Rangée dans le trousseau de l'iPad, jamais réaffichée.")
+                Text("Clé gratuite sur dashboard.api-football.com, pour le rugby ; la Formule 1 n'en a pas besoin.")
             }
 
             Section {
@@ -63,7 +57,6 @@ struct SportSettingsView: View {
                         Spacer()
                         if isTesting { ProgressView() }
                     }
-                    .frame(minHeight: theme.space.minTouch)
                 }
                 .disabled(isTesting || !hasKey)
                 if let outcome {
@@ -74,14 +67,6 @@ struct SportSettingsView: View {
                 Text("Test")
             } footer: {
                 Text(testFooter)
-            }
-
-            Section {
-                Text("Calendrier, séances à l'heure de Paris, classements et résultats viennent de Jolpica, successeur gratuit d'Ergast, sans clé. Calendrier relu une fois par jour, résultats autour des séances. Pas de positions en direct pendant les séances.")
-                    .foregroundStyle(theme.colors.text)
-                    .fixedSize(horizontal: false, vertical: true)
-            } header: {
-                Text("Formule 1")
             }
         }
         .onAppear(perform: load)
@@ -98,9 +83,9 @@ struct SportSettingsView: View {
     }
 
     private var testFooter: String {
-        var text = "Un appel compté dans le budget : Totem s'arrête à \(ApiSportsBudget.usable) appels sur les \(ApiSportsBudget.dailyLimit) du jour (\(usedToday) aujourd'hui, remise à zéro à minuit UTC). Hors match, deux ou trois appels par jour ; pendant un match du Stade toulousain ou de l'UBB, un score toutes les 5 minutes environ, seulement quand l'accueil ou la page Sport est affiché."
+        var text = "Un appel compté dans le budget : \(usedToday) sur \(ApiSportsBudget.usable) aujourd'hui."
         if services.sport.mode == .demo {
-            text += " Sport est en mode Démo : passer Sport en Réel dans Réglages, Démo pour afficher les vraies données."
+            text += " En démo : passer Sport en réel dans Avancé."
         }
         return text
     }

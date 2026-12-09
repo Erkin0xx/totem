@@ -169,6 +169,7 @@ Plan et suivi des lots V2-1 à V2-10 : `docs/V2.md`. Viennent ensuite les décis
 | F1 Finition des croisements | fusionné | `lot2/finition` |
 | F2 Finition de l'accueil | fusionné (1379 tests) | `lot2/accueil` |
 | F3 Docs à jour | fusionné | `lot2/docs-final` |
+| R1 Réglages façon Apple | fait, en attente de revue (1438 tests ; décision 027) | `lot2/reglages` |
 
 Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par Erki le 8 décembre). Aucun push sur `main`, aucun projet Supabase créé par les lots.
 
@@ -258,7 +259,7 @@ Hors périmètre : V1 bis (chat), backlog, vélos VélôToulouse (écartés par 
 ### Automatisations
 
 - Chambre allumée à 8:40 un jour de bureau, éteinte à 9:10 ; rien un jour de RTT posé depuis l'iPhone.
-- Luminosité qui suit le soleil, écran toujours allumé.
+- Luminosité qui suit le soleil, une fois allumée dans Réglages, Écran et style (coupée par défaut et coupée une fois à la mise à jour, décision 027) ; écran toujours allumé.
 - Départ : tout éteint sauf la prise, écran noir ; arrivée après le coucher : salon et entrée allumés.
 - Charge : coupure à 80 %, remise à 30 %, alerte si la prise ne répond pas.
 

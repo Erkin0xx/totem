@@ -21,9 +21,9 @@ enum WebPushError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notPaired:
-            "iPhone non appairé : Réglages, Notifications iPhone."
+            "iPhone non appairé : Réglages, iPhone, Notifications."
         case .expired:
-            "Abonnement expiré : réappaire l'iPhone dans Réglages, Notifications iPhone."
+            "Abonnement expiré : réappaire l'iPhone dans Réglages, iPhone, Notifications."
         case .insecureEndpoint:
             "Adresse d'abonnement refusée : seules les adresses https sont acceptées."
         case .unknownPushService(let host):

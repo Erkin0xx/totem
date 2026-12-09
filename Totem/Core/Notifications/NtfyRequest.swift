@@ -36,7 +36,7 @@ enum NtfyError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .notConfigured: "Sujet ntfy non configuré : Réglages, Notifications iPhone."
+        case .notConfigured: "Sujet ntfy non configuré : Réglages, iPhone, Notifications."
         case .invalidTopic: "Sujet ntfy invalide : lettres, chiffres, tiret et soulignement seulement, 64 caractères au plus."
         }
     }

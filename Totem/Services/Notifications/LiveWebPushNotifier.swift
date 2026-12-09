@@ -7,7 +7,7 @@ import Foundation
 @Observable
 final class LiveWebPushNotifier: NotifierService {
     static let historyLimit = 20
-    static let notPairedMessage = "iPhone à appairer : Réglages, Notifications iPhone."
+    static let notPairedMessage = "iPhone à appairer : Réglages, iPhone, Notifications."
 
     let mode = ServiceMode.live
     private(set) var health: ServiceHealth = .loading
