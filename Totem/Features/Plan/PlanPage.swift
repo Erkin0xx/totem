@@ -19,15 +19,18 @@ struct PlanPage: View {
                 placement(hue: hue, layout: layout, settings: settings)
             } else {
                 PageScaffold(title: "Plan", mode: hue.mode) {
-                    placingButton
+                    HStack(spacing: theme.space.section) {
+                        status(hue: hue, layout: layout)
+                        placingButton
+                    }
                 } content: {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: theme.space.grid) {
                         if hue.connection == .notConfigured {
                             HueNotPairedCard()
                         }
+                        // Le bas reste libre pour la poignée du dock : aucune lampe touchable dessous.
                         canvas(hue: hue, layout: layout, settings: settings)
-                        bottomBar(hue: hue, layout: layout)
-                            .frame(minHeight: 60)
+                            .padding(.bottom, DockMetrics.handleClearance)
                     }
                 }
             }
@@ -143,29 +146,21 @@ struct PlanPage: View {
         .buttonStyle(SurfaceButtonStyle(minHeight: 60))
     }
 
-    /// Consigne du plan ; une commande en échec la remplace le temps de son message.
+    /// Consigne du plan, dans l'en-tête à côté du bouton qu'elle cite ; une commande en échec la remplace le temps
+    /// de son message.
     @ViewBuilder
-    private func bottomBar(hue: any HueService, layout: LampLayout) -> some View {
-        let reserve = layout.unplaced(hue.lights)
+    private func status(hue: any HueService, layout: LampLayout) -> some View {
         if let error = hue.lastError {
             Label(error, systemImage: "exclamationmark.triangle.fill")
                 .font(TotemFont.body)
                 .foregroundStyle(theme.colors.warning)
                 .lineLimit(1)
         } else {
-            hint(reserve: reserve)
+            Label(PlanHint.text(unplaced: layout.unplaced(hue.lights).count), systemImage: "hand.tap")
+                .font(TotemFont.body)
+                .foregroundStyle(theme.colors.textMuted)
+                .lineLimit(1)
         }
-    }
-
-    private func hint(reserve: [Light]) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "hand.tap")
-            Text(reserve.isEmpty
-                 ? "Toucher une lampe : allumer ou éteindre. Appui long : luminosité, couleur, effets."
-                 : "\(reserve.count) lampe\(reserve.count > 1 ? "s ne sont" : " n'est") pas sur le plan : touche « Placer les lampes ».")
-        }
-        .font(TotemFont.body)
-        .foregroundStyle(theme.colors.textMuted)
     }
 
     /// En Debug, `-TotemPlanPlacing YES` ouvre le mode placement au lancement, pour les captures.
@@ -300,7 +295,7 @@ private struct PlanBackground: View {
                 .strokeBorder(theme.colors.surface3, lineWidth: 2)
         }
         .overlay(alignment: .bottomTrailing) {
-            Text("\(FrenchNumber.meters(width)) x \(FrenchNumber.meters(depth)) · quadrillage d'un mètre")
+            Text("\(FrenchNumber.meters(width)) × \(FrenchNumber.meters(depth)) · quadrillage d'un mètre")
                 .font(TotemFont.caption)
                 .foregroundStyle(theme.colors.textMuted)
                 .fixedSize()
