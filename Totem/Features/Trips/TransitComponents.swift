@@ -97,12 +97,16 @@ struct TransitGroupRow: View {
             Spacer(minLength: 8)
             if let first {
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text(TransitRules.countdown(first.date, now: now, format: format))
-                        .font(.system(size: compact ? 20 : 28, weight: .bold).monospacedDigit())
-                        .foregroundStyle(first.date.timeIntervalSince(now) < 60 ? theme.colors.positive : theme.colors.text)
-                        .lineLimit(1)
-                        // Jamais coupé : c'est la destination qui se réduit dans une colonne étroite.
-                        .fixedSize()
+                    if compact {
+                        Text(TransitRules.countdown(first.date, now: now, format: format))
+                            .font(.system(size: 20, weight: .bold).monospacedDigit())
+                            .foregroundStyle(first.date.timeIntervalSince(now) < 60 ? theme.colors.positive : theme.colors.text)
+                            .lineLimit(1)
+                            // Jamais coupé : c'est la destination qui se réduit dans une colonne étroite.
+                            .fixedSize()
+                    } else {
+                        countdown(first.date)
+                    }
                     Text(compact ? compactCaption : format.clock(first.date))
                         .font(TotemFont.caption.monospacedDigit())
                         .foregroundStyle(theme.colors.textMuted)
@@ -114,6 +118,26 @@ struct TransitGroupRow: View {
         .frame(minHeight: compact ? 40 : 56)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
+    }
+
+    /// Le chiffre en grand, lisible à 2 m, l'unité en petit à côté. « Imminent » reste en blanc : les
+    /// perturbations prennent déjà l'orange et le rouge, et l'écran n'a droit qu'à deux couleurs d'état.
+    private func countdown(_ date: Date) -> some View {
+        let parts = TransitRules.countdownParts(date, now: now, format: format)
+        let imminent = date.timeIntervalSince(now) < 60
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(parts.value)
+                .font(imminent ? theme.typography.title : theme.typography.value)
+                .tracking(imminent ? 0 : theme.typography.valueTracking)
+            if let unit = parts.unit {
+                Text(unit)
+                    .font(theme.typography.body)
+                    .foregroundStyle(theme.colors.textMuted)
+            }
+        }
+        .foregroundStyle(theme.colors.text)
+        .lineLimit(1)
+        .fixedSize()
     }
 
     /// « puis 7 min, 11 min », suivi de « théorique » ou « en partie théorique » ; le temps réel est l'état normal

@@ -15,21 +15,23 @@ struct TripsPage: View {
             PageScaffold(title: "Trajets", mode: transit.mode) {
                 TransitFreshness(now: context.date, format: format)
             } content: {
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: theme.space.gutter) {
                     FlatGlassScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
+                        VStack(alignment: .leading, spacing: theme.space.gutter) {
                             TransitDeparturesSection(now: context.date, format: format)
                         }
-                        .padding(.bottom, 8)
                     }
                     .scrollIndicators(.hidden)
                     .frame(width: 440)
 
-                    VStack(spacing: 16) {
+                    // Sans défilement : la colonne s'arrête au-dessus de la poignée du dock, comme la dernière
+                    // ligne des listes, pour que ni les destinations ni les mentions de la carte ne passent dessous.
+                    VStack(spacing: theme.space.gutter) {
                         TrafficMapCard(isShown: isShown)
                         TravelTimesCard(now: context.date, format: format)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .padding(.bottom, DockMetrics.handleClearance)
                 }
             }
         }
@@ -67,31 +69,40 @@ private struct TransitFreshness: View {
     @Environment(\.theme) private var theme
     let now: Date
     let format: FrenchFormat
+    @State private var isRefreshing = false
 
     var body: some View {
         let transit = services.transit
         if let board = transit.board {
             let age = now.timeIntervalSince(board.fetchedAt)
             let stale = age > TransitPolicy.staleAfter
-            HStack(spacing: 8) {
-                if stale {
+            // Seul le toucher annonce la mise à jour : la relève automatique, toutes les quelques secondes, ferait
+            // clignoter le texte.
+            let isLoading = isRefreshing
+            HStack(spacing: theme.space.iconGap) {
+                if stale && !isLoading {
                     Image(systemName: "wifi.slash").foregroundStyle(theme.colors.warning)
                 }
-                Text(stale ? "Mis à jour à \(format.clock(board.fetchedAt))" : "À jour")
-                    .font(TotemFont.status)
-                    .foregroundStyle(stale ? theme.colors.warning : theme.colors.textMuted)
+                Text(isLoading ? "Mise à jour…" : (stale ? "Mis à jour à \(format.clock(board.fetchedAt))" : "À jour"))
+                    .font(TotemFont.status.monospacedDigit())
+                    .foregroundStyle(stale && !isLoading ? theme.colors.warning : theme.colors.textMuted)
             }
             .accessibilityElement(children: .combine)
             Button {
-                Task { await services.transit.refresh(force: true) }
+                isRefreshing = true
+                Task {
+                    await services.transit.refresh(force: true)
+                    isRefreshing = false
+                }
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(theme.colors.textMuted)
                     .frame(width: theme.space.minTouch, height: theme.space.minTouch)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(isLoading)
             .accessibilityLabel("Actualiser les passages")
         }
     }
@@ -109,7 +120,7 @@ private struct TransitDeparturesSection: View {
         let transit = services.transit
         if case .notConfigured(let message) = transit.health {
             Card {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: theme.space.grid) {
                     CardLabel("Métro et tram")
                     Text(message)
                         .font(TotemFont.tileName)
@@ -118,6 +129,7 @@ private struct TransitDeparturesSection: View {
                     Text("La clé Tisséo se demande par mail à opendata@tisseo.fr.")
                         .font(TotemFont.caption)
                         .foregroundStyle(theme.colors.textMuted)
+                        .fixedSize(horizontal: false, vertical: true)
                     Button("Ouvrir les Réglages") { services.router.presentSettings(.trips) }
                         .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
                 }
@@ -157,9 +169,10 @@ private struct StopCard: View {
     let format: FrenchFormat
 
     var body: some View {
-        Card(padding: 18) {
-            VStack(alignment: .leading, spacing: 10) {
+        Card {
+            VStack(alignment: .leading, spacing: theme.space.grid) {
                 CardLabel(stop.name)
+                    .accessibilityAddTraits(.isHeader)
                 if groups.isEmpty {
                     Text("Aucun passage dans les prochaines heures.")
                         .font(TotemFont.body)
@@ -181,9 +194,10 @@ private struct DisruptionsCard: View {
     let disruptions: [TransitDisruption]
 
     var body: some View {
-        Card(padding: 18) {
-            VStack(alignment: .leading, spacing: 12) {
+        Card {
+            VStack(alignment: .leading, spacing: theme.space.grid) {
                 CardLabel("Info trafic")
+                    .accessibilityAddTraits(.isHeader)
                 if disruptions.isEmpty {
                     Label("Aucune perturbation sur ces lignes", systemImage: "checkmark.circle")
                         .font(TotemFont.body)
@@ -272,32 +286,42 @@ private struct TravelTimesCard: View {
     let format: FrenchFormat
     @State private var feedback: String?
     @State private var feedbackTask: Task<Void, Never>?
+    @State private var sendingId: WazeDestination.ID?
 
     var body: some View {
         let destinations = Array(services.settings.value.screens.wazeDestinations.prefix(TravelTimePolicy.maxDestinations))
         let travel = services.travelTimes
-        Card(padding: 16) {
-            VStack(alignment: .leading, spacing: 10) {
+        Card {
+            VStack(alignment: .leading, spacing: theme.space.grid) {
                 HStack {
                     CardLabel(feedback ?? "En voiture, maintenant")
+                        .accessibilityAddTraits(.updatesFrequently)
                     Spacer()
                     DemoBadgeIfNeeded(mode: travel.mode)
                 }
                 if destinations.isEmpty {
-                    Text("Ajouter des destinations dans Réglages, Trajets.")
-                        .font(TotemFont.body)
-                        .foregroundStyle(theme.colors.textMuted)
-                        .frame(minHeight: theme.space.minTouch, alignment: .leading)
+                    HStack(spacing: theme.space.grid) {
+                        Text("Aucune destination")
+                            .font(TotemFont.body)
+                            .foregroundStyle(theme.colors.textMuted)
+                        Spacer(minLength: 0)
+                        Button("Ajouter") { services.router.presentSettings(.waze) }
+                            .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
+                            .accessibilityLabel("Ajouter une destination dans Réglages, Trajets, Destinations Waze")
+                    }
                 } else {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    let columns = [GridItem(.flexible(), spacing: theme.space.grid), GridItem(.flexible(), spacing: theme.space.grid)]
+                    LazyVGrid(columns: columns, spacing: theme.space.grid) {
                         ForEach(destinations) { destination in
                             Button {
                                 Task { await send(destination) }
                             } label: {
                                 DestinationTile(destination: destination, estimate: travel.estimates[destination.id],
-                                                status: travel.status, now: now, format: format)
+                                                status: travel.status, isSending: sendingId == destination.id,
+                                                now: now, format: format)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(TileButtonStyle())
+                            .disabled(sendingId != nil)
                             .accessibilityHint("Envoie le trajet Waze à l'iPhone")
                         }
                     }
@@ -308,9 +332,11 @@ private struct TravelTimesCard: View {
     }
 
     private func send(_ destination: WazeDestination) async {
+        sendingId = destination.id
+        defer { sendingId = nil }
         do {
             try await services.notifier.send(NotificationMessages.waze(destination))
-            show("Trajet envoyé : \(destination.name)")
+            show("Trajet envoyé à l'iPhone : \(destination.name)")
         } catch {
             show(error.localizedDescription)
         }
@@ -327,17 +353,20 @@ private struct TravelTimesCard: View {
     }
 }
 
+/// Destination : nom, durée en grand, arrivée (ou heure du calcul si l'estimation date), et le picto d'envoi
+/// vers l'iPhone, remplacé par un sablier pendant l'envoi.
 private struct DestinationTile: View {
     @Environment(\.theme) private var theme
     let destination: WazeDestination
     let estimate: TravelEstimate?
     let status: FetchStatus
+    let isSending: Bool
     let now: Date
     let format: FrenchFormat
 
     var body: some View {
         let isStale = estimate.map { now.timeIntervalSince($0.computedAt) > TravelTimePolicy.staleAfter } ?? false
-        HStack(spacing: 10) {
+        HStack(spacing: theme.space.iconGap) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(destination.name)
                     .font(TotemFont.bodyBold)
@@ -345,28 +374,28 @@ private struct DestinationTile: View {
                     .lineLimit(1)
                 if let estimate {
                     Text(TravelTimeFormat.duration(estimate.seconds))
-                        .font(.system(size: 24, weight: .bold).monospacedDigit())
+                        .font(theme.typography.value)
+                        .tracking(theme.typography.valueTracking)
                         .foregroundStyle(isStale ? theme.colors.textMuted : theme.colors.text)
                         .lineLimit(1)
-                    Text(isStale ? "estimation ancienne" : TravelTimeFormat.arrival(estimate.seconds, now: now, format: format))
+                    Text(TravelTimeFormat.caption(estimate, now: now, format: format))
                         .font(TotemFont.caption.monospacedDigit())
                         .foregroundStyle(theme.colors.textMuted)
                         .lineLimit(1)
                 } else {
-                    Text(status == .loading || status == .idle ? "Calcul..." : "Indisponible")
+                    Text(status == .loading || status == .idle ? "Calcul…" : "Indisponible")
                         .font(TotemFont.body)
                         .foregroundStyle(theme.colors.textMuted)
                 }
             }
             Spacer(minLength: 4)
-            Image(systemName: "iphone.and.arrow.forward")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(theme.colors.accent)
+            Image(systemName: isSending ? "hourglass" : "iphone.and.arrow.forward")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(theme.colors.textMuted)
+                .frame(width: 28)
         }
-        .padding(12)
+        .padding(theme.space.grid)
         .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-        .background(theme.colors.surface2, in: .rect(cornerRadius: theme.shape.controlRadius))
-        .contentShape(.rect(cornerRadius: theme.shape.controlRadius))
         .accessibilityElement(children: .combine)
     }
 }
