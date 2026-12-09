@@ -49,6 +49,7 @@ enum WeatherFixtures {
         let probabilities = hours.map { $0 == 15 ? "null" : "\($0 % 100)" }.joined(separator: ",")
         let codes = hours.map { $0 == 16 ? "null" : ($0 == 14 ? "61" : "3") }.joined(separator: ",")
         let isDay = hours.map { (8..<17).contains($0 % 24) ? "1" : "0" }.joined(separator: ",")
+        let uv = hours.map { $0 == 15 ? "null" : json(Double(max(0, 4 - abs(13 - $0 % 24)) * 3) / 10) }.joined(separator: ",")
         let days = 0..<6
         let dayTimes = days.map { "\(Int(firstHour) + $0 * 86400)" }.joined(separator: ",")
         let sunrise = days.map { "\(Int(firstHour) + $0 * 86400 + 8 * 3600 + 14 * 60)" }.joined(separator: ",")
@@ -66,21 +67,16 @@ enum WeatherFixtures {
         {"latitude":43.6,"longitude":1.44,"utc_offset_seconds":3600,"timezone":"Europe/Paris",
         "current_units":{"time":"unixtime","temperature_2m":"°C"},
         "current":{"time":\(Int(now.timeIntervalSince1970)),"interval":900,"temperature_2m":9.3,"apparent_temperature":7.1,
-        "weather_code":2,"is_day":1,"wind_speed_10m":12.6,"relative_humidity_2m":78},
+        "weather_code":2,"is_day":1,"wind_speed_10m":12.6,"wind_direction_10m":290,"wind_gusts_10m":31.5,
+        "relative_humidity_2m":78,"uv_index":1.2},
         "hourly":{"time":[\(times)],"temperature_2m":[\(temperatures)],"precipitation_probability":[\(probabilities)],
-        "weather_code":[\(codes)],"is_day":[\(isDay)]},
+        "weather_code":[\(codes)],"is_day":[\(isDay)],"uv_index":[\(uv)]},
         "daily":{"time":[\(dayTimes)],"weather_code":[2,61,3,0,95,71],"temperature_2m_max":[11.2,12,10.4,9,13,4],
         "temperature_2m_min":[5.1,6,4.2,2,7,-1],"precipitation_probability_max":[10,70,30,0,null,55],
-        "sunrise":[\(sunrise)],"sunset":[\(sunset)]},
+        "sunrise":[\(sunrise)],"sunset":[\(sunset)],"uv_index_max":[1.6,1,1.2,1.5,null,0.8]},
         "minutely_15":{"time":[\(quarterTimes)],"precipitation":[\(quarterValues)]}}
         """
     }
-
-    static let airQuality = """
-    {"latitude":43.6,"longitude":1.45,"current_units":{"european_aqi":"EAQI"},
-    "current":{"time":1796649600,"interval":3600,"european_aqi":32,"alder_pollen":22.4,"birch_pollen":0.0,
-    "grass_pollen":3.1,"mugwort_pollen":null,"olive_pollen":0.0,"ragweed_pollen":null}}
-    """
 
     /// Quarts d'heure finissant à 13:30Z, 13:45Z et 14:00Z ; le dernier, pluvieux, commence à 13:45Z.
     static var nowcast: String {
@@ -90,13 +86,10 @@ enum WeatherFixtures {
         """
     }
 
-    /// Réponse par point d'accès ; `airStatus` remplace le code HTTP de la qualité de l'air.
-    static func handler(status: Int = 200, airStatus: Int? = nil) -> StubTransport.Handler {
+    /// Réponse par point d'accès : prévisions complètes ou pluie dans l'heure.
+    static func handler(status: Int = 200) -> StubTransport.Handler {
         { request in
             let url = request.url!.absoluteString
-            if url.contains("air-quality") {
-                return (airStatus ?? status, airQuality)
-            }
             if url.contains("hourly=") {
                 return (status, forecast())
             }

@@ -4,26 +4,23 @@ import Foundation
 /// Open-Meteo applique un décalage figé à toute la réponse, faux après un changement d'heure.
 enum OpenMeteo {
     static let forecastEndpoint = "https://api.open-meteo.com/v1/forecast"
-    static let airQualityEndpoint = "https://air-quality-api.open-meteo.com/v1/air-quality"
     static let timeZone = "Europe/Paris"
     static let requestTimeout: TimeInterval = 8
 
-    static let pollenFields: [(PollenKind, String)] = [
-        (.alder, "alder_pollen"), (.birch, "birch_pollen"), (.grass, "grass_pollen"),
-        (.mugwort, "mugwort_pollen"), (.olive, "olive_pollen"), (.ragweed, "ragweed_pollen"),
-    ]
-
-    /// Prévisions complètes : actuel, heures (nébulosités par couche pour le ciel du soir), 8 jours
-    /// (7 affichés plus la marge du soir), lever et coucher, et les quarts d'heure des deux prochaines heures.
+    /// Prévisions complètes : actuel (vent, rafales, UV), heures (UV, nébulosités par couche pour le ciel du soir),
+    /// 10 jours, lever et coucher, et les quarts d'heure des deux prochaines heures.
     static func forecastURL(_ coordinates: Coordinates) -> URL {
         url(forecastEndpoint, coordinates, [
-            ("current", "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,relative_humidity_2m"),
-            ("hourly", "temperature_2m,precipitation_probability,weather_code,is_day,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility"),
-            ("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"),
+            ("current", "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m,"
+                + "wind_gusts_10m,relative_humidity_2m,uv_index"),
+            ("hourly", "temperature_2m,precipitation_probability,weather_code,is_day,uv_index,cloud_cover_low,"
+                + "cloud_cover_mid,cloud_cover_high,visibility"),
+            ("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,"
+                + "uv_index_max"),
             ("minutely_15", "precipitation"),
             ("past_minutely_15", "1"),
             ("forecast_minutely_15", "8"),
-            ("forecast_days", "8"),
+            ("forecast_days", "\(WeatherWindow.dayCount)"),
             ("wind_speed_unit", "kmh"),
         ])
     }
@@ -34,12 +31,6 @@ enum OpenMeteo {
             ("minutely_15", "precipitation"),
             ("past_minutely_15", "1"),
             ("forecast_minutely_15", "8"),
-        ])
-    }
-
-    static func airQualityURL(_ coordinates: Coordinates) -> URL {
-        url(airQualityEndpoint, coordinates, [
-            ("current", (["european_aqi"] + pollenFields.map(\.1)).joined(separator: ",")),
         ])
     }
 
@@ -83,11 +74,15 @@ private struct ForecastResponse: Decodable {
         var code: Double?
         var isDay: Double?
         var wind: Double?
+        var windDirection: Double?
+        var gusts: Double?
         var humidity: Double?
+        var uv: Double?
 
         enum CodingKeys: String, CodingKey {
             case temperature = "temperature_2m", apparent = "apparent_temperature", code = "weather_code"
-            case isDay = "is_day", wind = "wind_speed_10m", humidity = "relative_humidity_2m"
+            case isDay = "is_day", wind = "wind_speed_10m", windDirection = "wind_direction_10m"
+            case gusts = "wind_gusts_10m", humidity = "relative_humidity_2m", uv = "uv_index"
         }
     }
 
@@ -97,6 +92,7 @@ private struct ForecastResponse: Decodable {
         var probability: [Double?]?
         var code: [Double?]?
         var isDay: [Double?]?
+        var uv: [Double?]?
         var cloudLow: [Double?]?
         var cloudMid: [Double?]?
         var cloudHigh: [Double?]?
@@ -104,7 +100,7 @@ private struct ForecastResponse: Decodable {
 
         enum CodingKeys: String, CodingKey {
             case time, temperature = "temperature_2m", probability = "precipitation_probability"
-            case code = "weather_code", isDay = "is_day"
+            case code = "weather_code", isDay = "is_day", uv = "uv_index"
             case cloudLow = "cloud_cover_low", cloudMid = "cloud_cover_mid", cloudHigh = "cloud_cover_high", visibility
         }
     }
@@ -117,10 +113,11 @@ private struct ForecastResponse: Decodable {
         var probability: [Double?]?
         var sunrise: [Double?]?
         var sunset: [Double?]?
+        var uvMax: [Double?]?
 
         enum CodingKeys: String, CodingKey {
             case time, code = "weather_code", max = "temperature_2m_max", min = "temperature_2m_min"
-            case probability = "precipitation_probability_max", sunrise, sunset
+            case probability = "precipitation_probability_max", sunrise, sunset, uvMax = "uv_index_max"
         }
     }
 
@@ -136,33 +133,6 @@ private struct ForecastResponse: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case current, hourly, daily, minutely = "minutely_15"
-    }
-}
-
-private struct AirQualityResponse: Decodable {
-    var current: [String: Double?]?
-
-    enum CodingKeys: String, CodingKey { case current }
-
-    init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        // Lecture champ par champ : une valeur inattendue (texte, null) n'empêche pas de lire les autres.
-        guard let nested = try? c.nestedContainer(keyedBy: AnyKey.self, forKey: .current) else {
-            current = nil
-            return
-        }
-        var values: [String: Double?] = [:]
-        for key in nested.allKeys {
-            values[key.stringValue] = try? nested.decodeIfPresent(Double.self, forKey: key)
-        }
-        current = values
-    }
-
-    struct AnyKey: CodingKey {
-        var stringValue: String
-        var intValue: Int? { nil }
-        init(stringValue: String) { self.stringValue = stringValue }
-        init?(intValue: Int) { nil }
     }
 }
 
@@ -197,7 +167,10 @@ enum OpenMeteoParser {
             weatherCode: Int(jsRound(code)),
             isDay: (current.isDay ?? 1) == 1,
             windKmh: current.wind ?? 0,
-            humidity: current.humidity ?? 0
+            humidity: current.humidity ?? 0,
+            windDirection: current.windDirection.flatMap { $0.isFinite ? $0 : nil },
+            gustsKmh: current.gusts.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil },
+            uvIndex: current.uv.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
         )
         return ForecastData(
             current: now,
@@ -218,22 +191,6 @@ enum OpenMeteoParser {
         }
     }
 
-    static func airQuality(_ data: Data, fetchedAt: Date) throws -> AirQuality {
-        let response: AirQualityResponse
-        do {
-            response = try JSONDecoder().decode(AirQualityResponse.self, from: data)
-        } catch {
-            throw WeatherParseError.invalid
-        }
-        guard let current = response.current else { throw WeatherParseError.incomplete }
-        let aqi = (current["european_aqi"] ?? nil).flatMap { $0.isFinite && $0 >= 0 ? Int(jsRound($0)) : nil }
-        let pollens = OpenMeteo.pollenFields.compactMap { kind, field -> PollenLevel? in
-            guard let value = current[field] ?? nil, value.isFinite else { return nil }
-            return PollenLevel(kind: kind, value: max(0, value))
-        }
-        return AirQuality(europeanAqi: aqi, pollens: pollens, fetchedAt: fetchedAt)
-    }
-
     private static func hours(_ hourly: ForecastResponse.Hourly?) -> [HourForecast] {
         guard let hourly else { return [] }
         return hourly.time.indices.compactMap { index in
@@ -245,7 +202,8 @@ enum OpenMeteoParser {
                 precipitationProbability: roundedInt(hourly.probability?.at(index)),
                 weatherCode: code,
                 isDay: hourly.isDay?.at(index).map { $0 == 1 },
-                clouds: clouds(hourly, index)
+                clouds: clouds(hourly, index),
+                uvIndex: hourly.uv?.at(index).map { max(0, $0) }
             )
         }
     }
@@ -270,7 +228,8 @@ enum OpenMeteoParser {
                 weatherCode: code,
                 precipitationProbabilityMax: roundedInt(daily.probability?.at(index)),
                 sunrise: daily.sunrise?.at(index).map { Date(timeIntervalSince1970: $0) },
-                sunset: daily.sunset?.at(index).map { Date(timeIntervalSince1970: $0) }
+                sunset: daily.sunset?.at(index).map { Date(timeIntervalSince1970: $0) },
+                uvIndexMax: daily.uvMax?.at(index).map { Swift.max(0, $0) }
             )
         }
     }
@@ -287,8 +246,10 @@ enum OpenMeteoParser {
 
 /// Fenêtres affichées, recalculées à chaque lecture par rapport à maintenant, même depuis le cache.
 enum WeatherWindow {
-    static let hourCount = 12
-    static let dayCount = 7
+    /// La bande des heures de la page Météo : une journée devant soi, comme l'app Météo.
+    static let hourCount = 24
+    /// La liste des jours de la page Météo, et le ciel de la bande des jours de l'accueil.
+    static let dayCount = 10
 
     /// Heures dont la fin est encore à venir : l'heure en cours est incluse.
     static func hours(_ hours: [HourForecast], now: Date, count: Int = hourCount) -> [HourForecast] {

@@ -43,24 +43,3 @@ struct NextSunriseTests {
         #expect(SunArcRules.nextSunrise(now: iso("2026-12-08T20:10:00+01:00"), sunrises: [today, tomorrow]) == nil)
     }
 }
-
-struct HomeAirBadgesTests {
-    let now = iso("2026-12-07T14:00:00+01:00")
-
-    @Test func airShowsFromFair() {
-        #expect(HomeAirBadges.air(AirQuality(europeanAqi: 15, pollens: [], fetchedAt: now)) == nil)
-        #expect(HomeAirBadges.air(AirQuality(europeanAqi: 35, pollens: [], fetchedAt: now)) == .fair)
-        #expect(HomeAirBadges.air(AirQuality(europeanAqi: 45, pollens: [], fetchedAt: now)) == .moderate)
-        #expect(HomeAirBadges.air(AirQuality(europeanAqi: 85, pollens: [], fetchedAt: now)) == .veryPoor)
-        #expect(HomeAirBadges.air(nil) == nil)
-    }
-
-    @Test func pollenShowsTheWorstFromModerate() {
-        let low = AirQuality(europeanAqi: 10, pollens: [PollenLevel(kind: .grass, value: 2)], fetchedAt: now)
-        #expect(HomeAirBadges.pollen(low) == nil)
-        let mixed = AirQuality(europeanAqi: 10, pollens: [PollenLevel(kind: .grass, value: 8),
-                                                          PollenLevel(kind: .birch, value: 120)], fetchedAt: now)
-        #expect(HomeAirBadges.pollen(mixed)?.kind == .birch)
-        #expect(HomeAirBadges.pollen(mixed)?.risk == .high)
-    }
-}

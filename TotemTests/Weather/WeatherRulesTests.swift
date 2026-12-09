@@ -13,13 +13,14 @@ struct OpenMeteoParserTests {
     @Test func current() throws {
         let current = try parsed().current
         #expect(current == CurrentWeather(temperatureC: 9.3, apparentC: 7.1, weatherCode: 2, isDay: true,
-                                          windKmh: 12.6, humidity: 78))
+                                          windKmh: 12.6, humidity: 78, windDirection: 290, gustsKmh: 31.5,
+                                          uvIndex: 1.2))
         #expect(WeatherCode.label(current.weatherCode) == "Nuageux")
     }
 
-    @Test func twelveHoursFromTheCurrentHour() throws {
+    @Test func twentyFourHoursFromTheCurrentHour() throws {
         let hours = WeatherWindow.hours(try parsed().hours, now: WeatherFixtures.now)
-        #expect(hours.count == 12)
+        #expect(hours.count == 24)
         #expect(paris.iso8601(hours[0].time) == "2026-12-07T14:00:00+01:00")
         #expect(hours[0].temperatureC == 8.5)
         #expect(hours[0].precipitationProbability == 14)
@@ -27,6 +28,10 @@ struct OpenMeteoParserTests {
         #expect(hours[1].precipitationProbability == nil)
         #expect(!hours.contains { paris.iso8601($0.time) == "2026-12-07T16:00:00+01:00" })
         #expect(paris.iso8601(hours[11].time) == "2026-12-08T02:00:00+01:00")
+        // L'heure de 16 h, sans code, est écartée : la 24e est le lendemain à 14 h.
+        #expect(paris.iso8601(hours[23].time) == "2026-12-08T14:00:00+01:00")
+        #expect(hours[0].uvIndex == 0.9)
+        #expect(hours[1].uvIndex == nil, "null : inconnu, pas zéro")
     }
 
     @Test func daysFromTodayInParis() throws {
@@ -44,6 +49,8 @@ struct OpenMeteoParserTests {
         #expect(days[4].precipitationProbabilityMax == nil)
         #expect(paris.iso8601(days[0].sunrise!) == "2026-12-07T08:14:00+01:00")
         #expect(paris.iso8601(days[0].sunset!) == "2026-12-07T17:21:00+01:00")
+        #expect(days[0].uvIndexMax == 1.6)
+        #expect(days[4].uvIndexMax == nil)
     }
 
     @Test func sunOfTomorrowOnceTheSunHasSet() throws {
@@ -57,7 +64,7 @@ struct OpenMeteoParserTests {
         #expect(WeatherWindow.displayedSun(now: evening, today: days[0], tomorrow: nil)?.date == days[0].date)
     }
 
-    @Test func sevenDaysAtMostAndOnlyWhatIsAvailable() throws {
+    @Test func tenDaysAtMostAndOnlyWhatIsAvailable() throws {
         let days = WeatherWindow.days(try parsed().days, now: WeatherFixtures.now, time: paris)
         #expect(days.count == 6)
     }
@@ -98,15 +105,6 @@ struct OpenMeteoParserTests {
         #expect(slots.map(\.start) == [iso("2026-12-07T13:15:00Z"), iso("2026-12-07T13:30:00Z"), iso("2026-12-07T13:45:00Z")])
         #expect(slots[2].precipitationMm == 0.7)
     }
-
-    @Test func airQualityAndPollens() throws {
-        let air = try OpenMeteoParser.airQuality(Data(WeatherFixtures.airQuality.utf8), fetchedAt: WeatherFixtures.now)
-        #expect(air.europeanAqi == 32)
-        #expect(air.level?.label == "Moyen")
-        #expect(air.pollens.map(\.kind) == [.alder, .birch, .grass, .olive])
-        #expect(air.notablePollens.map(\.kind) == [.alder, .grass])
-        #expect(air.notablePollens.map(\.risk) == [.moderate, .low])
-    }
 }
 
 struct OpenMeteoRequestTests {
@@ -118,25 +116,20 @@ struct OpenMeteoRequestTests {
         #expect(url.contains("timezone=Europe/Paris"))
         #expect(url.contains("timeformat=unixtime"))
         #expect(url.contains("wind_speed_unit=kmh"))
-        #expect(url.contains("forecast_days=8"))
+        #expect(url.contains("forecast_days=10"))
         #expect(url.contains("minutely_15=precipitation"))
         let current = query(url, "current")
         #expect(current.contains("apparent_temperature"))
         #expect(current.contains("is_day"))
+        for field in ["wind_speed_10m", "wind_direction_10m", "wind_gusts_10m", "uv_index"] {
+            #expect(current.split(separator: ",").contains(Substring(field)))
+        }
+        #expect(query(url, "hourly").split(separator: ",").contains("uv_index"))
         let daily = query(url, "daily")
         #expect(daily.contains("precipitation_probability_max"))
         #expect(daily.contains("sunrise"))
         #expect(daily.contains("sunset"))
-    }
-
-    @Test func airQualityURL() {
-        let url = OpenMeteo.airQualityURL(WeatherFixtures.toulouse).absoluteString
-        #expect(url.hasPrefix("https://air-quality-api.open-meteo.com/v1/air-quality?"))
-        let current = query(url, "current").split(separator: ",").map(String.init)
-        #expect(current.first == "european_aqi")
-        #expect(Set(current).isSuperset(of: ["alder_pollen", "birch_pollen", "grass_pollen", "mugwort_pollen",
-                                            "olive_pollen", "ragweed_pollen"]))
-        #expect(url.contains("timeformat=unixtime"))
+        #expect(daily.contains("uv_index_max"))
     }
 
     @Test func nowcastURLIsLight() {
@@ -169,33 +162,6 @@ struct WeatherLabelTests {
         #expect(WeatherCode.symbol(80, isDay: false) == "cloud.moon.rain.fill")
         #expect(WeatherCode.symbol(3, isDay: true) == WeatherCode.symbol(3, isDay: false))
         #expect(WeatherCode.symbol(42, isDay: true) == "questionmark")
-    }
-
-    @Test func airQualityClasses() {
-        let expected: [(Double?, String?)] = [
-            (0, "Bon"), (19, "Bon"), (20, "Moyen"), (55, "Dégradé"), (79, "Mauvais"), (99, "Très mauvais"),
-            (140, "Extrêmement mauvais"), (nil, nil), (-1, nil), (.nan, nil), (.infinity, nil),
-        ]
-        for (value, label) in expected {
-            #expect(AirQualityLevel.level(value)?.label == label)
-        }
-    }
-
-    @Test func pollenThresholds() {
-        #expect(PollenRisk.level(.birch, value: 0) == .none)
-        #expect(PollenRisk.level(.birch, value: 0.9) == .none)
-        #expect(PollenRisk.level(.birch, value: 1) == .low)
-        #expect(PollenRisk.level(.birch, value: 14.9) == .low)
-        #expect(PollenRisk.level(.alder, value: 15) == .moderate)
-        #expect(PollenRisk.level(.olive, value: 90) == .high)
-        #expect(PollenRisk.level(.grass, value: 4) == .low)
-        #expect(PollenRisk.level(.grass, value: 5) == .moderate)
-        #expect(PollenRisk.level(.grass, value: 20) == .high)
-        #expect(PollenRisk.level(.ragweed, value: 9) == .low)
-        #expect(PollenRisk.level(.mugwort, value: 10) == .moderate)
-        #expect(PollenRisk.level(.ragweed, value: 50) == .high)
-        #expect(PollenRisk.level(.grass, value: .nan) == .none)
-        #expect(PollenRisk.high.label == "Élevé")
     }
 }
 
@@ -344,25 +310,12 @@ struct WeatherGlanceTests {
         #expect(RainChance.shown(120) == 100)
     }
 
-    @Test func pollensFromModerateRiskOnly() {
-        let air = AirQuality(europeanAqi: 12, pollens: [
-            PollenLevel(kind: .grass, value: 3), PollenLevel(kind: .alder, value: 22), PollenLevel(kind: .birch, value: 120),
-        ], fetchedAt: WeatherFixtures.now)
-        #expect(HomeAirBadges.pollens(air).map(\.kind) == [.birch, .alder])
-        #expect(HomeAirBadges.pollens(nil).isEmpty)
-        #expect(WeatherSpeech.pollens(HomeAirBadges.pollens(air)) == "Pollen : bouleau, risque élevé ; aulne, risque modéré")
-        #expect(WeatherSpeech.pollens([PollenLevel(kind: .alder, value: 22)]) == "Pollen : aulne, risque modéré")
-    }
-
-    @Test func airIsSpokenWithItsLevelAndIndex() {
-        #expect(WeatherSpeech.air(.fair, aqi: 32) == "Qualité de l'air : moyen, indice 32")
-        #expect(WeatherSpeech.air(.poor, aqi: nil) == "Qualité de l'air : mauvais")
-    }
-
     @Test func currentWeatherIsSpokenInFull() {
         let day = DayForecast(date: iso("2026-12-07T00:00:00+01:00"), minC: 4.6, maxC: 11.2, weatherCode: 61)
         #expect(WeatherSpeech.current(temperatureC: 9.3, code: 2, day: day, format: format)
                 == "Maintenant 9°, nuageux, maximum 11°, minimum 5°")
+        #expect(WeatherSpeech.current(temperatureC: 9.3, code: 2, apparentC: 6.6, day: day, format: format)
+                == "Maintenant 9°, nuageux, ressenti 7°, maximum 11°, minimum 5°")
         #expect(WeatherSpeech.current(temperatureC: -0.2, code: 0, day: nil, format: format).hasPrefix("Maintenant 0°, "))
     }
 

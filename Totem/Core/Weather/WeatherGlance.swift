@@ -13,26 +13,15 @@ enum RainChance {
 
 /// Ce que VoiceOver dit des pictos de la page Météo : chaque picto a son libellé complet.
 enum WeatherSpeech {
-    /// « Maintenant 9°, nuageux, maximum 11°, minimum 5° ».
-    static func current(temperatureC: Double, code: Int, day: DayForecast?, format: FrenchFormat) -> String {
+    /// « Maintenant 9°, nuageux, ressenti 7°, maximum 11°, minimum 5° ».
+    static func current(temperatureC: Double, code: Int, apparentC: Double? = nil, day: DayForecast?,
+                        format: FrenchFormat) -> String {
         var text = "Maintenant \(format.temperature(temperatureC)), \(WeatherCode.label(code).lowercased())"
+        if let apparentC { text += ", ressenti \(format.temperature(apparentC))" }
         if let day {
             text += ", maximum \(format.temperature(day.maxC)), minimum \(format.temperature(day.minC))"
         }
         return text
-    }
-
-    /// « Qualité de l'air : moyen, indice 32 ».
-    static func air(_ level: AirQualityLevel, aqi: Int?) -> String {
-        var text = "Qualité de l'air : \(level.label.lowercased())"
-        if let aqi { text += ", indice \(aqi)" }
-        return text
-    }
-
-    /// « Pollen : aulne, risque modéré », plusieurs pollens séparés par un point-virgule.
-    static func pollens(_ pollens: [PollenLevel]) -> String {
-        "Pollen : " + pollens.map { "\($0.kind.label.lowercased()), risque \($0.risk.label.lowercased())" }
-            .joined(separator: " ; ")
     }
 
     /// « 20 h 45 : 0,4 mm ».

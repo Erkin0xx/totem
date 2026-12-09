@@ -4,7 +4,7 @@ import Testing
 
 struct SemanticToneTests {
     @Test func aThirdColourSendsTheLeastSevereBackToNeutral() {
-        // Énergie en baisse (vert), perturbation du métro (rouge) et pollen (orange) affichés ensemble.
+        // Énergie en baisse (vert), perturbation du métro (rouge) et bacs du jour (orange) affichés ensemble.
         let demanded: [SemanticTone] = [.positive, .danger, .alert]
         let allowed = ScreenColorBudget.allowed(demanded)
         #expect(allowed == [.danger, .alert])

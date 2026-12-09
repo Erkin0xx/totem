@@ -7,6 +7,10 @@ struct CurrentWeather: Hashable, Sendable, Codable {
     var isDay: Bool
     var windKmh: Double
     var humidity: Double
+    /// D'où vient le vent, en degrés (0 : nord, 90 : est) ; nil dans les anciennes données.
+    var windDirection: Double? = nil
+    var gustsKmh: Double? = nil
+    var uvIndex: Double? = nil
 }
 
 struct HourForecast: Identifiable, Hashable, Sendable, Codable {
@@ -18,6 +22,7 @@ struct HourForecast: Identifiable, Hashable, Sendable, Codable {
     var isDay: Bool?
     /// Nébulosités basse, moyenne et haute, pour le ciel du soir ; nil dans les anciennes données.
     var clouds: CloudLayers? = nil
+    var uvIndex: Double? = nil
 
     var id: Date { time }
 }
@@ -31,6 +36,7 @@ struct DayForecast: Identifiable, Hashable, Sendable, Codable {
     var precipitationProbabilityMax: Int?
     var sunrise: Date?
     var sunset: Date?
+    var uvIndexMax: Double? = nil
 
     var id: Date { date }
 }
@@ -40,44 +46,8 @@ struct WeatherSnapshot: Hashable, Sendable, Codable {
     var hourly: [HourForecast]
     var daily: [DayForecast]
     var fetchedAt: Date
-    /// Ciel du prochain coucher de soleil, calculé sur toutes les heures reçues (pas seulement les 12 affichées).
+    /// Ciel du prochain coucher de soleil, calculé sur toutes les heures reçues (pas seulement les 24 affichées).
     var sunsetSky: SunsetSky? = nil
-}
-
-enum PollenKind: String, CaseIterable, Codable, Sendable {
-    case alder, birch, grass, mugwort, olive, ragweed
-
-    var label: String {
-        switch self {
-        case .alder: "Aulne"
-        case .birch: "Bouleau"
-        case .grass: "Graminées"
-        case .mugwort: "Armoise"
-        case .olive: "Olivier"
-        case .ragweed: "Ambroisie"
-        }
-    }
-}
-
-struct PollenLevel: Hashable, Sendable, Codable {
-    var kind: PollenKind
-    /// Grains par m³.
-    var value: Double
-
-    var risk: PollenRisk { PollenRisk.level(kind, value: value) }
-}
-
-struct AirQuality: Hashable, Sendable, Codable {
-    var europeanAqi: Int?
-    var pollens: [PollenLevel]
-    var fetchedAt: Date
-
-    var level: AirQualityLevel? { europeanAqi.flatMap { AirQualityLevel.level(Double($0)) } }
-
-    /// Pollens présents, du plus gênant au moins gênant.
-    var notablePollens: [PollenLevel] {
-        pollens.filter { $0.risk > .none }.sorted { ($0.risk, $0.value) > ($1.risk, $1.value) }
-    }
 }
 
 /// Précipitations par quart d'heure (`minutely_15`). Le quart d'heure couvre `[start, start + 15 min[`.
@@ -103,7 +73,7 @@ struct Coordinates: Hashable, Sendable, Codable {
 }
 
 /// Prévisions brutes gardées en cache : toutes les heures et tous les jours reçus.
-/// Les fenêtres affichées (12 heures, 7 jours) sont recalculées à chaque lecture par rapport à maintenant.
+/// Les fenêtres affichées (24 heures, 10 jours) sont recalculées à chaque lecture par rapport à maintenant.
 struct ForecastData: Hashable, Sendable, Codable {
     var current: CurrentWeather
     var hours: [HourForecast]
