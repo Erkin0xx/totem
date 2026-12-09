@@ -13,8 +13,10 @@ struct HomeLightsSection: View {
     /// Doigt sur le curseur : une erreur attend qu'il se lève pour le remplacer.
     @State private var isDraggingBrightness = false
 
-    static let tileHeight: CGFloat = 60
-    /// Trois colonnes dans l'emplacement large de 500 pt (spécification : environ 140 pt par tuile).
+    /// Spécification, 5.6 : tuiles de 64 pt. Deux rangées, le curseur et les scènes tiennent dans une rangée de
+    /// 300 pt de l'accueil (16 + 138 + 12 + 44 + 12 + 60 + 16 = 298).
+    static let tileHeight: CGFloat = 64
+    /// Trois colonnes dans l'emplacement large de 556 pt (spécification : environ 140 pt par tuile).
     static let tileMinWidth: CGFloat = 140
     static let tileSpacing: CGFloat = 10
     static let controlHeight: CGFloat = 60
@@ -24,7 +26,7 @@ struct HomeLightsSection: View {
         if hue.connection == .notConfigured {
             HueNotPairedCard()
         } else {
-            // Remplissage compact : deux rangées de tuiles de 60 pt tiennent entières dans 290 pt.
+            // Remplissage compact : deux rangées de tuiles de 64 pt tiennent entières dans la rangée de 300 pt.
             Card(padding: theme.space.cardPaddingCompact) {
                 content(hue)
             }
@@ -203,13 +205,20 @@ struct HueNotPairedCard: View {
 
     var body: some View {
         Card {
-            HStack(spacing: 12) {
-                Text("Le pont Hue n'est pas encore relié : Réglages, Lumières, Pont Hue.")
+            HStack(spacing: theme.space.grid) {
+                Image(systemName: "lightbulb.slash")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(theme.colors.textMuted)
+                    .accessibilityHidden(true)
+                Text("Pont Hue pas encore relié")
                     .font(TotemFont.body)
                     .foregroundStyle(theme.colors.textMuted)
-                Spacer(minLength: 8)
-                Button("Ouvrir les Réglages") { services.router.presentSettings(.hueBridge) }
-                    .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: 60))
+                    .lineLimit(2)
+                Spacer(minLength: theme.space.iconGap)
+                Button("Relier le pont") { services.router.presentSettings(.hueBridge) }
+                    .buttonStyle(SurfaceButtonStyle(fill: theme.colors.surface2, minHeight: theme.space.minTouch))
+                    .fixedSize()
+                    .accessibilityHint("Ouvre les Réglages, Lumières, Pont Hue")
             }
         }
     }
@@ -242,10 +251,16 @@ private struct RoomBrightnessRow: View {
                 hue.perform("Luminosité de \(room.name)") { try await hue.setRoom(id, LightPatch(on: true, brightness: value)) }
             }
             .disabled(brightness == nil)
-            Text(isOn ? "\(brightness ?? 100)\u{202F}%" : "--")
+            // Largeur de « 100 % » exactement : ni vide entre le curseur et la valeur, ni saut quand elle change.
+            Text("100\u{202F}%")
+                .hidden()
+                .overlay(alignment: .trailing) {
+                    Text(isOn ? "\(brightness ?? 100)\u{202F}%" : "--")
+                }
                 .font(TotemFont.body.monospacedDigit())
                 .foregroundStyle(theme.colors.textMuted)
-                .frame(width: 64, alignment: .trailing)
+                .lineLimit(1)
+                .fixedSize()
                 .accessibilityHidden(true)
             DemoBadgeIfNeeded(mode: mode)
         }
