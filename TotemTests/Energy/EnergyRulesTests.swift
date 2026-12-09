@@ -266,6 +266,8 @@ struct EnergyInputAndFormatTests {
         #expect(format.referenceDay(firstOfMonth) == "mardi 1er")
         #expect(format.referenceDay(iso("2026-11-29T00:00:00+01:00")) == "dimanche 29")
         #expect(format.gapText(-11.2, reference: firstOfMonth) == "\u{2212}11\u{00A0}% par rapport au mardi 1er")
+        #expect(format.gapText(7.6, reference: firstOfMonth) == "+8\u{00A0}% par rapport au mardi 1er")
+        #expect(format.gapText(0.3, reference: firstOfMonth) == "0\u{00A0}% par rapport au mardi 1er")
         #expect(format.deltaText(-1.46, dayLabel: "Hier") == "Hier : 1,5\u{00A0}kWh de moins")
         #expect(format.deltaText(0.8, dayLabel: "Hier") == "Hier : 0,8\u{00A0}kWh de plus")
         #expect(format.deltaText(0.01, dayLabel: "Hier") == "Hier : autant")

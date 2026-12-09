@@ -195,6 +195,7 @@ struct SiteRulesTests {
         #expect(SiteRules.stateText(status, format: format) == "Pas encore vérifié")
         status.light = .up
         status.statusCode = 200
+        #expect(SiteRules.stateText(status, format: format) == "En ligne")
         status.responseTime = 0.1844
         #expect(SiteRules.stateText(status, format: format) == "En ligne · 184\u{00A0}ms")
         status.light = .down

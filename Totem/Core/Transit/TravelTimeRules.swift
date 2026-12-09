@@ -59,13 +59,19 @@ enum TravelTimeFormat {
         "arrivée \(format.clock(now.addingTimeInterval(seconds)))"
     }
 
-    /// Légende d'une estimation : l'heure d'arrivée si elle est fraîche, sinon l'heure du calcul, pour que
-    /// l'on sache de quand date le chiffre affiché.
+    /// Légende d'une estimation : l'heure d'arrivée si elle est fraîche, sinon le moment du calcul, pour que
+    /// l'on sache de quand date le chiffre affiché : « calculé à 8:00 », « calculé hier à 8:00 »,
+    /// « calculé le 6 décembre à 8:00 ».
     static func caption(_ estimate: TravelEstimate, now: Date, format: FrenchFormat) -> String {
         guard now.timeIntervalSince(estimate.computedAt) > TravelTimePolicy.staleAfter else {
             return arrival(estimate.seconds, now: now, format: format)
         }
-        return "calculé à \(format.clock(estimate.computedAt))"
+        let clock = format.clock(estimate.computedAt)
+        switch format.time.daysBetween(now, estimate.computedAt) {
+        case 0: return "calculé à \(clock)"
+        case -1: return "calculé hier à \(clock)"
+        default: return "calculé le \(format.dayMonth(estimate.computedAt)) à \(clock)"
+        }
     }
 
     /// « 12 km », « 850 m ».

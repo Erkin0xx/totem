@@ -170,6 +170,23 @@ struct TransitPolicyTests {
         #expect(TravelTimeFormat.caption(estimate, now: now.addingTimeInterval(TravelTimePolicy.staleAfter + 60),
                                          format: format) == "calculé à 8:00")
     }
+
+    @Test func travelTimeCaptionTurnsStaleOnlyPastTheLimit() {
+        let format = FrenchFormat(time: .paris)
+        let estimate = TravelEstimate(destinationId: UUID(), seconds: 25 * 60, distanceMeters: nil, computedAt: now)
+        let limit = now.addingTimeInterval(TravelTimePolicy.staleAfter)
+        #expect(TravelTimeFormat.caption(estimate, now: limit, format: format) == "arrivée \(format.clock(limit.addingTimeInterval(25 * 60)))")
+        #expect(TravelTimeFormat.caption(estimate, now: limit.addingTimeInterval(1), format: format) == "calculé à 8:00")
+    }
+
+    @Test func travelTimeCaptionNamesTheDayOfAnOldEstimate() {
+        let format = FrenchFormat(time: .paris)
+        let estimate = TravelEstimate(destinationId: UUID(), seconds: 25 * 60, distanceMeters: nil, computedAt: now)
+        #expect(TravelTimeFormat.caption(estimate, now: now.addingTimeInterval(86_400), format: format)
+                == "calculé hier à 8:00")
+        #expect(TravelTimeFormat.caption(estimate, now: now.addingTimeInterval(3 * 86_400), format: format)
+                == "calculé le \(format.dayMonth(now)) à 8:00")
+    }
 }
 
 struct TransitSettingsRulesTests {

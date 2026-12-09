@@ -31,6 +31,17 @@ struct TransitRulesTests {
         #expect(later.value == format.clock(at(75 * 60)) && later.unit == nil)
     }
 
+    @Test func countdownPartsAtTheEdges() {
+        let past = TransitRules.countdownParts(at(-20), now: now, format: format)
+        #expect(past.value == TransitRules.imminentLabel && past.unit == nil)
+        let oneMinute = TransitRules.countdownParts(at(60), now: now, format: format)
+        #expect(oneMinute.value == "1" && oneMinute.unit == "min")
+        let lastMinutes = TransitRules.countdownParts(at(59 * 60), now: now, format: format)
+        #expect(lastMinutes.value == "59" && lastMinutes.unit == "min")
+        let oneHour = TransitRules.countdownParts(at(60 * 60), now: now, format: format)
+        #expect(oneHour.value == format.clock(at(60 * 60)) && oneHour.unit == nil)
+    }
+
     @Test func countdownTexts() {
         #expect(TransitRules.countdown(at(-20), now: now, format: format) == "imminent")
         #expect(TransitRules.countdown(at(45), now: now, format: format) == "imminent")

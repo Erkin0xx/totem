@@ -89,10 +89,14 @@ enum TransitRules {
         max(0, Int((date.timeIntervalSince(now) / 60).rounded(.down)))
     }
 
+    /// Passage dans moins d'une minute, en tête de ligne. Seule source du mot pour Trajets et l'accueil ;
+    /// en minuscule au milieu d'une phrase (`countdown`, `shortCountdown`).
+    static let imminentLabel = "Imminent"
+
     /// « imminent », « dans 3 min », puis l'heure seule au-delà d'une heure.
     static func countdown(_ date: Date, now: Date, format: FrenchFormat) -> String {
         let seconds = date.timeIntervalSince(now)
-        if seconds < 60 { return "imminent" }
+        if seconds < 60 { return imminentLabel.lowercased() }
         let minutes = minutesUntil(date, now: now)
         if minutes >= 60 { return "à \(format.clock(date))" }
         return "dans \(minutes) min"
@@ -101,7 +105,7 @@ enum TransitRules {
     /// Prochain passage en grand sur la page Trajets : le chiffre seul, l'unité à part en plus petit
     /// (« 3 » et « min »), l'heure sans unité au-delà d'une heure, « Imminent » sous la minute.
     static func countdownParts(_ date: Date, now: Date, format: FrenchFormat) -> (value: String, unit: String?) {
-        if date.timeIntervalSince(now) < 60 { return ("Imminent", nil) }
+        if date.timeIntervalSince(now) < 60 { return (imminentLabel, nil) }
         let minutes = minutesUntil(date, now: now)
         return minutes >= 60 ? (format.clock(date), nil) : ("\(minutes)", "min")
     }
@@ -109,7 +113,7 @@ enum TransitRules {
     /// Version courte pour les passages suivants : « 3 min », « 14:05 ».
     static func shortCountdown(_ date: Date, now: Date, format: FrenchFormat) -> String {
         let seconds = date.timeIntervalSince(now)
-        if seconds < 60 { return "imminent" }
+        if seconds < 60 { return imminentLabel.lowercased() }
         let minutes = minutesUntil(date, now: now)
         return minutes >= 60 ? format.clock(date) : "\(minutes) min"
     }
